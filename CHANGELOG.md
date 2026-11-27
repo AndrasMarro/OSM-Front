@@ -1,0 +1,61 @@
+# Changelog
+
+Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
+
+## [1.0.0] – 2026-11-27 · Online
+
+- **Konten:** Anmeldung mit Google. Nation, Schwierigkeit, letzte Karte, Lautstärke und eigene Karten liegen im Konto
+  und sind auf jedem Gerät da. Spielen geht weiterhin ohne Anmeldung.
+- **Statistik & Rangliste:** jedes Spiel wird gezählt; Punkte je Sieg nach Schwierigkeit (Leicht 1, Normal 2,
+  Schwer 3, Unmöglich 5).
+- **Freunde:** per sechsstelligem Freundes-Code hinzufügen, Anfragen annehmen, mit einem Klick dem Raum eines Freundes
+  beitreten.
+- **Mehrspieler-Server:** läuft jetzt auf Cloudflare (Workers + Durable Objects), funktioniert hinter jedem Router;
+  Peer-to-Peer bleibt als Rückfall.
+- **Lobby:** Raum-Code (z. B. `0i6l90`) eintippen statt Link, Code und Link einzeln kopieren.
+- Versionsnummer im Startmenü, Changelog und Releases.
+
+## [0.9.0] – 2026-11-17 · Balance & Grafik
+
+- Freies Land kostet mehr Truppen und Zeit, Gebäude-Wachstumsbonus gedeckelt, fairere KI auf allen Stufen.
+- Brückenköpfe nach Landungen halten 30 s; keine ungewollten Vertragsbrüche durch Landungen.
+- Neue Vektorgrafiken für Gebäude und Einheiten, Stufen-Ringe und -Schilde.
+- Alarme mit Countdown, Angreifer und Mannstärke; Angebote als Karten mit Annehmen/Ablehnen.
+- Historische Flaggen von Wikimedia Commons; Relay-Server für den Mehrspieler.
+
+## [0.8.0] – 2026-11-17 · Stufen & Seehandel
+
+- Gebäude-Stufen 1–4, SAM mit Anlaufzeit, Raketensilo mit Magazin.
+- Fabriken versorgen Gebäude in der Nähe; Handelsschiffe fahren von selbst, Kriegsschiffe kapern und steigen auf.
+- Kompaktes ☰-Menü im Spiel.
+
+## [0.7.0] – 2026-11-17 · Grenzen & Tempo
+
+- Echte Ländergrenzen (Natural Earth), Front-Glättung ohne Schachbrett-Muster.
+- 837 echte Weltstädte mit Boni, Flaggen-Bibliothek mit 101 Staaten und 14 Reichen.
+- Spieltempo (Pause bis 4x), WASD-Kamera, neue Rangliste.
+
+## [0.6.0] – 2026-11-14 · Neue Bedienung
+
+- Linksklick handelt, Rechtsklick öffnet das Radialmenü.
+- Start-Bildschirm in drei Schritten, interaktives Tutorial, Schwierigkeit „Unmöglich“.
+
+## [0.5.0] – 2026-11-13 · Klang & Feinschliff
+
+- 14 synthetisierte Sound-Effekte, Schwierigkeitsgrade, Hilfe- und Spielende-Dialog, schnelleres Rendering.
+
+## [0.4.0] – 2026-11-13 · Komfort
+
+- Nationen-Editor mit Flaggen-Baukasten, Radialmenü, Hotkeys mit Bau-Vorschau, Angriffswarnungen, eigene Cursor.
+
+## [0.3.0] – 2026-11-12 · Mehrspieler
+
+- Peer-to-Peer-Mehrspieler mit Lockstep, eigene Karten aus beliebigen Ausschnitten, Import und Export.
+
+## [0.2.0] – 2026-11-11 · Diplomatie & Militär
+
+- Bündnisse, Pakte, Handel, Embargos; Städte, Fabriken, Bunker, Häfen, Flugfelder, Silos, SAM; Marine und Luftwaffe.
+
+## [0.1.0] – 2026-11-11 · Fundament
+
+- Zwölf Karten auf echten OpenStreetMap-Daten, Zellen-Fluten, KI-Nationen und Stämme.

@@ -1,0 +1,27 @@
+name: Release
+
+# Pushing a tag vX.Y.Z publishes a GitHub release whose notes are that version's section of CHANGELOG.md.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # The changelog of main: older tags predate the file.
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          awk -v v="$version" '/^## \[/{on = index($0, "[" v "]") > 0; next} on' CHANGELOG.md > notes.md
+          title="$TAG$(grep -m1 "^## \[$version\]" CHANGELOG.md | sed 's/^[^·]*/ /')"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$title" --notes-file notes.md $([ "$version" = "${version#0.}" ] || echo --prerelease)
