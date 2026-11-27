@@ -65,8 +65,12 @@
     <main id="menu">
       <div class="hero">
         <header>
-          <h1>OSM-Front</h1>
+          <h1>OSM-Front <small id="version"></small></h1>
           <p>Echtzeit-Strategie auf echten OpenStreetMap-Daten.</p>
+          <button id="account-open" type="button" hidden>
+            <img id="account-avatar" alt="" width="28" height="28" hidden />
+            <span id="account-label">Anmelden</span>
+          </button>
         </header>
 
         <section id="nation-card" class="panel" aria-label="Deine Nation">
@@ -160,16 +164,56 @@
       <form method="dialog"><button>Fertig</button></form>
     </dialog>
 
+    <dialog id="account-dialog" aria-labelledby="account-title">
+      <h2 id="account-title">Konto</h2>
+      <div id="account-out">
+        <p>Melde dich an, damit deine Nation, deine Einstellungen und deine eigenen Karten auf jedem Gerät da sind, deine
+          Spiele in die Rangliste kommen und du Freunde einladen kannst. Spielen geht auch ohne Konto.</p>
+        <button id="account-signin" type="button">Mit Google anmelden</button>
+      </div>
+      <div id="account-in" hidden>
+        <p class="who"><img id="account-photo" alt="" width="48" height="48" /> <span><strong id="account-name"></strong>
+          <small>Dein Freundes-Code: <code id="account-code"></code></small></span></p>
+        <section aria-labelledby="stats-title">
+          <h3 id="stats-title">Deine Statistik</h3>
+          <dl id="account-stats" class="stats"></dl>
+        </section>
+        <section aria-labelledby="board-title">
+          <h3 id="board-title">Rangliste</h3>
+          <ol id="account-board" class="board"></ol>
+        </section>
+        <section aria-labelledby="friends-title">
+          <h3 id="friends-title">Freunde</h3>
+          <form id="friend-add">
+            <label>Freundes-Code <input name="code" maxlength="6" placeholder="ABC123" autocomplete="off" required /></label>
+            <button type="submit">Hinzufügen</button>
+          </form>
+          <p id="friend-status" role="status" aria-live="polite"></p>
+          <ul id="friend-list" class="friends"></ul>
+        </section>
+        <button id="account-signout" type="button">Abmelden</button>
+      </div>
+      <form method="dialog"><button>Schließen</button></form>
+    </dialog>
+
     <dialog id="lobby-dialog" aria-labelledby="lobby-title">
       <h2 id="lobby-title">Mehrspieler</h2>
       <section id="lobby">
           <div id="lobby-off">
-            <p>Spiele mit anderen direkt von Browser zu Browser, ohne Server.</p>
+            <p id="lobby-intro"></p>
             <button id="room-create" type="button">Raum erstellen</button>
+            <form id="room-join">
+              <label>Raum-Code oder Einladungslink <input name="room" placeholder="z. B. 0i6l90" autocomplete="off" required /></label>
+              <button type="submit">Beitreten</button>
+            </form>
           </div>
           <div id="lobby-on" hidden>
-            <label>Einladungslink <input id="room-link" readonly /></label>
-            <button id="room-copy" type="button">Link kopieren</button>
+            <p class="room-code">Raum-Code <strong id="room-code"></strong></p>
+            <input id="room-link" readonly aria-label="Einladungslink" />
+            <div class="row">
+              <button id="room-copy-code" type="button">Code kopieren</button>
+              <button id="room-copy" type="button">Link kopieren</button>
+            </div>
             <ul id="players"></ul>
             <p id="lobby-status" role="status" aria-live="polite"></p>
             <button id="room-leave" type="button">Raum verlassen</button>

@@ -59,3 +59,10 @@ export class Lobby {
     void this.net.send('hello', { nation: this.nation, host: this.claimsHost }, to);
   }
 }
+
+/** A room from what a player typed: a bare code ("0i6l90") or a whole invitation link. Null if neither. */
+export function parseRoom(input: string): string | null {
+  const text = input.trim();
+  const code = /[#&?]room=([^&#\s]+)/.exec(text)?.[1] ?? text;
+  return /^[\w-]{3,40}$/.test(code) ? code : null;
+}

@@ -24,7 +24,7 @@ export function loadNation(): NationProfile {
  * Fills the nation form with the saved profile and keeps profile, storage and
  * flag preview in step with it. `onChange` gets the profile after every edit.
  */
-export function setupNationEditor(form: HTMLFormElement, onChange: (nation: NationProfile) => void): NationProfile {
+export function setupNationEditor(form: HTMLFormElement, onChange: (nation: NationProfile) => void): { nation: NationProfile; apply: (nation: NationProfile) => void } {
   let nation = loadNation();
   const field = <T extends HTMLElement = HTMLInputElement>(name: string) => form.elements.namedItem(name) as unknown as T;
   const option = (value: string, label: string) => Object.assign(document.createElement('option'), { value, textContent: label });
@@ -88,6 +88,9 @@ export function setupNationEditor(form: HTMLFormElement, onChange: (nation: Nati
       flag: { layout: v('layout'), colors: [v('color1'), v('color2'), v('color3')], emblem: v('emblem'), emblemColor: v('emblemColor'), preset: v('preset') || undefined },
       doctrine: v('doctrine'),
     });
+    keep();
+  });
+  const keep = () => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(nation));
     } catch {
@@ -96,6 +99,12 @@ export function setupNationEditor(form: HTMLFormElement, onChange: (nation: Nati
     paint();
     repaintSoon();
     onChange(nation);
-  });
-  return nation;
+  };
+  // A nation from elsewhere (the player's account) replaces the one in the form.
+  const apply = (next: NationProfile) => {
+    nation = sanitizeNation(next);
+    fill(nation);
+    keep();
+  };
+  return { nation, apply };
 }

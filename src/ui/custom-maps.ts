@@ -48,14 +48,21 @@ export function exportPack(pack: MapPackDefinition, terrain: Uint8Array, width: 
 /**
  * Wires up the "own map" part of the menu: a map for any bounding box (typed
  * in or picked on the map), JSON import, and the maps remembered from earlier
- * visits. `onAdd` is called for every pack that became selectable.
+ * visits. `onAdd` is called for every pack that became selectable, `created` when the player just made or
+ * imported it. Returns the function that adds a pack from elsewhere (the player's account).
  */
-export function setupCustomMaps(map: MapLibreMap, onAdd: (pack: MapPackDefinition) => void, say: (text: string) => void, showMenu: (visible: boolean) => void): void {
+export function setupCustomMaps(
+  map: MapLibreMap,
+  onAdd: (pack: MapPackDefinition, created: boolean) => void,
+  say: (text: string) => void,
+  showMenu: (visible: boolean) => void,
+  onClear: () => Promise<void>,
+): (pack: MapPackDefinition) => boolean {
   const form = $<HTMLFormElement>('custom-form');
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
 
   /** Validates, registers and remembers a pack. Returns false (and says why) if it is not usable. */
-  const add = (pack: MapPackDefinition, remember = true): boolean => {
+  const add = (pack: MapPackDefinition, remember = true, created = remember): boolean => {
     const errors = validateMapPack(pack);
     if (errors.length) {
       say(`Karte nicht nutzbar: ${errors[0]}.`);
@@ -63,7 +70,7 @@ export function setupCustomMaps(map: MapLibreMap, onAdd: (pack: MapPackDefinitio
     }
     mapRegistry.register(pack);
     if (remember) store([...stored().filter((p) => p?.id !== pack.id), pack]);
-    onAdd(pack);
+    onAdd(pack, created);
     return true;
   };
   for (const pack of stored()) if (validateMapPack(pack).length === 0) add(pack, false);
@@ -105,8 +112,10 @@ export function setupCustomMaps(map: MapLibreMap, onAdd: (pack: MapPackDefinitio
     }
   });
 
-  $('custom-clear').addEventListener('click', () => {
+  $('custom-clear').addEventListener('click', async () => {
     store([]);
+    await onClear();
     location.reload();
   });
+  return (pack) => !mapRegistry.get(pack.id) && add(pack, true, false);
 }

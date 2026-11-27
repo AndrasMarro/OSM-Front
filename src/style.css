@@ -947,3 +947,131 @@ input[type='range'] {
   width: 100%;
   accent-color: #4a90ff;
 }
+
+/* --- account and lobby codes --- */
+.hero header {
+  position: relative;
+}
+#version {
+  font-size: 0.32em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #7f8b9a;
+  vertical-align: middle;
+}
+#account-open {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+  text-shadow: none;
+}
+#account-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#account-open img,
+#account-dialog img {
+  border-radius: 50%;
+  object-fit: cover;
+}
+#account-dialog {
+  width: min(92vw, 560px);
+}
+#account-dialog h3 {
+  margin: 16px 0 6px;
+  font-size: 1em;
+  color: #b8c2cf;
+}
+#account-dialog .who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+#account-dialog .who span {
+  display: grid;
+}
+#account-dialog code,
+.room-code strong {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: #1d2633;
+  color: #ffd45e;
+  font: 600 1.05em ui-monospace, monospace;
+  letter-spacing: 0.08em;
+}
+:is(#friend-add, #room-join) {
+  align-items: end;
+  justify-content: stretch;
+  margin-top: 8px;
+}
+:is(#friend-add, #room-join) label {
+  flex: 1;
+  margin: 0;
+}
+.board,
+.friends {
+  display: grid;
+  gap: 4px;
+  max-height: 210px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  counter-reset: rank;
+}
+.board li,
+.friends li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #171e29;
+}
+.board li::before {
+  counter-increment: rank;
+  content: counter(rank) '.';
+  min-width: 2ch;
+  color: #7f8b9a;
+}
+.board li.me {
+  outline: 1px solid #4a90ff;
+}
+.board li span,
+.friends li span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board small,
+.friends small {
+  color: #8f9bab;
+}
+.friends button {
+  padding: 3px 8px;
+}
+#friend-status:empty {
+  display: none;
+}
+.room-code {
+  margin: 0 0 6px;
+  font-size: 1.15em;
+}
+#lobby-on .row {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0;
+}
+@media (max-width: 640px) {
+  #account-open {
+    position: static;
+    margin: 8px auto 0;
+  }
+}

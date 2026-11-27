@@ -301,10 +301,29 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
   - `localTransport` – mit `?net=local` ein `BroadcastChannel` zwischen Tabs – für Entwicklung und Browser-Tests.
 - Die Lobby zeigt, wie verbunden wird („über den OSM-Front-Server“ bzw. „Peer-to-Peer, x von y Relays“).
 
-**Lobby:** „Raum erstellen“ setzt `#room=<id>`; wer den Link öffnet, tritt bei. Host ist, wer den Raum eröffnet
+**Lobby:** „Raum erstellen“ setzt `#room=<id>`; wer den Link öffnet oder den Code (z. B. `0i6l90`) bzw. den ganzen Link
+ins Feld „Raum-Code“ tippt (`parseRoom()`), tritt bei. Der Raum-Code steht groß im Dialog, mit „Code kopieren“ und
+„Link kopieren“; der Einleitungstext nennt Server oder Peer-to-Peer, je nachdem, was der Build kennt. Host ist, wer den Raum eröffnet
 hat (in `sessionStorage` gemerkt, überlebt einen Reload); nur er wählt die Karte. Verträge zwischen Spielern
 laufen über Angebote, die der Empfänger im HUD annimmt – so erreichen auch KI-Angebote den Spieler.
 Die Lobby zeigt jeden Spieler mit Flagge, Herrscher- und Nationsnamen.
+
+**Konten (`src/net/account.ts`, `supabase/schema.sql`):** Google-Anmeldung über Supabase (PKCE, damit `#room=` die
+Rückkehr übersteht). Nur aktiv, wenn der Build `VITE_SUPABASE_URL` und `VITE_SUPABASE_ANON_KEY` kennt (Repository-
+Variablen `SUPABASE_URL`, `SUPABASE_ANON_KEY`); `@supabase/supabase-js` wird erst dann nachgeladen. Ohne Anmeldung
+läuft alles wie bisher aus dem `localStorage`.
+
+- *Profil* (`profiles`): Name und Bild aus Google, Nation, Einstellungen (Schwierigkeit, letzte Karte, Lautstärke),
+  Freundes-Code (6 Zeichen), aktueller Raum mit `seen_at`-Herzschlag (60 s). Beim Anmelden gewinnt, was das Konto
+  hat; was nur der Browser kennt (Nation, eigene Karten), wird hochgeladen.
+- *Eigene Karten* (`maps`): angelegte und importierte Karten bis 1,5 MB; „Eigene Karten löschen“ löscht auch dort.
+- *Spiele* (`games`): eine Zeile je Spielende (Karte, Schwierigkeit, Sieg, Mehrspieler, Dauer, größter Anteil, Rang),
+  das Tutorial zählt nicht. Die Sicht `leaderboard` vergibt je Sieg Punkte: Leicht 1, Normal 2, Schwer 3, Unmöglich 5.
+- *Freunde* (`friends`): Anfrage per Freundes-Code, annehmen/ablehnen/entfernen; wer in den letzten 3 Minuten in einem
+  Raum gesehen wurde, hat in der Freundesliste „Beitreten“.
+- Zugriffsregeln (Row Level Security): Profile und Spiele sind lesbar (Rangliste), schreiben darf nur der Besitzer;
+  Karten sieht nur der Besitzer; Freundschaften nur die beiden Beteiligten. Größen sind in der Datenbank begrenzt.
+- Der Relay-Server prüft Konten (noch) nicht: Namen in der Lobby kommen weiterhin aus dem `hello` der Spieler.
 
 **Custom Maps (`src/ui/custom-maps.ts`, `src/core/maps/custom.ts`):**
 
@@ -312,7 +331,7 @@ Die Lobby zeigt jeden Spieler mit Flagge, Herrscher- und Nationsnamen.
   `MapPackDefinition` mit OSM-Terrain, den Hauptstädten des Katalogs im Ausschnitt und zufälligen Tribes.
 - *Export/Import:* „Karte exportieren“ schreibt das Pack als JSON, das Terrain steckt als PNG-Maske
   (`terrain: { type: 'mask' }`, Rotkanal = Terrain-ID) darin. Der Import prüft die Datei mit `validateMapPack()`.
-- Eigene Karten liegen im `localStorage` des Browsers.
+- Eigene Karten liegen im `localStorage` des Browsers und, angemeldet, im Konto.
 
 ## Befehle & Struktur
 
@@ -326,7 +345,8 @@ Die Lobby zeigt jeden Spieler mit Flagge, Herrscher- und Nationsnamen.
 | --- | --- |
 | `src/core/` | Simulation: `game.ts` (Grid, Ticks, Fluten, Landungen, Hash), `commands.ts`, `diplomacy.ts`, `buildings.ts`, `units.ts`, `nation.ts` (Profil, Doktrinen), `registry.ts`, `ai.ts`, `faction.ts`, `nation-presets.ts` (Staaten und Reiche), `terrain.ts`, `rng.ts`, `setup.ts`, `testkit.ts` (Test-Helfer) |
 | `src/core/maps/` | `MapPackDefinition`, `MapRegistry`, Presets, Projektion, Rasterizer, `synth.ts` (Wald/Schiene), `cities.ts` (Weltstädte), `custom.ts` (Karte aus Bounding-Box) |
-| `src/net/` | `lockstep.ts` (Host-Tick), `transport.ts` (trystero / BroadcastChannel), `lobby.ts` (Raum, Host, Namen) |
+| `src/net/` | `lockstep.ts` (Host-Tick), `transport.ts` (Relay / trystero / BroadcastChannel), `lobby.ts` (Raum, Host, Namen, `parseRoom`), `account.ts` (Supabase: Anmeldung, Profil, Karten, Spiele, Rangliste, Freunde) |
+| `supabase/` | `schema.sql`: Tabellen, Sicht `leaderboard`, Zugriffsregeln – einmal im SQL-Editor von Supabase ausführen |
 | `src/osm/` | Terrain-Ableitung aus OSM-Kacheln und aus PNG-Masken; `countries.ts` (Ländermaske, Grenzlinien) |
 | `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost) |
 | `src/ui/` | `nation-editor.ts`, `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (Web-Audio-Effekte), `tutorial.ts` (Zustandsautomat des Tutorials), `custom-maps.ts` (Bounding-Box-Formular, JSON-Import/-Export) |
@@ -558,3 +578,22 @@ Bekannte Grenzen nach Phase 9:
   sich der Wachstumsvorsprung der KI über die längere Ausbreitungsphase stärker aus.
 - Österreich-Ungarn und Makedonien kamen wegen Wikimedia-Drosselung (HTTP 429) noch nicht herunter und nutzen die
   eigenen Zeichnungen, bis die Dateien in `src/assets/flags/` liegen.
+
+### Version 1.0 – Konten, Freunde, Rangliste, Raum-Code & Releases (abgeschlossen)
+
+- [x] **Konten über Supabase:** Google-Anmeldung; Nation, Einstellungen und eigene Karten im Konto; Statistik je Spieler,
+      Rangliste mit Punkten nach Schwierigkeit, Freunde per Code mit „Beitreten“ in ihren Raum.
+- [x] **Lobby:** Text je nach Verbindung (Server oder P2P), Raum-Code groß, Beitritt per Code oder Link.
+- [x] **Versionen:** `package.json` ist die Quelle, die Version steht im Startmenü (`__APP_VERSION__`), `CHANGELOG.md`
+      je Version; ein Tag `vX.Y.Z` erzeugt über `.github/workflows/release.yml` ein GitHub-Release mit dem Abschnitt aus
+      dem Changelog. Die Phasen 1–9 sind als `v0.1.0`–`v0.9.0` nachgetragen.
+- [x] Geprüft mit 132 Vitest-Tests (u. a. `parseRoom`) und im Browser: abgemeldet (Konto-Dialog, Weiterleitung zu
+      Google über Supabase mit PKCE), angemeldet gegen eine nachgestellte Supabase-API (Profil, Nation, Schwierigkeit,
+      Karte und Lautstärke aus dem Konto; Statistik, Rangliste, Freundesliste, Anfrage annehmen; Einstellungen und
+      neue eigene Karte werden geschrieben), Beitritt per Link im Code-Feld, Fehlermeldung bei ungültigem Code.
+
+Bekannte Grenzen nach Version 1.0:
+
+- Gegen das echte Supabase-Projekt ist nur der Build geprüft; die Tabellen entstehen erst mit `supabase/schema.sql`.
+- Statistiken meldet der Browser selbst; wer will, kann sie fälschen (kein Server rechnet das Spiel nach).
+- Der Raum eines Freundes ist ein Herzschlag-Wert, kein Live-Status: bis zu 3 Minuten nach dem Verlassen steht er noch da.
