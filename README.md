@@ -1,10 +1,57 @@
-# OSM-Front
+<div align="center">
 
-Echtzeit-Strategie auf echten OpenStreetMap-Daten: Du gründest eine Nation, flutest Zelle für Zelle über echtes
-Gelände, baust Städte, Häfen und Raketensilos, schließt Bündnisse – allein gegen die KI oder mit Freunden
-direkt von Browser zu Browser, ohne Server.
+# 🌍 OSM-Front
 
-**Spielen:** <https://andrasmarro.github.io/OSM-Front/>
+**Echtzeit-Strategie auf der echten Welt.**
+Gründe deine Nation, erobere Europa Zelle für Zelle über echtes OpenStreetMap-Gelände, bau Städte, Häfen und
+Raketensilos, schmiede Bündnisse – allein gegen die KI oder mit Freunden. Direkt im Browser, ohne Installation.
+
+[![Jetzt spielen](https://img.shields.io/badge/▶_Jetzt_spielen-2478ff?style=for-the-badge)](https://andrasmarro.github.io/OSM-Front/)
+[![Release](https://img.shields.io/github/v/release/AndrasMarro/OSM-Front?style=for-the-badge&color=1fa860)](https://github.com/AndrasMarro/OSM-Front/releases)
+[![Deploy](https://img.shields.io/github/actions/workflow/status/AndrasMarro/OSM-Front/deploy.yml?branch=main&style=for-the-badge&label=build)](https://github.com/AndrasMarro/OSM-Front/actions/workflows/deploy.yml)
+
+![Europa im Krieg: Nationen, Städte, Gebäude und die Rangliste](docs/screenshots/europe.jpg)
+
+</div>
+
+## Warum OSM-Front?
+
+- 🗺️ **Die echte Welt als Spielbrett.** Flüsse, Gebirge, Wälder, Autobahnen und Städte kommen aus OpenStreetMap –
+  die Alpen bremsen dich wirklich, der Ärmelkanal braucht wirklich eine Flotte.
+- ⚔️ **Schnelle Fronten, tiefe Strategie.** Ein Klick schickt Truppen über die Grenze; dahinter warten Wirtschaft,
+  Diplomatie, Marine, Luftwaffe und Atomraketen.
+- 👑 **Deine eigene Nation.** Flagge, Farben, Herrscher und Doktrin – oder eine von über hundert echten und
+  historischen Vorlagen vom Römischen Reich bis zur UdSSR.
+- 🤝 **Mit Freunden.** Raum erstellen, Code `0i6l90` weitergeben, losspielen. Konto mit Google, Freundesliste,
+  Rangliste.
+- 🆓 **Kostenlos und offen.** Läuft im Browser, auf GitHub Pages, ohne Werbung, ohne Download.
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/closeup.jpg" alt="Nahansicht: Gebäude mit Stufen, Fronten, Rangliste und ein Handelsangebot der Schweiz" /></td>
+    <td><img src="docs/screenshots/menu.jpg" alt="Startbildschirm mit Nation, Karten und Schwierigkeit" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Fronten, Gebäude-Stufen, Angebote der KI</sub></td>
+    <td align="center"><sub>Startbildschirm: Nation, Karte, los</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/nation.jpg" alt="Nationen-Editor mit Flaggen-Vorlagen" /></td>
+    <td>
+
+**So spielst du**
+
+1. Nation wählen oder gestalten.
+2. Karte und Schwierigkeit wählen, *Einzelspieler starten*.
+3. Auf freies Land klicken – das ist deine Heimat.
+4. Linksklick auf Nachbarland greift an, Rechtsklick öffnet das Menü.
+5. Wer 80 % des Landes hält, gewinnt.
+
+Neu? Das **Tutorial** führt in einer Minute durch alles.
+
+  </td>
+  </tr>
+</table>
 
 ## Was drin ist
 
@@ -22,8 +69,10 @@ direkt von Browser zu Browser, ohne Server.
   Metropole übernimmt deren Namen und Bonus.
 - **Flaggen-Bibliothek:** über hundert heutige Staaten und historische Reiche als Vorlage für die eigene Nation.
 - **Tutorial:** ein geführtes erstes Spiel in sechs Schritten, direkt vom Startbildschirm.
-- **Mehrspieler:** „Raum erstellen“, Link verschicken, losspielen – über einen kleinen Relay-Server (Cloudflare
-  Worker), wenn einer eingerichtet ist, sonst Peer-to-Peer über WebRTC.
+- **Mehrspieler:** „Raum erstellen“, Code oder Link verschicken, losspielen – über den OSM-Front-Server auf
+  Cloudflare, mit Peer-to-Peer (WebRTC) als Rückfall.
+- **Konto (optional):** Anmeldung mit Google; Nation, Einstellungen und eigene Karten auf jedem Gerät, Statistik,
+  Rangliste und Freunde.
 
 ## Steuerung
 
@@ -49,8 +98,8 @@ Drei Bausteine, alle im Gratis-Tarif:
 | Baustein | Aufgabe | Stand |
 | --- | --- | --- |
 | **GitHub Pages** | liefert das Spiel aus (statische Dateien aus `dist/`) | läuft |
-| **Cloudflare Worker + Durable Objects** (`relay/`) | je Spielraum ein Objekt, das die Nachrichten der Spieler weiterreicht | gebaut, wartet auf das Token (unten) |
-| **Supabase** | Google-Login, Profile, Statistiken, Rangliste, eigene Karten | geplant |
+| **Cloudflare Worker + Durable Objects** (`relay/`) | je Spielraum ein Objekt, das die Nachrichten der Spieler weiterreicht | läuft |
+| **Supabase** | Google-Login, Profile, Statistiken, Rangliste, Freunde, eigene Karten (`supabase/schema.sql`) | läuft |
 
 ```mermaid
 flowchart LR
@@ -66,7 +115,7 @@ flowchart LR
     Room["Durable Object<br/>ein Raum"]
     Worker --> Room
   end
-  subgraph SB["Supabase (geplant)"]
+  subgraph SB["Supabase"]
     Auth["Auth<br/>Google-Login"]
     DB[("Postgres<br/>Profile, Statistiken")]
   end
@@ -115,29 +164,68 @@ sequenceDiagram
 Der Raum auf Cloudflare kennt keine Spielregeln; er reicht nur weiter. Ist er nicht erreichbar, verbindet sich
 das Spiel per WebRTC direkt zwischen den Browsern (Vermittlung über Nostr-Relays).
 
-### Zielbild mit Login (geplant)
+### Anmeldung und Konto
+
+Das Konto ist freiwillig; ohne Anmeldung liegt alles im Browser. Angemeldet spricht der Browser direkt mit Supabase.
+Wer was lesen und schreiben darf, regelt die Datenbank selbst (Row Level Security in `supabase/schema.sql`): jeder
+schreibt nur sein eigenes Profil, seine Karten und Spiele; Rangliste und Namen sind öffentlich, Freundschaften sehen
+nur die beiden Beteiligten.
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor S as Spieler
+  participant B as Browser (OSM-Front)
+  participant A as Supabase Auth
   participant G as Google
-  participant SB as Supabase Auth
-  participant R as Cloudflare-Raum
-  participant DB as Supabase DB
-  S->>SB: "Mit Google anmelden"
-  SB->>G: OAuth
-  G-->>SB: bestätigt
-  SB-->>S: JWT (signiert)
-  S->>R: Raum betreten + JWT
-  R->>R: Signatur prüfen → Spieler-ID sicher
-  R-->>S: willkommen
-  Note over R: Raum ordnet die Turns selbst:<br/>Host darf gehen, Wiedereinstieg über das Turn-Log
-  R->>DB: Spielende: Ergebnis speichern
+  participant DB as Supabase Postgres
+  S->>B: „Mit Google anmelden“
+  B->>A: Anmeldung starten (PKCE)
+  A->>G: Weiterleitung zu Google
+  G-->>A: bestätigt
+  A-->>B: zurück zum Spiel, signierter Ausweis (JWT)
+  B->>DB: Profil laden: Nation, Einstellungen, Freundes-Code
+  B->>DB: eigene Karten laden, nur lokale hochladen
+  Note over B,DB: im Spiel: Einstellungen und Nation werden gespeichert,<br/>der aktuelle Raum alle 60 s gemeldet (für Freunde)
+  B->>DB: Spielende: Ergebnis eintragen
+  DB-->>B: Rangliste (Punkte je Sieg nach Schwierigkeit)
 ```
 
-Geplante nächste Schritte: der Cloudflare-Raum übernimmt die Rolle des Hosts (Spiel läuft weiter, wenn der Host
-geht; Wiedereinstieg durch Abspielen des Turn-Logs), danach Google-Login und Profile über Supabase.
+```mermaid
+erDiagram
+  profiles ||--o{ maps : besitzt
+  profiles ||--o{ games : spielt
+  profiles ||--o{ friends : fragt
+  profiles ||--o{ friends : "wird gefragt"
+  profiles {
+    uuid id
+    text display_name
+    text friend_code
+    jsonb nation
+    jsonb settings
+    text room
+  }
+  maps {
+    text id
+    text name
+    jsonb pack
+  }
+  games {
+    text map
+    text difficulty
+    bool won
+    int seconds
+    real peak_share
+  }
+  friends {
+    uuid requester
+    uuid addressee
+    bool accepted
+  }
+```
+
+Nächste Schritte: der Cloudflare-Raum übernimmt die Rolle des Hosts (Spiel läuft weiter, wenn der Host geht;
+Wiedereinstieg durch Abspielen des Turn-Logs) und prüft den Ausweis der Spieler beim Betreten.
 
 ### Kosten (Gratis-Tarife, Stand 2026 – vor einer Entscheidung auf den Preisseiten prüfen)
 
@@ -149,8 +237,15 @@ geht; Wiedereinstieg durch Abspielen des Turn-Logs), danach Google-Login und Pro
 - Supabase *Realtime* ist für die Turns selbst ungeeignet: 10 Nachrichten pro Sekunde und Spieler sprengen das
   Gratis-Kontingent nach wenigen Dutzend Partien im Monat.
 
-Einrichtung: Cloudflare-Token als Repository-Secret `CLOUDFLARE_API_TOKEN`, danach veröffentlicht der Workflow
-„Deploy relay to Cloudflare“ den Server; seine Adresse kommt als Repository-Variable `RELAY_URL` in den Pages-Build.
+Einrichtung in Kurzform: Cloudflare-Token als Repository-Secret `CLOUDFLARE_API_TOKEN` → Workflow „Deploy relay to
+Cloudflare“ → Adresse als Variable `RELAY_URL`. Supabase-Projekt mit Google-Anbieter → `supabase/schema.sql` im
+SQL-Editor ausführen → Variablen `SUPABASE_URL` und `SUPABASE_ANON_KEY`. Beides fließt beim nächsten Pages-Build ein.
+
+## Versionen
+
+Die Version steht in `package.json` und im Startmenü, Änderungen in [`CHANGELOG.md`](CHANGELOG.md). Ein Tag
+`vX.Y.Z` erzeugt automatisch ein [Release](https://github.com/AndrasMarro/OSM-Front/releases) mit den Notizen dieser
+Version.
 
 ## Entwickeln
 
