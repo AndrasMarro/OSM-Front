@@ -151,3 +151,17 @@ describe('rally point and build check', () => {
     expect(canBuild(g, f.id, 'Factory', at(g, 16, 15))).toBe('gold');
   });
 });
+
+describe('flag layers', () => {
+  it('keeps the second layer, emblem place and size, and leaves them out of older flags', () => {
+    const flag = { layout: 'nordic', colors: ['#003399', '#ffcc00', '#ffffff'], overlay: 'canton', overlayColor: '#C8102E', emblem: 'sun', emblemColor: '#ffd45e', emblemPlace: 'canton', emblemSize: 'l' };
+    expect(sanitizeNation({ flag }).flag).toMatchObject({ layout: 'nordic', overlay: 'canton', overlayColor: '#c8102e', emblem: 'sun', emblemPlace: 'canton', emblemSize: 'l' });
+    const old = sanitizeNation({ flag: { layout: 'triH', colors: ['#000000', '#ffffff', '#ff0000'], emblem: 'star', emblemColor: '#ffffff' } }).flag;
+    expect(old).not.toHaveProperty('overlay');
+    expect(old).not.toHaveProperty('emblemPlace');
+  });
+  it('turns unknown values from other players into defaults', () => {
+    const f = sanitizeNation({ flag: { layout: 'swastika', overlay: 'skull', overlayColor: 'red', emblem: 'x', emblemPlace: 'moon', emblemSize: 'xxl' } }).flag;
+    expect(f).toMatchObject({ layout: DEFAULT_NATION.flag.layout, overlay: 'none', overlayColor: '#12264d', emblem: DEFAULT_NATION.flag.emblem, emblemPlace: 'center', emblemSize: 'm' });
+  });
+});

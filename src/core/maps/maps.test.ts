@@ -95,6 +95,19 @@ describe('createGame', () => {
     expect(eliteShare).toBeLessThanOrEqual(0.2);
   });
 
+  it('places exactly the chosen number of opponents, skipping capitals off the map', () => {
+    // The first nation's capital lies on out-of-bounds land: the next one takes its place.
+    const first = pack.spawns.find((s) => s.kind === 'nation')!;
+    const blocked = terrain.slice();
+    blocked[proj.cellAt(first.lngLat[0], first.lngLat[1])] = Terrain.OUT_OF_BOUNDS;
+    const g = createGame({ ...pack, opponents: { nations: 4, tribes: 6 } }, proj, blocked, 3);
+    const nations = g.factions.filter((f) => f.type === 'AI_NATION');
+    expect(nations).toHaveLength(4);
+    expect(nations.some((f) => f.name === first.name)).toBe(false);
+    expect(g.factions.filter((f) => f.id > 0 && f.type === 'AI_TRIBE')).toHaveLength(6);
+    expect(createGame({ ...pack, opponents: { nations: 0, tribes: 40 } }, proj, terrain, 3).factions.filter((f) => f.id > 0)).toHaveLength(40);
+  });
+
   it('is reproducible per seed', () => {
     const a = createGame(pack, proj, terrain, 5);
     const b = createGame(pack, proj, terrain, 5);

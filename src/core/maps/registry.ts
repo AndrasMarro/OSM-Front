@@ -26,6 +26,8 @@ export function validateMapPack(p: MapPackDefinition): string[] {
   if (p.countries !== undefined && !(Array.isArray(p.countries) && p.countries.length <= 300 && p.countries.every((c) => typeof c === 'string' && c.length <= 40)))
     errors.push('countries must be an array of at most 300 short strings');
   if (!(Number.isInteger(p.randomTribes) && p.randomTribes >= 0 && p.randomTribes <= 500)) errors.push('randomTribes must be an integer from 0 to 500');
+  if (p.opponents !== undefined && !([p.opponents?.nations, p.opponents?.tribes].every((n) => Number.isInteger(n) && n >= 0 && n <= 500)))
+    errors.push('opponents must give nations and tribes as integers from 0 to 500');
   if (p.terrainWeights !== undefined && (typeof p.terrainWeights !== 'object' || p.terrainWeights === null || !Object.values(p.terrainWeights).every((w) => Number.isFinite(w) && (w as number) > 0)))
     errors.push('terrainWeights must map terrain names to positive numbers');
   return errors;

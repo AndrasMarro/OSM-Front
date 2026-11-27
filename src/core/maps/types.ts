@@ -41,4 +41,10 @@ export interface MapPackDefinition {
   countries?: string[];
   /** Extra tribes the seeded PRNG scatters over the remaining land. */
   randomTribes: number;
+  /**
+   * How many AI nations and tribes the game gets, chosen in the menu by the host. Nations come from the
+   * spawn list in order (as far as they lie on the map), tribes first from named spawns, then at random.
+   * Without it the spawn list and `randomTribes` count as they are.
+   */
+  opponents?: { nations: number; tribes: number };
 }

@@ -33,15 +33,24 @@ export function bonusOf(doctrine: string | undefined): Bonus {
   return { factoryIncomePct: d?.factoryIncomePct ?? 0, navalDiscountPct: d?.navalDiscountPct ?? 0, fortDefensePct: d?.fortDefensePct ?? 0, growthPct: d?.growthPct ?? 0 };
 }
 
-export const FLAG_LAYOUTS = ['triH', 'triV', 'cross', 'diagonal', 'circle'] as const;
-export const EMBLEMS = ['none', 'star', 'eagle', 'crown', 'shield', 'gear', 'anchor', 'bolt'] as const;
+/** The field: how the cloth is divided between the three colours. */
+export const FLAG_LAYOUTS = ['plain', 'biH', 'biV', 'triH', 'triV', 'cross', 'nordic', 'saltire', 'quarters', 'diagonal', 'circle'] as const;
+/** A second layer on top of the field, in its own colour. */
+export const FLAG_OVERLAYS = ['none', 'canton', 'hoist', 'triangle', 'border', 'stripe', 'disc'] as const;
+export const EMBLEMS = ['none', 'star', 'eagle', 'crown', 'shield', 'gear', 'anchor', 'bolt', 'sun', 'crescent', 'mountain', 'tree'] as const;
+export const EMBLEM_PLACES = ['center', 'canton', 'hoist'] as const;
+export const EMBLEM_SIZES = ['s', 'm', 'l'] as const;
 
 export interface Flag {
   layout: (typeof FLAG_LAYOUTS)[number];
   /** Three colours as #rrggbb; what each one paints depends on the layout. */
   colors: [string, string, string];
+  overlay?: (typeof FLAG_OVERLAYS)[number];
+  overlayColor?: string;
   emblem: (typeof EMBLEMS)[number];
   emblemColor: string;
+  emblemPlace?: (typeof EMBLEM_PLACES)[number];
+  emblemSize?: (typeof EMBLEM_SIZES)[number];
   /** Id of a flag from the library (`nation-presets.ts`). It is shown instead of the self-made design. */
   preset?: string;
 }
@@ -92,6 +101,10 @@ export function sanitizeNation(input: unknown): NationProfile {
       colors: [color(colors[0], d.flag.colors[0]), color(colors[1], d.flag.colors[1]), color(colors[2], d.flag.colors[2])],
       emblem: oneOf(f.emblem, EMBLEMS, d.flag.emblem),
       emblemColor: color(f.emblemColor, d.flag.emblemColor),
+      // The second layer and the emblem's place came later; flags from before simply lack them.
+      ...(f.overlay !== undefined && f.overlay !== 'none' ? { overlay: oneOf(f.overlay, FLAG_OVERLAYS, 'none'), overlayColor: color(f.overlayColor, '#12264d') } : {}),
+      ...(f.emblemPlace !== undefined ? { emblemPlace: oneOf(f.emblemPlace, EMBLEM_PLACES, 'center') } : {}),
+      ...(f.emblemSize !== undefined ? { emblemSize: oneOf(f.emblemSize, EMBLEM_SIZES, 'm') } : {}),
       ...(typeof f.preset === 'string' && FLAG_ID.test(f.preset) ? { preset: f.preset } : {}),
     },
     doctrine: doctrineRegistry.get(typeof n.doctrine === 'string' ? n.doctrine : '') ? (n.doctrine as string) : d.doctrine,

@@ -37,21 +37,29 @@ export function createGame(pack: MapPackDefinition, proj: GridProjection, terrai
   const game = new Game(proj.width, proj.height, terrain, { seed, terrainWeights: weights, difficulty, cities });
   const { rng } = game;
 
+  const limit = pack.opponents ?? { nations: Infinity, tribes: Infinity };
   let elites = 0;
+  let nations = 0;
+  let named = 0;
   for (const s of pack.spawns) {
+    const nation = s.kind === 'nation';
+    if (nation ? nations >= limit.nations : named >= limit.tribes) continue;
     const cell = proj.cellAt(s.lngLat[0], s.lngLat[1]);
     // A capital beyond the map's borders founds nothing.
     if (cell < 0 || terrain[cell] === Terrain.OUT_OF_BOUNDS) continue;
     const elite = s.kind === 'eliteTribe';
-    if (game.addFaction({ name: s.name, type: s.kind === 'nation' ? 'AI_NATION' : 'AI_TRIBE', elite, flag: s.kind === 'nation' ? flagFor(s.name) : undefined }, cell) && elite) elites++;
+    if (!game.addFaction({ name: s.name, type: nation ? 'AI_NATION' : 'AI_TRIBE', elite, flag: nation ? flagFor(s.name) : undefined }, cell)) continue;
+    if (nation) nations++;
+    else named++;
+    if (elite) elites++;
   }
 
-  // Top the named elite tribes up to the target share with random ones.
-  const namedTribes = pack.spawns.filter((s) => s.kind !== 'nation').length;
-  const randomElites = Math.round(ELITE_SHARE * (namedTribes + pack.randomTribes)) - elites;
+  // The rest of the tribes at random, elite ones topped up to the target share.
+  const randomTribes = pack.opponents ? Math.max(0, pack.opponents.tribes - named) : pack.randomTribes;
+  const randomElites = Math.round(ELITE_SHARE * (named + randomTribes)) - elites;
   const rough = (cell: number) => terrain[cell] === Terrain.MOUNTAIN || terrain[cell] === Terrain.FOREST || terrain[cell] === Terrain.ICE;
 
-  for (let i = 0; i < pack.randomTribes; i++) {
+  for (let i = 0; i < randomTribes; i++) {
     const elite = i < randomElites;
     const name = tribeName(rng);
     // Elite tribes look for rough home terrain first; everybody takes what is free after that.
