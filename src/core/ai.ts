@@ -186,6 +186,8 @@ function operate(g: Game, f: Faction): void {
     // and a nuclear one at most once a minute. That leaves the defender's SAM sites time to reload.
     const turn = Math.floor(g.tick / 20) + f.id;
     if (target >= 0 && turn % 5 === 1) {
+      // A MIRV only against a big enemy, rarely; then the hydrogen bomb; then the cheap stuff.
+      if (enemy.cells > 3000 && turn % 90 === 7 && launch(g, f.id, 'MIRV', target) === 'ok') return;
       if (enemy.cells > 400 && turn % 30 === 1 && launch(g, f.id, 'Nuke', target) === 'ok') return;
       if (launch(g, f.id, 'Missile', target) === 'ok' || launch(g, f.id, 'Bomber', target) === 'ok') return;
     }

@@ -43,6 +43,9 @@ const FREE_TINT = [0, 0, pack(130, 125, 135, 110), pack(46, 120, 60, 95), pack(1
 const FULL_REPAINT_TICKS = 100;
 /** Irradiated no-man's-land after a nuclear strike. */
 const FALLOUT_TINT = pack(150, 215, 40, 150);
+/** Free land a missile has burnt: charred, with ash flecks, until somebody takes it. */
+const SCORCHED_TINT = pack(52, 40, 34, 175);
+const ASH_TINT = pack(96, 84, 74, 175);
 
 /**
  * Paints the ownership grid into a canvas with one pixel per cell. MapLibre
@@ -87,7 +90,7 @@ export class TerritoryPainter {
    * was nothing to do.
    */
   paint(game: Game): boolean {
-    const { owner, terrain, width: w, height: h, factions, fallout, tick } = game;
+    const { owner, terrain, width: w, height: h, factions, fallout, scorched, tick } = game;
     const box = game.takeChanges();
     let full = tick - this.fullAt >= FULL_REPAINT_TICKS;
     if (this.border.length !== factions.length) {
@@ -106,7 +109,7 @@ export class TerritoryPainter {
     for (let y = y0; y <= y1; y++) {
       for (let x = x0, i = y * w + x0; x <= x1; x++, i++) {
         const o = owner[i];
-        if (o === 0) pixels[i] = fallout[i] > tick ? FALLOUT_TINT : FREE_TINT[terrain[i]];
+        if (o === 0) pixels[i] = fallout[i] > tick ? FALLOUT_TINT : scorched[i] ? ((x * 7 + y * 13) % 5 === 0 ? ASH_TINT : SCORCHED_TINT) : FREE_TINT[terrain[i]];
         else {
           const edge = (x > 0 && owner[i - 1] !== o) || (x < w - 1 && owner[i + 1] !== o) || (i >= w && owner[i - w] !== o) || (i < n - w && owner[i + w] !== o);
           pixels[i] = edge && !(dotted[o] && (x + y) & 1) ? border[o] : fill[o * TERRAIN_COUNT + terrain[i]];

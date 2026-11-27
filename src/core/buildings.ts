@@ -70,24 +70,26 @@ export interface Building {
   boost: number;
 }
 
-export type OrderResult = 'ok' | 'gold' | 'place' | 'spacing' | 'coast' | 'base' | 'range' | 'target' | 'troops' | 'reload' | 'level';
+export type OrderResult = 'ok' | 'gold' | 'place' | 'spacing' | 'coast' | 'base' | 'range' | 'target' | 'troops' | 'reload' | 'level' | 'disabled';
 
 export type BuildingRegistry = Registry<BuildingDefinition>;
 export const buildingRegistry: BuildingRegistry = new Registry<BuildingDefinition>();
 
-buildingRegistry.register({ id: 'City', name: 'Stadt', icon: '⌂', cost: 250, hp: 4, capacity: 2500, growthPct: 15, settles: true });
-buildingRegistry.register({ id: 'Factory', name: 'Fabrik', icon: '⚙', cost: 200, hp: 3, income: 0.4, linkBonusPct: 50, supply: { radius: 10, pct: 25 } });
-buildingRegistry.register({ id: 'Bunker', name: 'Bunker', icon: '♜', cost: 150, hp: 5, fort: { radius: 6, defensePct: 200, slow: 4 } });
-buildingRegistry.register({ id: 'Port', name: 'Hafen', icon: '⚓', cost: 200, hp: 3, coastal: true });
-buildingRegistry.register({ id: 'Airfield', name: 'Fliegerhorst', icon: '✈', cost: 400, hp: 3 });
-buildingRegistry.register({ id: 'MissileSilo', name: 'Raketensilo', icon: '☢', cost: 800, hp: 4, magazine: { reload: 300 } });
+// Few, expensive buildings that each matter: about two and a half times the old price and effect.
+buildingRegistry.register({ id: 'City', name: 'Stadt', icon: '⌂', cost: 600, hp: 5, capacity: 6000, growthPct: 30, settles: true });
+buildingRegistry.register({ id: 'Factory', name: 'Fabrik', icon: '⚙', cost: 500, hp: 4, income: 1, linkBonusPct: 50, supply: { radius: 14, pct: 25 } });
+buildingRegistry.register({ id: 'Bunker', name: 'Bunker', icon: '♜', cost: 400, hp: 6, fort: { radius: 8, defensePct: 200, slow: 4 } });
+buildingRegistry.register({ id: 'Port', name: 'Hafen', icon: '⚓', cost: 450, hp: 4, coastal: true });
+buildingRegistry.register({ id: 'Airfield', name: 'Fliegerhorst', icon: '✈', cost: 900, hp: 4 });
+// The silo is cheaper than the battery that stops its missiles.
+buildingRegistry.register({ id: 'MissileSilo', name: 'Raketensilo', icon: '☢', cost: 1000, hp: 5, magazine: { reload: 300 } });
 buildingRegistry.register({
   id: 'SAMSite',
   name: 'SAM-Stellung',
   icon: '◎',
-  cost: 500,
-  hp: 2,
-  intercept: { radius: 14, cooldown: 80, chancePct: 100, domains: ['air', 'missile'] },
+  cost: 1200,
+  hp: 3,
+  intercept: { radius: 18, cooldown: 80, chancePct: 100, domains: ['air', 'missile'] },
   arming: 150,
 });
 
@@ -98,7 +100,7 @@ export const CITY_TIERS: Record<1 | 2 | 3, { label: string; growthPct: number; i
   3: { label: 'Regionalstadt', growthPct: 15, incomePct: 0 },
 };
 /** Buildings add up to at most this much extra growth. */
-const MAX_GROWTH_PCT = 75;
+const MAX_GROWTH_PCT = 100;
 // --- levels and supply -----------------------------------------------------
 
 /** How much a level and a supplying factory scale a building's effect: level 1 is 1, every level adds half. */
@@ -138,7 +140,8 @@ export function upgrade(g: Game, factionId: number, cell: number): OrderResult {
 }
 
 /** Minimum distance between two buildings, in cells (Chebyshev). */
-const SPACING = 2;
+/** Cells between two buildings on each axis: big sites, not a carpet of icons. */
+const SPACING = 4;
 /** A fort may hold a front up by at most this many ticks; the attack scheduler has no room for more. */
 const MAX_FORT_SLOW = 4;
 /** Cells a factory's road search may visit before it gives up. */
@@ -157,6 +160,7 @@ export function canBuild(g: Game, factionId: number, defId: string, cell: number
   const def = buildingRegistry.get(defId);
   const f = g.factions[factionId];
   if (!def || !f?.alive || g.owner[cell] !== factionId) return 'place';
+  if (g.rules.disabled.includes(def.id)) return 'disabled';
   const w = g.width;
   const x = cell % w;
   const y = (cell - x) / w;

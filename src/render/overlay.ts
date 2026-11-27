@@ -285,12 +285,13 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       const p = ofCell(b.cell);
       if (!visible(p, 4)) continue;
       ctx.fillStyle = 'rgb(16 20 26)';
-      ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+      ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
       ctx.fillStyle = `rgb(${rgb(b.owner)})`;
-      ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+      ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
     }
   } else {
-    const size = Math.round(Math.max(13, Math.min(22, cellPx * 2.5)));
+    // Fewer, bigger sites: a badge covers about four cells (the spacing between buildings).
+    const size = Math.round(Math.max(20, Math.min(34, cellPx * 4)));
     for (const b of game.buildings) {
       const p = ofCell(b.cell);
       if (!visible(p)) continue;

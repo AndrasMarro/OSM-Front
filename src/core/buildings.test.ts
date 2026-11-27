@@ -10,7 +10,7 @@ const { WATER, PLAINS, RAIL } = Terrain;
 describe('registries', () => {
   it('ship every building and unit the design asks for', () => {
     expect(buildingRegistry.list().map((d) => d.id)).toEqual(['City', 'Factory', 'Bunker', 'Port', 'Airfield', 'MissileSilo', 'SAMSite']);
-    expect(unitRegistry.list().map((d) => d.id).sort()).toEqual(['Bomber', 'Fighter', 'Missile', 'Nuke', 'Paratrooper', 'TradeShip', 'TransportShip', 'Warship']);
+    expect(unitRegistry.list().map((d) => d.id).sort()).toEqual(['Bomber', 'Fighter', 'MIRV', 'Missile', 'Nuke', 'Paratrooper', 'TradeShip', 'TransportShip', 'Warhead', 'Warship']);
     for (const u of unitRegistry.list()) expect(buildingRegistry.get(u.base), `${u.id} needs ${u.base}`).toBeDefined();
   });
 
@@ -41,18 +41,18 @@ describe('construction', () => {
     const me = human(g, 20, 15);
     const other = human(g, 34, 15, 'Nachbar');
     const city = buildingRegistry.get('City')!;
-    me.gold = 700;
+    me.gold = 1600;
 
     expect(build(g, me.id, 'City', at(g, 34, 15))).toBe('place'); // not ours
     expect(build(g, me.id, 'Port', at(g, 20, 15))).toBe('coast'); // inland
     expect(build(g, other.id, 'Port', at(g, 39, 15))).toBe('ok'); // on the shore
     expect(build(g, me.id, 'City', at(g, 20, 15))).toBe('ok');
-    expect(me.gold).toBe(450);
-    expect(build(g, me.id, 'City', at(g, 21, 16))).toBe('spacing'); // too close to the first
-    expect(price(g, me.id, city)).toBe(375);
-    expect(build(g, me.id, 'City', at(g, 23, 15))).toBe('ok');
-    expect(me.gold).toBe(75);
-    expect(build(g, me.id, 'Factory', at(g, 17, 15))).toBe('gold');
+    expect(me.gold).toBe(1000);
+    expect(build(g, me.id, 'City', at(g, 24, 16))).toBe('spacing'); // too close to the first
+    expect(price(g, me.id, city)).toBe(900);
+    expect(build(g, me.id, 'City', at(g, 25, 15))).toBe('ok');
+    expect(me.gold).toBe(100);
+    expect(build(g, me.id, 'Factory', at(g, 15, 15))).toBe('gold');
     expect(g.buildings.length).toBe(3);
   });
 
@@ -65,8 +65,8 @@ describe('construction', () => {
     const start = me.troops;
     build(g, me.id, 'City', at(g, 20, 20));
     g.step();
-    expect(g.maxTroops(me)).toBe(max + 2500);
-    expect(me.growthPct).toBe(15);
+    expect(g.maxTroops(me)).toBe(max + 6000);
+    expect(me.growthPct).toBe(30);
     run(g, 50);
     expect(me.troops - start).toBeGreaterThan((twin.troops - start) * 1.3);
   });
@@ -82,8 +82,8 @@ describe('construction', () => {
       g.step();
       return me.income - base;
     };
-    expect(income(false)).toBeCloseTo(0.4);
-    expect(income(true)).toBeCloseTo(0.6);
+    expect(income(false)).toBeCloseTo(1);
+    expect(income(true)).toBeCloseTo(1.5);
   });
 
   it('makes a bunker slow the flood down and raise its price', () => {
@@ -109,14 +109,14 @@ describe('construction', () => {
     const g = world(60, 30);
     const a = human(g, 10, 15, 'A');
     const b = human(g, 21, 15, 'B');
-    build(g, b.id, 'Bunker', at(g, 21, 15));
-    build(g, b.id, 'City', at(g, 24, 15));
+    expect(build(g, b.id, 'Bunker', at(g, 19, 15))).toBe('ok');
+    expect(build(g, b.id, 'City', at(g, 24, 15))).toBe('ok');
     a.troops = 80_000;
     g.attack(a.id, b.id, 100);
     run(g, 400);
     expect(b.alive).toBe(false);
     expect(g.buildings.map((x) => x.owner)).toEqual([a.id, a.id]);
-    expect(g.fortOwner[at(g, 21, 15)]).toBe(a.id);
-    expect(a.cityCapacity).toBe(2500);
+    expect(g.fortOwner[at(g, 19, 15)]).toBe(a.id);
+    expect(a.cityCapacity).toBe(6000);
   });
 });

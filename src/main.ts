@@ -55,13 +55,19 @@ const REFUSAL: Record<Exclude<OrderResult, 'ok'>, string> = {
   troops: 'Dafür hast du keine Truppen übrig.',
   reload: 'Das Raketensilo lädt nach.',
   level: 'Das Gebäude hat schon die höchste Stufe.',
+  disabled: 'In diesem Spiel ausgeschaltet.',
 };
 /** The same reasons, short enough to hang on the cursor while placing a building. */
-const BUILD_HINT: Partial<Record<OrderResult, string>> = { place: 'Nicht dein Gebiet', spacing: 'Zu nah am nächsten Gebäude', coast: 'Kein Küstenfeld', gold: 'Zu wenig Gold', level: 'Höchste Stufe erreicht' };
+const BUILD_HINT: Partial<Record<OrderResult, string>> = { place: 'Nicht dein Gebiet', spacing: 'Zu nah am nächsten Gebäude', coast: 'Kein Küstenfeld', gold: 'Zu wenig Gold', level: 'Höchste Stufe erreicht', disabled: 'In diesem Spiel aus' };
 /** Gold in one gift. */
 const GOLD_GIFT = 100;
 /** Units that get a key of their own (after the buildings) to aim them straight at the map. */
-const TARGET_HOTKEYS = ['Bomber', 'Missile'];
+const TARGET_HOTKEYS: [unit: string, key: string][] = [
+  ['Bomber', '8'],
+  ['Missile', '9'],
+  ['Nuke', '0'],
+  ['MIRV', 'x'],
+];
 
 interface Session {
   pack: MapPackDefinition;
@@ -739,7 +745,7 @@ function updateGhost(): void {
   if (def.intercept) rings.push({ radius: def.intercept.radius, label: def.arming ? `Abfangradius · aktiv nach ${def.arming / TICKS_PER_SECOND} s` : 'Abfangradius' });
   // What the units based here would cover.
   for (const u of unitRegistry.list()) {
-    if (u.base !== def.id) continue;
+    if (u.base !== def.id || u.child) continue;
     if (u.intercept) rings.push({ radius: u.intercept.radius, label: `${u.name}: Abfangradius` });
     else if (u.domain !== 'sea') rings.push({ radius: u.range, label: `${u.name}: Reichweite` });
   }
@@ -800,7 +806,7 @@ interface Slot {
 }
 const slots: Slot[] = [];
 {
-  const add = (key: number, slotMode: NonNullable<Mode>, icon: string, name: string, art: string) => {
+  const add = (key: number | string, slotMode: NonNullable<Mode>, icon: string, name: string, art: string) => {
     const button = Object.assign(document.createElement('button'), { type: 'button', title: name });
     const price = document.createElement('small');
     const picture = art ? Object.assign(new Image(), { src: art, alt: '', className: 'art' }) : Object.assign(document.createElement('b'), { textContent: icon });
@@ -812,11 +818,11 @@ const slots: Slot[] = [];
     return button;
   };
   const buildings = buildingRegistry.list().slice(0, 7);
-  const units = TARGET_HOTKEYS.map((id) => unitRegistry.get(id)!);
+  const units = TARGET_HOTKEYS.map(([id, key]) => [unitRegistry.get(id)!, key] as const);
   $('hotbar').append(
     ...buildings.map((def, i) => add(i + 1, { kind: 'build', def }, def.icon, def.name, buildingIconUrl(def.id))),
     Object.assign(document.createElement('span'), { className: 'gap' }),
-    ...units.map((unit, i) => add(buildings.length + 1 + i, { kind: 'target', unit }, unit.icon, unit.name, unitIconUrl(unit.id))),
+    ...units.map(([unit, key]) => add(key, { kind: 'target', unit }, unit.icon, unit.name, unitIconUrl(unit.id))),
   );
 }
 const sameMode = (a: Mode, b: Mode) => a !== null && b !== null && (a.kind === 'build' ? b.kind === 'build' && a.def === b.def : b.kind === 'target' && a.unit === b.unit);
@@ -1176,7 +1182,7 @@ function openMenu(cell: number, x: number, y: number): void {
       });
     }
     // Open water is a destination for ships only: a patrol, or an invasion of the nearest shore.
-    for (const unit of unitRegistry.list()) if (!unit.intercept && !unit.auto && (!water || unit.domain === 'sea')) items.push(unitItem(unit));
+    for (const unit of unitRegistry.list()) if (!unit.intercept && !unit.auto && !unit.child && (!water || unit.domain === 'sea')) items.push(unitItem(unit));
     if (owner !== NEUTRAL) items.push({ icon: '✉', label: 'Diplomatie', hint: () => 'Handel, Bündnis, Hilfe', stays: true, run: () => radial.open(x, y, diplomacy()) });
     spec = {
       title: water ? 'Gewässer' : owner === NEUTRAL ? 'Freies Land' : f.name,

@@ -36,8 +36,20 @@ export interface UnitDefinition {
   hp: number;
   /** Carries a share of the owner's troops and puts them ashore at the target. */
   carriesTroops?: boolean;
-  /** Explodes at the target. `troopsPct` of a faction's troops are lost if the whole blast hits it. */
-  blast?: { radius: number; buildingDamage: number; troopsPct: number; neutralize?: boolean };
+  /**
+   * Explodes at the target. `troopsPct` of a faction's troops are lost if the whole blast hits it. `neutralize`
+   * turns the land in the radius into burnt free land; `fallout` also irradiates it (slow and costly to take).
+   */
+  blast?: { radius: number; buildingDamage: number; troopsPct: number; neutralize?: boolean; fallout?: boolean };
+  /** Chance in percent of an interceptor's normal chance to stop it (hardened warheads); 100 if omitted. */
+  interceptPct?: number;
+  /**
+   * A carrier aimed at a faction: at the target it splits into `warheads` units of `unit`, each falling on a
+   * random cell of that faction and each to be stopped on its own.
+   */
+  mirv?: { warheads: number; unit: string };
+  /** Only ever made by another unit (a warhead of a MIRV): not for sale. */
+  child?: boolean;
   /**
    * Patrols and fires on enemy ships and shores (warship). An enemy trade ship in range is seized instead,
    * after which the guns rest `captureCooldown` ticks. Every warship it sinks raises its level (up to `maxLevel`),
@@ -110,18 +122,24 @@ unitRegistry.register({
 });
 unitRegistry.register({ id: 'Bomber', name: 'Bomber', icon: '✹', cost: 120, base: 'Airfield', domain: 'air', speed: 2, range: 160, hp: 1, blast: { radius: 3, buildingDamage: 2, troopsPct: 4 } });
 unitRegistry.register({ id: 'Paratrooper', name: 'Fallschirmjäger', icon: '☂', cost: 100, base: 'Airfield', domain: 'air', speed: 2, range: 70, hp: 1, carriesTroops: true });
-unitRegistry.register({ id: 'Missile', name: 'Taktische Rakete', icon: '➤', cost: 300, base: 'MissileSilo', domain: 'missile', speed: 5, range: 300, hp: 1, blast: { radius: 4, buildingDamage: 3, troopsPct: 8 } });
+// Three missiles. The cheap one burns a small patch and a few buildings, and a battery always stops it.
+unitRegistry.register({ id: 'Missile', name: 'Rakete', icon: '➤', cost: 250, base: 'MissileSilo', domain: 'missile', speed: 5, range: 300, hp: 1, blast: { radius: 3, buildingDamage: 3, troopsPct: 6, neutralize: true } });
+// The hydrogen bomb: wide enough to take a battery with it, and hard to stop.
 unitRegistry.register({
   id: 'Nuke',
-  name: 'Atomrakete', icon: '☢',
-  cost: 2500,
+  name: 'Wasserstoffbombe', icon: '☢',
+  cost: 1500,
   base: 'MissileSilo',
   domain: 'missile',
-  speed: 4,
+  speed: 3,
   range: 500,
   hp: 1,
-  blast: { radius: 12, buildingDamage: 99, troopsPct: 30, neutralize: true },
+  interceptPct: 35,
+  blast: { radius: 9, buildingDamage: 99, troopsPct: 22, neutralize: true, fallout: true },
 });
+// Many small warheads over a whole faction: strong, but every battery on the way picks off one of them.
+unitRegistry.register({ id: 'MIRV', name: 'MIRV', icon: '⁂', cost: 4000, base: 'MissileSilo', domain: 'missile', speed: 3, range: 600, hp: 1, interceptPct: 25, mirv: { warheads: 10, unit: 'Warhead' } });
+unitRegistry.register({ id: 'Warhead', name: 'Sprengkopf', icon: '•', cost: 0, base: 'MissileSilo', domain: 'missile', speed: 3, range: 999, hp: 1, child: true, blast: { radius: 2, buildingDamage: 2, troopsPct: 2, neutralize: true } });
 
 /** Ticks a nuked cell stays irradiated: slow and costly to take. */
 export const FALLOUT_TICKS = 600;
@@ -193,7 +211,10 @@ export function launch(g: Game, factionId: number, unitId: string, target: numbe
   const def = unitRegistry.get(unitId);
   const f = g.factions[factionId];
   // Units that sail on their own are not for sale.
-  if (!def || def.auto || !f?.alive || target < 0 || target >= g.owner.length) return 'target';
+  if (!def || def.auto || def.child || !f?.alive || target < 0 || target >= g.owner.length) return 'target';
+  if (g.rules.disabled.includes(def.id) || g.rules.disabled.includes(def.base)) return 'disabled';
+  // A MIRV is aimed at a faction, not at free land.
+  if (def.mirv && (!g.owner[target] || g.owner[target] === factionId)) return 'target';
   const cost = unitCost(g, factionId, def);
   if (f.gold < cost) return 'gold';
   const all = g.buildings.filter((b) => b.owner === factionId && b.def.id === def.base);
@@ -418,7 +439,7 @@ function fly(g: Game, u: Unit): void {
     const dy = Math.floor(b.cell / w) - u.y;
     if (dx * dx + dy * dy > r * r) continue;
     b.readyAt = g.tick + pace(b, Math.ceil(spec.cooldown / Math.max(1, b.interceptors)));
-    if (g.rng() * 100 < spec.chancePct) {
+    if (g.rng() * 100 < (spec.chancePct * (u.def.interceptPct ?? 100)) / 100) {
       u.hp = 0;
       g.emit('intercept', Math.floor(u.y) * w + Math.floor(u.x), 3);
       return;
@@ -428,11 +449,30 @@ function fly(g: Game, u: Unit): void {
   u.hp = 0;
   if (u.def.carriesTroops) g.emit(g.land(u.owner, u.to, u.troops) ? 'landing' : 'repelled', u.to, 2);
   if (u.def.blast) blast(g, u);
+  if (u.def.mirv) split(g, u);
+}
+
+/** A MIRV over its target: warheads fly on to random cells of the faction it was aimed at. */
+function split(g: Game, u: Unit): void {
+  const { warheads, unit } = u.def.mirv!;
+  const def = unitRegistry.get(unit)!;
+  const f = g.factions[u.targetOwner];
+  if (!f?.alive) return;
+  const w = g.width;
+  for (let i = 0, tries = 0; i < warheads && tries < warheads * 40; tries++) {
+    const x = f.minX + Math.floor(g.rng() * (f.maxX - f.minX + 1));
+    const y = f.minY + Math.floor(g.rng() * (f.maxY - f.minY + 1));
+    const to = y * w + x;
+    if (g.owner[to] !== f.id) continue;
+    i++;
+    g.units.push({ id: g.nextId++, def, owner: u.owner, hp: 1, troops: 0, targetOwner: f.id, from: u.to, to, path: null, progress: 0, steps: Math.max(1, Math.ceil(chebyshev(g, u.to, to) / def.speed)), x: u.to % w, y: Math.floor(u.to / w), readyAt: 0, level: 1 });
+  }
+  g.emit('explosion', u.to, 2);
 }
 
 /** The explosion at `u.to`: damages buildings, kills troops and - for a nuke - leaves a wasteland. */
 function blast(g: Game, u: Unit): void {
-  const { radius: r, buildingDamage, troopsPct, neutralize } = u.def.blast!;
+  const { radius: r, buildingDamage, troopsPct, neutralize, fallout } = u.def.blast!;
   const { width: w, height: h } = g;
   const cx = u.to % w;
   const cy = Math.floor(u.to / w);
@@ -448,9 +488,10 @@ function blast(g: Game, u: Unit): void {
       const b = g.buildingAt.get(cell);
       if (b) damage(g, b, buildingDamage);
       if (neutralize) {
-        g.fallout[cell] = g.tick + FALLOUT_TICKS;
-        g.touch(cell);
+        if (fallout) g.fallout[cell] = g.tick + FALLOUT_TICKS;
         if (owner) g.setOwner(cell, NEUTRAL);
+        g.scorched[cell] = 1;
+        g.touch(cell);
       }
     }
   }
@@ -460,5 +501,5 @@ function blast(g: Game, u: Unit): void {
     if (owner !== u.owner) g.diplo.hostile(g, u.owner, owner);
     g.buryIfGone(owner);
   }
-  g.emit(neutralize ? 'nuke' : 'explosion', u.to, r);
+  g.emit(fallout ? 'nuke' : 'explosion', u.to, r);
 }

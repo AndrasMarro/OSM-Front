@@ -28,6 +28,12 @@ export function validateMapPack(p: MapPackDefinition): string[] {
   if (!(Number.isInteger(p.randomTribes) && p.randomTribes >= 0 && p.randomTribes <= 500)) errors.push('randomTribes must be an integer from 0 to 500');
   if (p.opponents !== undefined && !([p.opponents?.nations, p.opponents?.tribes].every((n) => Number.isInteger(n) && n >= 0 && n <= 500)))
     errors.push('opponents must give nations and tribes as integers from 0 to 500');
+  const r = p.rules;
+  if (
+    r !== undefined &&
+    !(Number.isInteger(r?.startGold) && r.startGold >= 0 && r.startGold <= 100000 && [r.incomePct, r.growthPct].every((v) => Number.isInteger(v) && v >= 10 && v <= 1000) && Array.isArray(r.disabled) && r.disabled.length <= 50 && r.disabled.every((id) => typeof id === 'string' && id.length <= 40))
+  )
+    errors.push('rules must give startGold, incomePct, growthPct and a list of disabled ids');
   if (p.terrainWeights !== undefined && (typeof p.terrainWeights !== 'object' || p.terrainWeights === null || !Object.values(p.terrainWeights).every((w) => Number.isFinite(w) && (w as number) > 0)))
     errors.push('terrainWeights must map terrain names to positive numbers');
   return errors;

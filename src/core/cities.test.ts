@@ -46,10 +46,10 @@ describe('real-world cities', () => {
     };
     const plain = effect(null);
     const [t1, t2, t3] = [effect(10), effect(30), effect(50)];
-    expect(plain.growth).toBe(15);
-    expect(t1.growth).toBe(15 + 50);
-    expect(t2.growth).toBe(15 + 30);
-    expect(t3.growth).toBe(15 + 15);
+    expect(plain.growth).toBe(30);
+    expect(t1.growth).toBe(30 + 50);
+    expect(t2.growth).toBe(30 + 30);
+    expect(t3.growth).toBe(30 + 15);
     expect(t1.income / plain.income).toBeCloseTo(1.3, 5);
     expect(t2.income / plain.income).toBeCloseTo(1.15, 5);
     expect(t3.income).toBeCloseTo(plain.income, 10);
@@ -72,8 +72,8 @@ describe('real-world cities', () => {
     expect(build(g, me.id, 'Factory', at(g, 10, 10))).toBe('ok');
     expect(g.buildingAt.get(at(g, 10, 10))!.city).toBeNull();
     expect(g.realCityNear(at(g, 12, 12))?.name).toBe('Wien');
-    build(g, me.id, 'City', at(g, 13, 10)); // too far (3 cells)
-    expect(g.buildingAt.get(at(g, 13, 10))!.city).toBeNull();
+    expect(build(g, me.id, 'City', at(g, 15, 10))).toBe('ok'); // too far (5 cells)
+    expect(g.buildingAt.get(at(g, 15, 10))!.city).toBeNull();
     build(g, me.id, 'City', at(g, 30, 10));
     expect(g.realCityNear(at(g, 31, 13))).toBeNull(); // Belgrade is taken
     g.removeBuilding(g.buildingAt.get(at(g, 30, 10))!);
@@ -89,7 +89,7 @@ describe('real-world cities', () => {
     g.factions.push({ ...me, id: other, name: 'Feind', cells: 0, capacity: 0, sumX: 0, sumY: 0, neighbors: [] });
     g.setOwner(at(g, 10, 10), other);
     g.step();
-    expect(g.factions[other].growthPct).toBe(65);
+    expect(g.factions[other].growthPct).toBe(80);
     expect(me.growthPct).toBe(0);
   });
 

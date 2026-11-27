@@ -42,12 +42,12 @@ function play(difficulty: Difficulty, clever: boolean, seed: number, ticks: numb
         const ready = me.troops > ai.troops * 1.4 && me.troops * 10 > g.maxTroops(me) * 8;
         if (!g.diplo.trading(me.id, ai.id)) cmd({ type: 'propose', to: ai.id, treaty: 'TradeAgreement' });
         if (status === 'Neutral' && !ready && cmd({ type: 'propose', to: ai.id, treaty: 'NonAggressionPact' }) !== 'ok' && me.gold >= 100) cmd({ type: 'aid', to: ai.id, gold: 100, troopsPct: 0 });
-        for (const [x, y] of [[47, 19], [47, 21], [44, 20]]) if (mine(x, y)) cmd({ type: 'build', def: 'Bunker', cell: at(g, x, y) });
+        for (const [x, y] of [[47, 20], [42, 20]]) if (mine(x, y)) cmd({ type: 'build', def: 'Bunker', cell: at(g, x, y) });
         if (mine(46, 20)) cmd({ type: 'rally', cell: at(g, 46, 20) });
         // Once the silo stands, the treasury saves for the strike.
         const saving = g.buildings.some((b) => b.owner === me.id && b.def.magazine) && status !== 'War';
         if (!saving) for (const [x, y] of [[36, 8], [36, 32], [34, 20], [28, 8], [28, 32], [26, 20], [30, 14], [30, 26]]) if (mine(x, y)) cmd({ type: 'build', def: 'City', cell: at(g, x, y) });
-        if (!saving) for (const [x, y] of [[38, 14], [38, 26], [30, 20]]) if (mine(x, y) && me.gold > 900) cmd({ type: 'build', def: 'SAMSite', cell: at(g, x, y) });
+        if (!saving) for (const [x, y] of [[38, 14], [38, 26]]) if (mine(x, y) && me.gold > 1800) cmd({ type: 'build', def: 'SAMSite', cell: at(g, x, y) });
         if (mine(24, 14) && g.buildingAt.has(at(g, 34, 20))) cmd({ type: 'build', def: 'MissileSilo', cell: at(g, 24, 14) });
         // The strike: a nuke on the heart of the AI's land, then missiles, as soon as the army stands ready.
         const heart = Math.round(ai.sumY / ai.cells) * g.width + Math.round(ai.sumX / ai.cells);

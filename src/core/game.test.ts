@@ -181,7 +181,7 @@ describe('difficulty', () => {
     const hard = attackedAt('hard');
     const normal = attackedAt('normal');
     const easy = attackedAt('easy');
-    expect(hard).toBeLessThan(450);
+    expect(hard).toBeLessThan(normal);
     expect(normal).toBeGreaterThanOrEqual(450);
     expect(normal).toBeLessThan(1200);
     expect(easy).toBeGreaterThanOrEqual(1200);

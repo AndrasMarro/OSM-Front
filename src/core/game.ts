@@ -98,8 +98,21 @@ export const DIFFICULTY: Record<Difficulty, Level> = {
   impossible: { aiGrowthPct: 135, aiIncomePct: 140, peaceTicks: 0, aggressionPct: 150, armsPct: 60, coalition: true },
 };
 
+/**
+ * House rules the host picks for a game: extra start gold for every nation, income and growth for everybody in
+ * percent, and buildings or units that cannot be built or sent (by id).
+ */
+export interface Rules {
+  startGold: number;
+  incomePct: number;
+  growthPct: number;
+  disabled: string[];
+}
+export const DEFAULT_RULES: Rules = { startGold: 0, incomePct: 100, growthPct: 100, disabled: [] };
+
 export interface GameOptions {
   seed: number;
+  rules?: Rules;
   /** Default: normal. */
   difficulty?: Difficulty;
   /** Per-terrain multiplier on conquest delay and cost, indexed by terrain id. */
@@ -138,6 +151,9 @@ export class Game {
   readonly fortSlow: Uint8Array;
   /** Per cell: tick until which it is irradiated. */
   readonly fallout: Uint32Array;
+  /** Per cell: 1 while it is free land a missile has burnt; cleared when somebody takes it. Only looks. */
+  readonly scorched: Uint8Array;
+  readonly rules: Rules;
   events: GameEvent[] = [];
   /** Ids for buildings and units. */
   nextId = 1;
@@ -162,6 +178,8 @@ export class Game {
     this.fortPct = new Uint16Array(width * height);
     this.fortSlow = new Uint8Array(width * height);
     this.fallout = new Uint32Array(width * height);
+    this.scorched = new Uint8Array(width * height);
+    this.rules = options.rules ?? DEFAULT_RULES;
     this.rng = mulberry32(options.seed);
     this.level = DIFFICULTY[options.difficulty ?? 'normal'] ?? DIFFICULTY.normal;
     this.delay = CONQUER_DELAY.map((d, t) =>
@@ -378,12 +396,12 @@ export class Game {
     for (let i = 1; i < this.factions.length; i++) {
       const f = this.factions[i];
       if (!f.alive) continue;
-      f.gold += f.type === 'HUMAN_NATION' ? f.income : (f.income * this.level.aiIncomePct) / 100;
+      f.gold += ((f.type === 'HUMAN_NATION' ? f.income : (f.income * this.level.aiIncomePct) / 100) * this.rules.incomePct) / 100;
       const max = this.maxTroops(f);
       // Logistic growth, fastest at half capacity, plus a base rate so a drained empire recovers.
       if (f.troops < max) {
         const grown = ((max / 50 + (f.troops * (max - f.troops)) / max) * rulesOf(f).growth * (100 + f.growthPct + f.bonus.growthPct)) / 100000;
-        f.troops += f.type === 'HUMAN_NATION' ? grown : (grown * this.level.aiGrowthPct) / 100;
+        f.troops += ((f.type === 'HUMAN_NATION' ? grown : (grown * this.level.aiGrowthPct) / 100) * this.rules.growthPct) / 100;
       }
       // Each AI thinks every two seconds, staggered by id.
       if (f.type !== 'HUMAN_NATION' && (this.tick + f.id * 3) % (2 * TICKS_PER_SECOND) === 0) decide(this, f);
@@ -416,7 +434,7 @@ export class Game {
       troops: rulesOf({ type: spec.type, elite }).startTroops,
       cells: 0,
       capacity: 0,
-      gold: rulesOf({ type: spec.type, elite }).startGold,
+      gold: rulesOf({ type: spec.type, elite }).startGold + (spec.type === 'AI_TRIBE' ? 0 : this.rules.startGold),
       income: 0,
       cityCapacity: 0,
       growthPct: 0,
@@ -444,6 +462,8 @@ export class Game {
   /** Changes the owner of a cell and keeps the per-faction bookkeeping; a building on it changes hands. */
   setOwner(cell: number, to: number): void {
     const from = this.owner[cell];
+    // Burnt land looks normal again once somebody holds it.
+    if (to !== NEUTRAL) this.scorched[cell] = 0;
     const b = this.buildingAt.size > 0 ? this.buildingAt.get(cell) : undefined;
     if (b) {
       if (to === NEUTRAL) this.removeBuilding(b);

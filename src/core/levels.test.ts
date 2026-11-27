@@ -22,8 +22,8 @@ describe('building levels', () => {
       expect(a.gold).toBe(gold - costs[costs.length - 1]);
       expect(city.level).toBe(level);
     }
-    expect(costs).toEqual([250, 500, 750]);
-    expect(city.hp).toBe(4 + 3);
+    expect(costs).toEqual([600, 1200, 1800]);
+    expect(city.hp).toBe(5 + 3);
     expect(upgrade(g, a.id, city.cell)).toBe('level');
     // Only one's own building, and only with the gold for it.
     const b = human(g, 30, 10, 'B');
@@ -42,8 +42,8 @@ describe('building levels', () => {
     build(g, a.id, 'Bunker', at(g, 20, 10));
     g.step();
     const [capacity1] = [a.cityCapacity];
-    const fortEdge = at(g, 26, 10); // 6 cells: inside at level 1, the edge at level 2 is 7
-    const beyond = at(g, 27, 10);
+    const fortEdge = at(g, 28, 10); // 8 cells: inside at level 1, the edge at level 2 is 9
+    const beyond = at(g, 29, 10);
     expect(g.fortPct[fortEdge]).toBe(200);
     expect(g.fortPct[beyond]).toBe(0);
     upgrade(g, a.id, at(g, 10, 10));
@@ -119,33 +119,33 @@ describe('factory supply', () => {
     const a = human(g, 10, 10, 'A');
     for (let y = 0; y < 20; y++) for (let x = 0; x < 50; x++) g.setOwner(at(g, x, y), a.id);
     const b = human(g, 70, 10, 'B');
-    build(g, a.id, 'City', at(g, 10, 10));
-    build(g, a.id, 'City', at(g, 40, 10)); // far from the factory
-    build(g, a.id, 'MissileSilo', at(g, 14, 10));
+    expect(build(g, a.id, 'City', at(g, 6, 10))).toBe('ok');
+    expect(build(g, a.id, 'City', at(g, 44, 10))).toBe('ok'); // far from the factory
+    expect(build(g, a.id, 'MissileSilo', at(g, 16, 10))).toBe('ok');
     build(g, b.id, 'City', at(g, 70, 10));
     g.step();
     const capacity = a.cityCapacity;
-    expect(build(g, a.id, 'Factory', at(g, 12, 14))).toBe('ok');
+    expect(build(g, a.id, 'Factory', at(g, 11, 16))).toBe('ok');
     g.step();
-    const near = g.buildingAt.get(at(g, 10, 10))!;
-    const silo = g.buildingAt.get(at(g, 14, 10))!;
-    expect(near.supplier).toBe(at(g, 12, 14));
-    expect(silo.supplier).toBe(at(g, 12, 14));
-    expect(g.buildingAt.get(at(g, 40, 10))!.supplier).toBe(-1);
+    const near = g.buildingAt.get(at(g, 6, 10))!;
+    const silo = g.buildingAt.get(at(g, 16, 10))!;
+    expect(near.supplier).toBe(at(g, 11, 16));
+    expect(silo.supplier).toBe(at(g, 11, 16));
+    expect(g.buildingAt.get(at(g, 44, 10))!.supplier).toBe(-1);
     expect(g.buildingAt.get(at(g, 70, 10))!.supplier).toBe(-1);
-    expect(a.cityCapacity).toBe(capacity + 2500 * 0.25);
+    expect(a.cityCapacity).toBe(capacity + 6000 * 0.25);
     // A supplied silo reloads a quarter faster.
     launch(g, a.id, 'Missile', at(g, 70, 10));
     expect(silo.readyAt - g.tick).toBe(Math.ceil((300 * 100) / 125));
     // A factory of a higher level reaches further.
-    const factory = g.buildingAt.get(at(g, 12, 14))!;
-    expect(g.buildingAt.get(at(g, 40, 10))!.supplier).toBe(-1);
+    const factory = g.buildingAt.get(at(g, 11, 16))!;
+    expect(g.buildingAt.get(at(g, 44, 10))!.supplier).toBe(-1);
     upgrade(g, a.id, factory.cell);
     upgrade(g, a.id, factory.cell);
     upgrade(g, a.id, factory.cell);
-    build(g, a.id, 'City', at(g, 24, 10)); // 12 cells away: beyond 10, within 16
+    build(g, a.id, 'City', at(g, 28, 10)); // 17 cells away: beyond 14, within 20
     g.step();
-    expect(g.buildingAt.get(at(g, 24, 10))!.supplier).toBe(factory.cell);
+    expect(g.buildingAt.get(at(g, 28, 10))!.supplier).toBe(factory.cell);
   });
 });
 

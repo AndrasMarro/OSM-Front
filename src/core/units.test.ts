@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { build, upgrade } from './buildings';
-import { NEUTRAL } from './game';
+import { Game, NEUTRAL } from './game';
 import { Terrain } from './terrain';
 import { at, human, run, world } from './testkit';
 import { FALLOUT_TICKS, launch } from './units';
@@ -115,20 +115,20 @@ describe('navy', () => {
 
 describe('air force and missiles', () => {
   /** A in the west with every launch site, B in the east; `sam` puts a SAM site next to B's city. */
-  function duel(sam: boolean) {
-    const g = world(90, 30);
+  function duel(sam: boolean, seed = 1) {
+    const g = world(90, 30, undefined, seed);
     const a = human(g, 10, 15, 'A');
     const b = human(g, 70, 15, 'B');
-    build(g, a.id, 'MissileSilo', at(g, 10, 15));
-    build(g, a.id, 'Airfield', at(g, 13, 15));
-    build(g, b.id, 'City', at(g, 73, 15));
+    expect(build(g, a.id, 'MissileSilo', at(g, 10, 15))).toBe('ok');
+    expect(build(g, a.id, 'Airfield', at(g, 15, 15))).toBe('ok');
+    expect(build(g, b.id, 'City', at(g, 75, 15))).toBe('ok');
     if (sam) expect(build(g, b.id, 'SAMSite', at(g, 70, 15))).toBe('ok');
     run(g, sam ? 150 : 1); // a SAM battery has to be set up first
-    return { g, a, b, city: g.buildingAt.get(at(g, 73, 15))! };
+    return { g, a, b, city: g.buildingAt.get(at(g, 75, 15))! };
   }
   const types = (g: ReturnType<typeof world>) => g.events.map((e) => e.type);
 
-  it('lets a missile wreck buildings and troops when nothing stops it', () => {
+  it('lets a missile burn land, buildings and troops when nothing stops it', () => {
     const { g, a, b, city } = duel(false);
     expect(launch(g, a.id, 'Missile', city.cell)).toBe('ok');
     expect(g.diplo.status(g, a.id, b.id)).toBe('War');
@@ -138,9 +138,16 @@ describe('air force and missiles', () => {
       g.step();
     }
     expect(types(g)).toEqual(['explosion']);
-    expect(city.hp).toBe(1);
-    expect(b.troops).toBeLessThan(troops * 0.97);
+    // The land in the blast is free and burnt; the city on it is gone.
+    expect(g.owner[city.cell]).toBe(0);
+    expect(g.scorched[city.cell]).toBe(1);
+    expect(g.buildingAt.has(city.cell)).toBe(false);
+    expect(g.owner[at(g, 70, 15)]).toBe(b.id); // outside the small radius
+    expect(b.troops).toBeLessThan(troops * 0.99);
     expect(g.units.length).toBe(0);
+    // Taken again, it looks like any other land.
+    g.setOwner(city.cell, b.id);
+    expect(g.scorched[city.cell]).toBe(0);
   });
 
   it('has a SAM site shoot down missiles and bombers, one per reload', () => {
@@ -149,14 +156,14 @@ describe('air force and missiles', () => {
     expect(launch(g, a.id, 'Missile', city.cell)).toBe('ok');
     run(g, 15);
     expect(types(g)).toEqual(['intercept']);
-    expect(city.hp).toBe(4);
+    expect(city.hp).toBe(5);
     expect(b.troops).toBeGreaterThanOrEqual(troops);
 
     run(g, 100); // reloaded
     expect(launch(g, a.id, 'Bomber', city.cell)).toBe('ok');
     run(g, 35);
     expect(types(g)).toEqual(['intercept']);
-    expect(city.hp).toBe(4);
+    expect(city.hp).toBe(5);
 
     // Two at once from a silo of level 2: the second one arrives while the SAM site reloads.
     run(g, 300);
@@ -166,8 +173,59 @@ describe('air force and missiles', () => {
     expect(launch(g, a.id, 'Missile', city.cell)).toBe('ok');
     run(g, 15);
     expect(types(g).sort()).toEqual(['explosion', 'intercept']);
-    expect(city.hp).toBe(1);
-    expect(g.buildingAt.has(at(g, 70, 15))).toBe(false); // the SAM site was in the blast
+    expect(g.buildingAt.has(city.cell)).toBe(false);
+    expect(g.buildingAt.has(at(g, 70, 15))).toBe(true); // a plain missile is too small to reach the battery
+  });
+
+  it('makes the hydrogen bomb hard to stop and wide enough to take the battery with it', () => {
+    let through = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const { g, a, city } = duel(true, seed);
+      expect(launch(g, a.id, 'Nuke', city.cell)).toBe('ok');
+      run(g, 40);
+      if (types(g).includes('nuke')) {
+        through++;
+        expect(g.buildingAt.has(at(g, 70, 15))).toBe(false);
+        expect(g.fallout[city.cell]).toBeGreaterThan(g.tick);
+      }
+    }
+    // A battery stops 35 % of them.
+    expect(through).toBeGreaterThan(8);
+    expect(through).toBeLessThan(20);
+  });
+
+  it('splits a MIRV over the whole target faction; each warhead can be stopped on its own', () => {
+    const { g, a, b } = duel(false);
+    for (let y = 2; y < 28; y++) for (let x = 55; x < 88; x++) g.setOwner(at(g, x, y), b.id);
+    expect(launch(g, a.id, 'MIRV', at(g, 40, 15))).toBe('target'); // free land is no target
+    expect(launch(g, a.id, 'MIRV', at(g, 60, 15))).toBe('ok');
+    const cells = b.cells;
+    const warheads: number[] = [];
+    for (let t = 0; t < 80; t++) {
+      g.step();
+      warheads.push(...g.events.filter((e) => e.type === 'explosion' && e.tick === g.tick - 1).map((e) => e.cell));
+    }
+    expect(warheads.length).toBe(1 + 10); // the split, then ten warheads
+    // Spread over the faction, not one crater.
+    const xs = warheads.slice(1).map((c) => c % g.width);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(8);
+    expect(b.cells).toBeLessThan(cells - 50);
+  });
+
+  it('follows the house rules: no silo when it is switched off, more start gold and income', () => {
+    const terrain = new Uint8Array(60 * 30).fill(Terrain.PLAINS);
+    const rules = { startGold: 5000, incomePct: 200, growthPct: 100, disabled: ['MissileSilo', 'MIRV'] };
+    const g = new Game(60, 30, terrain, { seed: 1, rules });
+    const plain = new Game(60, 30, terrain.slice(), { seed: 1 });
+    const f = g.addFaction({ name: 'A', type: 'AI_NATION' }, at(g, 20, 15))!;
+    const p = plain.addFaction({ name: 'A', type: 'AI_NATION' }, at(plain, 20, 15))!;
+    expect(f.gold - p.gold).toBe(5000);
+    expect(build(g, f.id, 'MissileSilo', at(g, 20, 15))).toBe('disabled');
+    expect(build(g, f.id, 'City', at(g, 20, 15))).toBe('ok');
+    const [g0, p0] = [f.gold, p.gold];
+    g.step();
+    plain.step();
+    expect(f.gold - g0).toBeCloseTo((p.gold - p0) * 2, 5);
   });
 
   it('stations fighters at an airfield, where they guard the sky around it', () => {

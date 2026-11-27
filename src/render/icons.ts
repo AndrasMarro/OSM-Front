@@ -38,7 +38,11 @@ const UNITS: Record<string, string> = {
   Paratrooper: `<path d="M13 0L9-2H2L-2-12h-3l1 10h-7l-2-4h-2l1 6-1 6h2l2-4h7l-1 10h3l4-10h7z" fill="C" stroke="#fff" stroke-width="1.2"/><path d="M-18-5a6 6 0 0 1 0 10" fill="none" stroke="#fff" stroke-width="2"/>`,
   // A tactical missile: slim body, nose cone, tail fins and a flame.
   Missile: `<path d="M12 0L7-2.6H-8v5.2H7z" fill="#e8ecf1" stroke="C" stroke-width="1.4"/><path d="M-8-2.6l-4-4h3l3 4zM-8 2.6l-4 4h3l3-4z" fill="C"/><path d="M-10-1.5h-5l-2 1.5 2 1.5h5z" fill="#ffb347"/>`,
-  // A nuclear missile: fat body with the trefoil.
+  // A MIRV: a wide carrier with three warheads in its nose.
+  MIRV: `<path d="M8-6H-10v12H8z" fill="#cfd6df" stroke="C" stroke-width="1.6"/><path d="M8-6l6 2-6 2zM8-1l6 1-6 1zM8 2l6 2-6 2z" fill="#e0452f"/><path d="M-10-6l-5-5h3l5 5zM-10 6l-5 5h3l5-5z" fill="C"/><path d="M-12-2.5h-5l-2 2.5 2 2.5h5z" fill="#ff7a3d"/>`,
+  // A single warhead of a MIRV.
+  Warhead: `<path d="M9 0L2-3H-6v6h8z" fill="#e0452f" stroke="#fff" stroke-width="1"/><path d="M-6-1.5h-4l-2 1.5 2 1.5h4z" fill="#ffb347"/>`,
+  // A hydrogen bomb: fat body with the trefoil.
   Nuke: `<path d="M14 0L8-4H-9v8H8z" fill="#ffd45e" stroke="C" stroke-width="1.6"/><path d="M-9-4l-5-5h3l4 5zM-9 4l-5 5h3l4-5z" fill="C"/><circle cx="1" cy="0" r="2.6" fill="#11161d"/><path d="M-11-2h-5l-2 2 2 2h5z" fill="#ff7a3d"/>`,
 };
 

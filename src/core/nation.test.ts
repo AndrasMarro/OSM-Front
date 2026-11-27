@@ -67,8 +67,8 @@ describe('doctrines', () => {
       g.step();
       return f.income - base;
     };
-    expect(income('expansion')).toBeCloseTo(0.4);
-    expect(income('industry')).toBeCloseTo(0.46);
+    expect(income('expansion')).toBeCloseTo(1);
+    expect(income('industry')).toBeCloseTo(1.15);
   });
 
   it('navy: ports and ships are 20 % cheaper, nothing else is', () => {
@@ -77,18 +77,18 @@ describe('doctrines', () => {
     const farmer = nation(g, 20, 22, 'industry');
     const port = buildingRegistry.get('Port')!;
     const city = buildingRegistry.get('City')!;
-    expect(price(g, sailor.id, port)).toBe(160);
-    expect(price(g, farmer.id, port)).toBe(200);
+    expect(price(g, sailor.id, port)).toBe(360);
+    expect(price(g, farmer.id, port)).toBe(450);
     expect(price(g, sailor.id, city)).toBe(price(g, farmer.id, city));
     for (const u of unitRegistry.list()) expect(unitCost(g, sailor.id, u), u.id).toBe(u.domain === 'sea' ? u.cost * 0.8 : u.cost);
 
     sailor.gold = farmer.gold = 1000;
     expect(build(g, sailor.id, 'Port', at(g, 25, 8))).toBe('ok');
     expect(build(g, farmer.id, 'Port', at(g, 25, 22))).toBe('ok');
-    expect([sailor.gold, farmer.gold]).toEqual([840, 800]);
+    expect([sailor.gold, farmer.gold]).toEqual([640, 550]);
     expect(launch(g, sailor.id, 'Warship', at(g, 40, 8))).toBe('ok');
     expect(launch(g, farmer.id, 'Warship', at(g, 40, 22))).toBe('ok');
-    expect([sailor.gold, farmer.gold]).toEqual([640, 550]);
+    expect([sailor.gold, farmer.gold]).toEqual([440, 300]);
   });
 
   it('fortress: bunkers defend 20 % harder', () => {
@@ -148,7 +148,7 @@ describe('rally point and build check', () => {
     build(g, f.id, 'City', at(g, 20, 15));
     expect(canBuild(g, f.id, 'Factory', at(g, 21, 16))).toBe('spacing');
     f.gold = 10;
-    expect(canBuild(g, f.id, 'Factory', at(g, 16, 15))).toBe('gold');
+    expect(canBuild(g, f.id, 'Factory', at(g, 15, 15))).toBe('gold');
   });
 });
 

@@ -34,7 +34,7 @@ export function createGame(pack: MapPackDefinition, proj: GridProjection, terrai
     const cell = proj.cellAt(lng, lat);
     if (cell >= 0 && isLand(terrain[cell]) && !cities.some((c) => c.cell === cell)) cities.push({ cell, name, tier });
   }
-  const game = new Game(proj.width, proj.height, terrain, { seed, terrainWeights: weights, difficulty, cities });
+  const game = new Game(proj.width, proj.height, terrain, { seed, terrainWeights: weights, difficulty, cities, rules: pack.rules });
   const { rng } = game;
 
   const limit = pack.opponents ?? { nations: Infinity, tribes: Infinity };

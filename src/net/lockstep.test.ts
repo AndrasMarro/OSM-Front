@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildingRegistry, price } from '../core/buildings';
 import type { CommandResult } from '../core/commands';
-import { Game, NEUTRAL } from '../core/game';
+import { DEFAULT_RULES, Game, NEUTRAL } from '../core/game';
 import { DEFAULT_NATION, sanitizeNation, type NationProfile } from '../core/nation';
 import { Terrain } from '../core/terrain';
 import { Lockstep, SPEEDS, type PlayerCommand } from './lockstep';
@@ -39,7 +39,8 @@ const at = (x: number, y: number) => y * W + x;
 function newGame(): Game {
   const terrain = new Uint8Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) terrain[y * W + x] = x % 29 === 0 && y % 9 !== 0 ? Terrain.WATER : (x + y) % 13 === 0 ? Terrain.FOREST : Terrain.PLAINS;
-  const g = new Game(W, H, terrain, { seed: 11 });
+  // House rules travel with the game: extra start gold pays for the city below.
+  const g = new Game(W, H, terrain, { seed: 11, rules: { ...DEFAULT_RULES, startGold: 500 } });
   for (let i = 0; i < 3; i++) g.addFaction({ name: `N${i}`, type: 'AI_NATION' }, at(15 + i * 30, 45));
   for (let i = 0; i < 4; i++) g.addFaction({ name: `T${i}`, type: 'AI_TRIBE', elite: i === 0 }, at(10 + i * 20, 30));
   return g;
@@ -132,7 +133,7 @@ describe('lockstep', () => {
     ann.issue({ type: 'rally', cell: at(10, 10) });
     play(100);
     for (const peer of all) {
-      expect(price(peer.game, ann.me!.id, buildingRegistry.get('Port')!)).toBe(160);
+      expect(price(peer.game, ann.me!.id, buildingRegistry.get('Port')!)).toBe(360);
       expect(peer.game.factions[ann.me!.id].rally).toBe(at(10, 10));
       expect(peer.game.buildings.filter((b) => b.owner === ann.me!.id).length).toBe(1);
     }

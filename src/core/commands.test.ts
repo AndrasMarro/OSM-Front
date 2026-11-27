@@ -22,7 +22,7 @@ describe('commands', () => {
     expect(execute(g, a.id, { type: 'build', def: 'City', cell: at(g, 10, 15) })).toBe('ok');
     expect(execute(g, a.id, { type: 'build', def: 'City', cell: at(g, 21, 15) })).toBe('place');
     expect(execute(g, a.id, { type: 'launch', unit: 'Bomber', cell: at(g, 21, 15), percent: 0 })).toBe('base');
-    expect(execute(g, a.id, { type: 'build', def: 'Airfield', cell: at(g, 13, 15) })).toBe('ok');
+    expect(execute(g, a.id, { type: 'build', def: 'Airfield', cell: at(g, 15, 15) })).toBe('ok');
     expect(execute(g, a.id, { type: 'launch', unit: 'Bomber', cell: at(g, 21, 15), percent: 0 })).toBe('ok');
     expect(g.units.length).toBe(1);
 
