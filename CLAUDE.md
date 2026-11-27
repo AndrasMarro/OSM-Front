@@ -585,8 +585,9 @@ Bekannte Grenzen nach Phase 9:
       Rangliste mit Punkten nach Schwierigkeit, Freunde per Code mit „Beitreten“ in ihren Raum.
 - [x] **Lobby:** Text je nach Verbindung (Server oder P2P), Raum-Code groß, Beitritt per Code oder Link.
 - [x] **Versionen:** `package.json` ist die Quelle, die Version steht im Startmenü (`__APP_VERSION__`), `CHANGELOG.md`
-      je Version; ein Tag `vX.Y.Z` erzeugt über `.github/workflows/release.yml` ein GitHub-Release mit dem Abschnitt aus
-      dem Changelog. Die Phasen 1–9 sind als `v0.1.0`–`v0.9.0` nachgetragen.
+      je Version; `.github/workflows/release.yml` erzeugt das GitHub-Release mit dem Abschnitt aus dem Changelog – per Tag
+      `vX.Y.Z` oder von Hand (*Run workflow* mit Version und Commit; der Tag entsteht dann auf GitHub, weil diese
+      Umgebung keine Tags pushen darf). Die Phasen 1–9 sind als `v0.1.0`–`v0.9.0` nachgetragen.
 - [x] Geprüft mit 132 Vitest-Tests (u. a. `parseRoom`) und im Browser: abgemeldet (Konto-Dialog, Weiterleitung zu
       Google über Supabase mit PKCE), angemeldet gegen eine nachgestellte Supabase-API (Profil, Nation, Schwierigkeit,
       Karte und Lautstärke aus dem Konto; Statistik, Rangliste, Freundesliste, Anfrage annehmen; Einstellungen und

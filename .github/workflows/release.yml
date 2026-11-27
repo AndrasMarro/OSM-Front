@@ -1,9 +1,19 @@
 name: Release
 
-# Pushing a tag vX.Y.Z publishes a GitHub release whose notes are that version's section of CHANGELOG.md.
+# Publishes a GitHub release whose notes are that version's section of CHANGELOG.md.
+# Either push a tag vX.Y.Z, or run this workflow by hand with the version and the commit to tag
+# (the release then creates the tag on GitHub).
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Tag, e.g. v1.0.0'
+        required: true
+      target:
+        description: 'Commit or branch to tag'
+        default: main
 
 permissions:
   contents: write
@@ -19,9 +29,12 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.version || github.ref_name }}
+          TARGET: ${{ inputs.target || github.sha }}
         run: |
           version="${TAG#v}"
           awk -v v="$version" '/^## \[/{on = index($0, "[" v "]") > 0; next} on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "No section for $version in CHANGELOG.md"; exit 1; }
           title="$TAG$(grep -m1 "^## \[$version\]" CHANGELOG.md | sed 's/^[^·]*/ /')"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$title" --notes-file notes.md $([ "$version" = "${version#0.}" ] || echo --prerelease)
+          gh release view "$TAG" >/dev/null 2>&1 && exit 0
+          gh release create "$TAG" --target "$TARGET" --title "$title" --notes-file notes.md $([ "$version" = "${version#0.}" ] || echo --prerelease) $([ "$version" = "${version#0.}" ] && echo --latest)
