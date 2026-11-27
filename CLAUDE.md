@@ -295,7 +295,7 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
     leitet JSON weiter, Binärdaten in Base64-Stücken von 600 kB). Funktioniert hinter jedem Router. Aktiv, wenn der
     Build `VITE_RELAY_URL` kennt (Repository-Variable `RELAY_URL`) oder die Adresse `?relay=` nennt; ist der Server
     nicht erreichbar, fällt das Spiel auf P2P zurück. Deploy über den Workflow „Deploy relay to Cloudflare“
-    (Secret `CLOUDFLARE_API_TOKEN`), Anleitung und Ablauf-Diagramme im README.
+    (Secret `CLOUDFLARE_API_TOKEN`), Ablauf-Diagramme im README.
   - `trysteroTransport` – WebRTC, Vermittlung über öffentliche Nostr-Relays (10 gleichzeitig, weil einzelne oft
     ausfallen oder Trystero-Nachrichten ablehnen). Kein TURN: hinter strengen NATs kann es scheitern.
   - `localTransport` – mit `?net=local` ein `BroadcastChannel` zwischen Tabs – für Entwicklung und Browser-Tests.

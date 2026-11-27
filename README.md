@@ -149,42 +149,8 @@ geht; Wiedereinstieg durch Abspielen des Turn-Logs), danach Google-Login und Pro
 - Supabase *Realtime* ist für die Turns selbst ungeeignet: 10 Nachrichten pro Sekunde und Spieler sprengen das
   Gratis-Kontingent nach wenigen Dutzend Partien im Monat.
 
-## Installation
-
-### 1. Spiel auf GitHub Pages
-
-Läuft von selbst: jeder Push auf `main` wird getestet, gebaut und veröffentlicht (Workflow *„Deploy to GitHub
-Pages“*). Einmalig unter *Settings → Pages* als Quelle **GitHub Actions** wählen.
-
-### 2. Mehrspieler-Server auf Cloudflare
-
-1. Kostenloses Konto auf [dash.cloudflare.com](https://dash.cloudflare.com) anlegen.
-2. Unter *My Profile → API Tokens → Create Token* die Vorlage **„Edit Cloudflare Workers“** wählen und das Token
-   kopieren.
-3. Im GitHub-Repository unter *Settings → Secrets and variables → Actions → Secrets* das Secret
-   `CLOUDFLARE_API_TOKEN` anlegen (bei mehreren Cloudflare-Konten zusätzlich `CLOUDFLARE_ACCOUNT_ID`).
-4. Unter *Actions* den Workflow **„Deploy relay to Cloudflare“** starten (*Run workflow*). Im Log steht am Ende die
-   Adresse `https://osm-front-relay.<dein-subdomain>.workers.dev`.
-5. Diese Adresse unter *Secrets and variables → Actions → Variables* als `RELAY_URL` eintragen und
-   **„Deploy to GitHub Pages“** neu starten.
-
-Ab dann verbinden sich alle über den Server. In der Lobby steht „über den OSM-Front-Server“; mit `?net=p2p` in der
-Adresse lässt sich P2P erzwingen, mit `?relay=<adresse>` ein anderer Server testen.
-
-### 3. Login über Supabase (vorbereiten, Einbau folgt)
-
-1. Auf [supabase.com](https://supabase.com) ein **neues Projekt** anlegen (eigenes Projekt neben anderen; zwei
-   Gratis-Projekte sind möglich). Region in der EU wählen, z. B. Frankfurt.
-2. *Authentication → Sign In / Providers → Google* einschalten. In der
-   [Google Cloud Console](https://console.cloud.google.com/apis/credentials) einen OAuth-Client (Typ *Web
-   application*) anlegen oder den bestehenden wiederverwenden und dort die Callback-Adresse aus Supabase
-   (`https://<projekt>.supabase.co/auth/v1/callback`) als *Authorized redirect URI* eintragen. Client-ID und
-   Secret zurück in Supabase einfügen.
-3. *Authentication → URL Configuration:* als *Site URL* die GitHub-Pages-Adresse eintragen
-   (`https://andrasmarro.github.io/OSM-Front/`), zusätzlich `http://localhost:5173` für die Entwicklung.
-4. Unter *Project Settings → API* die **Project URL** und den **anon/publishable key** notieren. Beide sind
-   öffentlich (sie landen im Browser) und kommen später als Repository-Variablen `SUPABASE_URL` und
-   `SUPABASE_ANON_KEY` ins Repository. Den *service_role*-Key nie ins Repository oder in den Browser geben.
+Einrichtung: Cloudflare-Token als Repository-Secret `CLOUDFLARE_API_TOKEN`, danach veröffentlicht der Workflow
+„Deploy relay to Cloudflare“ den Server; seine Adresse kommt als Repository-Variable `RELAY_URL` in den Pages-Build.
 
 ## Entwickeln
 
