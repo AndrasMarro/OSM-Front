@@ -29,20 +29,20 @@ Raketensilos, schmiede Bündnisse – allein gegen die KI oder mit Freunden. Dir
 <table>
   <tr>
     <td><img src="docs/screenshots/closeup.jpg" alt="Nahansicht: Gebäude mit Stufen, Fronten, Rangliste und ein Handelsangebot der Schweiz" /></td>
-    <td><img src="docs/screenshots/menu.jpg" alt="Startbildschirm mit Nation, Karten und Schwierigkeit" /></td>
+    <td><img src="docs/screenshots/menu.jpg" alt="Hauptmenü mit dem Banner der eigenen Nation" /></td>
   </tr>
   <tr>
     <td align="center"><sub>Fronten, Gebäude-Stufen, Angebote der KI</sub></td>
-    <td align="center"><sub>Startbildschirm: Nation, Karte, los</sub></td>
+    <td align="center"><sub>Hauptmenü</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/nation.jpg" alt="Nationen-Editor mit Flaggen-Vorlagen" /></td>
+    <td><img src="docs/screenshots/setup.jpg" alt="Spiel einrichten: Karten-Kacheln mit Länder-Umrissen" /></td>
     <td>
 
 **So spielst du**
 
 1. Nation wählen oder gestalten.
-2. Karte und Schwierigkeit wählen, *Einzelspieler starten*.
+2. *Neues Spiel*: Karte, Gegner und Regeln wählen, *Spiel starten*.
 3. Auf freies Land klicken – das ist deine Heimat.
 4. Linksklick auf Nachbarland greift an, Rechtsklick öffnet das Menü.
 5. Wer 80 % des Landes hält, gewinnt.
@@ -55,7 +55,8 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 
 ## Was drin ist
 
-- **Zwölf Karten** von der Welt bis zum Balkan, dazu eigene Karten für jeden Ausschnitt der Erde.
+- **22 Karten** von der Welt über Afrika und den Nahen Osten bis Italien und Japan, dazu eigene Karten für jeden
+  Ausschnitt der Erde.
   Gelände kommt aus OSM: Wasser, Städte, Wälder, Gebirge, Autobahnen, Schienen, Eis.
 - **Eigene Nation:** Name, Herrscher, Farben, Flagge aus dem Designer und eine Doktrin mit kleinem Bonus.
 - **Gegner:** KI-Nationen, die Wirtschaft, Marine, Luftwaffe und Raketen einsetzen und verhandeln; dazu
@@ -72,6 +73,8 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 - **Mehrspieler:** „Raum erstellen“, Code oder Link verschicken, losspielen – über den OSM-Front-Server auf
   Cloudflare, mit Peer-to-Peer (WebRTC) als Rückfall.
 - **Gegner nach Maß:** wie viele KI-Nationen und Stämme mitspielen, stellst du je Karte ein.
+- **Hausregeln:** Startgold, Einkommen, Bevölkerungswachstum; einzelne Gebäude und Waffen ausschalten.
+- **Drei Raketen:** billige Rakete, Wasserstoffbombe, MIRV – getroffenes Land brennt und muss neu erobert werden.
 - **Flaggen-Designer:** Grundmuster, Auflage und Emblem in Ebenen – oder eine von über hundert Vorlagen.
 - **Konto (optional):** Anmeldung mit Google; Nation, Einstellungen und eigene Karten auf jedem Gerät, Statistik,
   Rangliste und Freunde.

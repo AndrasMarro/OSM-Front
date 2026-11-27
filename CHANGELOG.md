@@ -2,6 +2,21 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.2.0] – 2026-11-28 · Großes Update
+
+- **Neues Hauptmenü** im Spiel-Stil und eine **Spiel-Einrichtung in vier Schritten**: Karte, Gegner, Regeln, Start.
+- **Hausregeln:** Startgold, Einkommen und Bevölkerungswachstum einstellen, einzelne Gebäude und Waffen ausschalten.
+- **Schwierigkeit** mit eigenen Rang-Abzeichen; Icons überall statt Emojis.
+- **Gebäude** sind teurer, stärker und größer – wenige, die zählen, statt tausender. Das Raketensilo kostet weniger als
+  die Flugabwehr.
+- **Drei Raketen:** die billige Rakete (wird immer abgefangen), die Wasserstoffbombe (großer Radius, reißt eine
+  Flugabwehr mit) und die MIRV (viele kleine Sprengköpfe auf eine ganze Nation). Getroffenes Land wird freies, verbranntes
+  Land, bis es jemand wieder einnimmt.
+- **Zehn neue Karten:** Afrika, Naher Osten, Skandinavien, Britische Inseln, Iberische Halbinsel, Italien, Mitteleuropa,
+  Südasien, Japan & Korea, Südostasien.
+- **Karte:** keine Linien mehr quer über die Welt, kein dunkles Rechteck um die spielbare Fläche.
+- **Flaggen:** historische Flaggen nicht mehr verzerrt (z. B. Sowjetunion), elf neue historische Staaten.
+
 ## [1.1.0] – 2026-11-27 · Neues Menü
 
 - **Neues Startmenü** (Svelte): Karten zeigen die Umrisse ihrer Länder, die Zahl der Nationen und Stämme und wie viele

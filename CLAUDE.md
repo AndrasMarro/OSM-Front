@@ -67,11 +67,14 @@ Eine erweiterbare `MapRegistry` stellt die im Startmenü/Lobby wählbaren Karten
 
 **Pflicht-Presets:** `World`, `Europe`, `Asia`, `Americas` (Nord- und Südamerika gesamt), `NorthAmerica`
 (USA/Kanada/Mexiko), `SouthAmerica`, `Balkans`, `USA`, `China`, `Russia`, `Australia` (inkl. Ozeanien),
-`Antarctica` (spezielles Eis-/Gebirgs-Terrain).
+`Antarctica` (spezielles Eis-/Gebirgs-Terrain). Dazu (Version 1.2) `Africa`, `MiddleEast`, `Scandinavia`,
+`BritishIsles`, `Iberia`, `Italy`, `CentralEurope`, `SouthAsia`, `EastAsia` (Japan & Korea), `SoutheastAsia`.
 
-**Länder-Maskierung:** `Europe`, `Balkans`, `USA`, `China`, `Russia`, `Australia`, `NorthAmerica` und
-`SouthAmerica` tragen ihre Staaten in `countries` (`COUNTRIES` am Ende von `presets.ts`); `World`, `Asia`,
-`Americas` und `Antarctica` bleiben ganze Rechtecke.
+**Länder-Maskierung:** alle Karten außer `World`, `Asia`, `Americas` und `Antarctica` tragen ihre Staaten in
+`countries` (`COUNTRIES` in `presets.ts`). Land außerhalb wird nicht im Spielfeld-Canvas gemalt, sondern als
+MapLibre-Fläche entlang der echten Umrisse gleichmäßig abgedunkelt (`outsideArea()`), auch jenseits des Rechtecks –
+Teile der eigenen Länder außerhalb des Ausschnitts werden per Rechteck-Clipping mit abgedunkelt. Umrisse, die die
+Datumsgrenze kreuzen, werden entfaltet bzw. dort geteilt (keine Linien quer über die Welt).
 
 **Weltstädte (`src/core/maps/cities.ts`):** 837 echte Städte aus GeoNames (CC BY 4.0) mit deutschen Namen, wo
 gebräuchlich, und einer Stufe: 1 Weltmetropole, 2 Großstadt, 3 Regionalstadt. `createGame` legt die Städte jeder
@@ -159,7 +162,7 @@ jederzeit per Konfiguration hinzukommen können.
 | `Bunker` / `DefensePost` | Verlangsamt feindliches Zellen-Fluten im Radius drastisch | – |
 | `Port` | Muss an `WATER` grenzen; ermöglicht Marine und schickt von selbst Handelsschiffe | `Warship` (Küstenbombardierung, Seeherrschaft, Kapern), `TransportShip` (amphibische Landungen), `TradeShip` (automatisch, nicht käuflich) |
 | `Airfield` | Fliegerhorst; ermöglicht Luftwaffe | `Fighter` (Luftraumüberwachung/Abfangen), `Bomber` (taktische Schläge gegen Gebäude/Fabriken), `Paratrooper` (Luftlandungen hinter feindlichen Linien) |
-| `MissileSilo` | Marschflugkörper/Nukes: neutralisieren Zellen und zerstören Gebäude | – |
+| `MissileSilo` | Rakete, Wasserstoffbombe, MIRV: verbrennen Land zu freiem Land und zerstören Gebäude; billiger als die SAM-Stellung | – |
 | `SAMSite` | Fängt feindliche Raketen und Bomber im Radius ab | – |
 
 **Umsetzung:** `Registry<T>` (`src/core/registry.ts`) mit den Instanzen `buildingRegistry`
@@ -168,13 +171,15 @@ liest optionale Felder der Definition – ein neuer Typ ist ein `register({...})
 
 | Feld | Wirkung | Standardwerte |
 | --- | --- | --- |
-| `capacity`, `growthPct` | Max-Pop und Wachstum | `City`: +2500, +15 % |
-| `income`, `linkBonusPct` | Gold/Tick; Bonus bei Straßen-/Schienenanschluss an eine eigene oder verbündete Stadt | `Factory`: 0,4, +50 % |
-| `fort` | Verteidigungsbonus und Verzögerung im Radius | `Bunker`: Radius 6, +200 %, +4 Ticks |
+| `capacity`, `growthPct` | Max-Pop und Wachstum | `City`: +6000, +30 % |
+| `income`, `linkBonusPct` | Gold/Tick; Bonus bei Straßen-/Schienenanschluss an eine eigene oder verbündete Stadt | `Factory`: 1,0, +50 % |
+| `fort` | Verteidigungsbonus und Verzögerung im Radius | `Bunker`: Radius 8, +200 %, +4 Ticks |
 | `coastal` | muss an `WATER` grenzen | `Port` |
-| `intercept` | schießt fliegende Einheiten im Radius ab, mit Nachladezeit | `SAMSite`: Radius 14, 8 s, 100 %; `Fighter`: Radius 18, 6 s, 60 % |
+| `intercept` | schießt fliegende Einheiten im Radius ab, mit Nachladezeit | `SAMSite`: Radius 18, 8 s, 100 %; `Fighter`: Radius 18, 6 s, 60 % |
 | `carriesTroops` | landet den gewählten Truppenanteil am Ziel an | `TransportShip`, `Paratrooper` (Reichweite 70) |
-| `blast` | Gebäudeschaden, Truppenverlust, optional Neutralisierung + 60 s Verstrahlung | `Bomber`, `Missile`, `Nuke` (Radius 12) |
+| `blast` | Gebäudeschaden, Truppenverlust; `neutralize` macht das Land frei und verbrannt (`Game.scorched`, dunkel mit Asche, bis jemand es nimmt), `fallout` verstrahlt 60 s | `Bomber` (nur Schaden), `Missile` (Radius 3, 250), `Nuke` = Wasserstoffbombe (Radius 9, 1500, mit Fallout), `Warhead` (Radius 2) |
+| `interceptPct` | Anteil der normalen Abfangchance | `Nuke` 35 %, `MIRV` 25 % (Rakete und Sprengköpfe 100 %) |
+| `mirv` | zielt auf eine Fraktion; über dem Ziel zerfällt sie in `warheads` Sprengköpfe auf zufällige Zellen dieser Fraktion, jeder einzeln abfangbar (`child`-Einheiten sind nicht käuflich) | `MIRV`: 10 Sprengköpfe, 4000 |
 | `guns` | Patrouille: beschießt feindliche Schiffe und Küsten; kapert feindliche (Krieg oder Embargo) Handelsschiffe samt Ladung und ruht danach `captureCooldown` Ticks; jedes versenkte Kriegsschiff hebt die Stufe (bis `maxLevel`, je `hpPerLevel` Trefferpunkte mehr) | `Warship`: 10 s Ruhe, Stufe 4, +2 |
 | `trade` | fährt zum nächsten fremden Hafen (kein Krieg, kein Embargo), Gold an beide Enden, dann ist die Fahrt vorbei | `TradeShip` |
 | `arming` | Ticks nach dem Bau, bis es wirkt | `SAMSite`: 150 (15 s) |
@@ -188,6 +193,9 @@ Wachstum und Einkommen +50 %, Bunker-Radius +1, Abfangradius +25 % (`reach()`), 
 Trefferpunkt und – beim Silo – ein Schuss mehr. KI-Nationen bauen aus, wenn ihre Wunschliste erfüllt ist und sie das
 Doppelte des Preises haben.
 
+Seit Version 1.2 gibt es wenige, teure, starke Gebäude: Grundpreise Stadt 600, Fabrik 500, Bunker 400, Hafen 450,
+Fliegerhorst 900, Raketensilo 1000, SAM 1200; zwischen zwei Gebäuden liegen mindestens 5 Zellen (`SPACING` 4), auf der
+Karte sind sie entsprechend groß. Der Wachstumsbonus aller Gebäude ist bei +100 % gedeckelt.
 Gebäudepreise steigen je weiterem Gebäude desselben Typs um die Hälfte des Grundpreises. Eroberte Zellen
 übergeben ihr Gebäude dem Eroberer. Gold: Nationen 0,5/Tick + 0,0015 je Zelle (Tribes deutlich weniger).
 
@@ -237,7 +245,8 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
   das Tempo (`Lockstep.setSpeed`); die neue Stufe reist mit dem nächsten Turn zu allen.
 - **Rangliste:** oben rechts, einklappbar: Rang, Flagge, Name, Landanteil mit Balken (relativ zum Ersten), Truppen,
   Gold; die eigene Zeile hervorgehoben. Ein Klick fliegt zum Gebiet der Fraktion.
-- **Hotkeys:** `1`–`7` wählen ein Gebäude (Reihenfolge der `buildingRegistry`), `8`/`9` Bomber und Rakete;
+- **Hotkeys:** `1`–`7` wählen ein Gebäude (Reihenfolge der `buildingRegistry`), `8` Bomber, `9` Rakete,
+  `0` Wasserstoffbombe, `X` MIRV;
   `ESC` oder Rechtsklick verlässt den Modus. Im Baumodus baut ein Klick auf ein eigenes Gebäude derselben Art es aus;
   der Ghost zeigt dann `⬆`, Preis und die Wirkung der nächsten Stufe. Rechtsklick auf ein Gebäude bietet `⬆ ausbauen`.
 - **☰-Menü** oben neben der Tempo-Leiste: Lautstärke, Hilfe, Karte exportieren, Startmenü. Die Zeile unter den
@@ -249,11 +258,18 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
   stationierten Einheiten, Wirkungsradius) und bei Fabriken die Linie zur angeschlossenen Stadt; grün, wenn
   `canBuild()` zustimmt, sonst rot mit Grund am Cursor. Bei der Stadt (`1`) pulsieren Marker an allen noch freien
   echten Städten, und der Hinweis nennt den Standort-Bonus („Standort-Bonus: Izmir (+30 % Wachstum, +15 % Gold)“).
-- **Start-Bildschirm (`StartScreen.svelte`):** drei Schritte über der gedimmten, langsam driftenden Karte – Nations-Kachel
-  mit „Nation anpassen“, Karten-Kacheln in den Tabs „Welt & Kontinente“, „Regionen & Länder“, „Eigene Karten“: jede mit
-  dem Umriss ihrer Länder aus Natural Earth (`silhouette()` in `countries.ts`, eigene Länder gold, Umland gedämpft),
-  Zahl der Nationen und Stämme und empfohlener Spielerzahl (`playersFor()`, Faustregel nach Gitterfläche). Darunter
-  Schwierigkeit und zwei Regler „KI-Nationen“ und „Stämme“ (`ui.options`, je Karte). Gestartet wird mit dem Hauptknopf.
+- **Titelbildschirm (`TitleScreen.svelte`):** Logo, Hauptmenü (Neues Spiel, Mehrspieler, Tutorial, Nation) und das
+  Banner der eigenen Nation; Konto oben rechts. Alles Weitere liegt eine Ebene tiefer.
+- **Spiel einrichten (`SetupScreen.svelte`):** Panel links über der Karte, vier Schritte –
+  *Karte* (Kategorien „Welt & Kontinente“, „Regionen & Länder“, „Eigene Karten“; Kacheln mit dem Umriss ihrer Länder aus
+  Natural Earth (`silhouette()`), Nationen, Stämmen und empfohlener Spielerzahl (`playersFor()`); die Karte im Hintergrund
+  fliegt zur Auswahl), *Gegner* (Schwierigkeit als Rang-Abzeichen 1–3 Winkel bzw. Totenkopf, `DifficultyIcon.svelte`;
+  Regler „KI-Nationen“ und „Stämme“), *Regeln* (Startgold, Einkommen, Bevölkerungswachstum, Gebäude und Waffen an/aus als
+  Bildkarten) und *Start* (Übersicht). Im Raum entscheidet der Host, Gäste sehen alles gesperrt.
+- **Hausregeln (`Rules` in `game.ts`, `pack.rules`):** `startGold` (zusätzlich für jede Nation), `incomePct`, `growthPct`
+  (für alle), `disabled` (Gebäude- oder Einheiten-IDs; Bau bzw. Start wird mit `disabled` abgelehnt). Reist mit dem Pack.
+- **Icons:** Material Symbols (`@material-symbols/svg-400`, nur die in `src/ui/icons.ts` gelisteten werden gebündelt),
+  Überschriften in Oswald (`@fontsource/oswald`). Keine Emojis in der Oberfläche.
 - **Gegnerzahl:** Der Regler setzt `pack.opponents`; `createGame` zählt nur wirklich gesetzte Nationen (eine Hauptstadt
   außerhalb der Ländermaske zählt nicht, die nächste rückt nach), Stämme zuerst benannte, dann zufällige. Im Raum stellt
   nur der Host ein; das Pack reist mit dem Start zu allen.
@@ -626,3 +642,29 @@ Bekannte Grenzen nach Version 1.1:
 
 - Das Spiel-HUD (Werte, Rangliste, Alarme, Hotkey-Leiste, Tempo, Radialmenü) ist noch nicht auf Svelte umgestellt.
 - Der Regler „KI-Nationen“ reicht bis zur Zahl der Hauptstädte im Pack, auch wenn einige außerhalb der Ländermaske liegen.
+
+### Version 1.2 – Hauptmenü, Spiel-Einrichtung, Hausregeln, drei Raketen, verbranntes Land, neue Karten (abgeschlossen)
+
+- [x] **Oberfläche:** Titelbildschirm und Einrichtung in vier Schritten statt eines Startformulars; Material Symbols und
+      eigene Rang-Abzeichen statt Emojis; Oswald für Überschriften.
+- [x] **Hausregeln:** Startgold, Einkommen, Wachstum, Gebäude und Waffen ausschaltbar (`Rules`).
+- [x] **Gebäude:** etwa 2,5-mal teurer und stärker, mindestens 5 Zellen auseinander, größer auf der Karte; das Silo kostet
+      weniger als die SAM-Stellung.
+- [x] **Raketen:** Rakete (billig, kleiner Radius, wird immer abgefangen), Wasserstoffbombe (Radius 9, reißt eine Batterie
+      mit, nur 35 % Abfangchance), MIRV (10 Sprengköpfe über die ganze Zielfraktion, jeder einzeln abfangbar). Getroffenes
+      Land wird freies, verbranntes Land und sieht so aus, bis es jemand wieder einnimmt; Getroffene verlieren Truppen.
+- [x] **Karte:** keine Linien quer über die Welt (Datumsgrenze), kein dunkles Rechteck mehr: Land außerhalb wird entlang der
+      echten Umrisse gleichmäßig abgedunkelt; zehn neue Regionen.
+- [x] **Flaggen:** alle historischen SVGs von Wikimedia Commons auf 3:2 gebracht (vom Liek her beschnitten bzw. ganz auf
+      Grund), elf neue historische Staaten (u. a. Habsburg, Russisches Kaiserreich, Qing, Japanisches Kaiserreich).
+- [x] **Releases:** `.github/releases.tsv` listet jede Version mit Commit; der Workflow mit Version `all` legt fehlende an.
+- [x] Geprüft mit 139 Vitest-Tests (u. a. Wasserstoffbombe über 20 Seeds gegen eine Batterie, MIRV-Streuung, Hausregeln,
+      verbranntes Land, Flaggendateien 3:2) und im Browser: Titelbildschirm, alle vier Einrichtungs-Schritte, Spiel mit
+      +3000 Startgold, 200 % Einkommen und ausgeschaltetem MIRV, Afrika-Karte, abgedunkeltes Umland ohne Rechteck.
+
+Bekannte Grenzen nach Version 1.2:
+
+- Releases, die die Claude-App per Workflow anstößt, bekommen von GitHub keine Schreibrechte (403); den Workflow „Release“
+  startet deshalb der Besitzer selbst (einmal mit `all`).
+- Das Spiel-HUD ist weiter DOM-Code in `main.ts`; die Svelte-Umstellung betrifft Menüs und Dialoge.
+- Teile einer Karte jenseits ihres Ausschnitts (z. B. Russland östlich der Europa-Karte) enden an einer geraden Kante.
