@@ -11,6 +11,7 @@ Diese Datei enthält die Architektur-Regeln, die im gesamten Projektverlauf gelt
 | Bereich | Wahl |
 | --- | --- |
 | Build & Sprache | Vite + TypeScript (Strict Mode). `base: './'` in `vite.config.ts`, damit GitHub Pages sofort läuft. |
+| UI | Svelte 5 (Runes) für Startmenü und Dialoge (`src/ui/App.svelte`, `src/ui/components/`); gemeinsamer Zustand mit `main.ts` in `src/ui/store.svelte.ts` (`ui`, `actions`). Das Spiel-HUD ist noch DOM-Code in `main.ts`. `svelte-check` passt noch nicht zu TypeScript 7, `.svelte`-Dateien prüft nur der Svelte-Compiler. |
 | Karte | MapLibre GL JS als echter OSM-Kartenhintergrund. |
 | Rendering | Darüberliegendes Canvas-/PixiJS-/WebGL-Overlay, das das Grid mit 60 FPS rendert und synchron mit der MapLibre-Kamera zoomt/verschiebt. Umgesetzt als Canvas mit einem Pixel pro Zelle, das MapLibre als `canvas`-Quelle über die Bounding-Box spannt; Namen und Truppenzahlen liegen auf einem zweiten 2D-Canvas darüber. |
 | Netzwerk | Relay-Server als Cloudflare Worker (`relay/`, nur Weiterleitung, keine Spiellogik), sonst `trystero` (WebRTC, Vermittlung über Nostr-Relays). Raum-Beitritt über URL-Hash (`#room=xyz`). |
@@ -90,9 +91,12 @@ Jede Entität auf der Karte implementiert das Interface `Faction`.
 | `AI_NATION` | Computergesteuerte Staaten, oft nach echten Ländern/Regionen der Karte benannt. Expandieren strategisch, bauen Wirtschaft, Luftwaffe, Marine und Raketensilos, führen aktiv Kriege. |
 | `AI_TRIBE` | Lokale Platzhalter/Pufferstaaten zum Füllen der Karte, in zwei Unterkategorien (siehe unten). |
 
-**Eigene Nation (`src/core/nation.ts`, `src/ui/nation-editor.ts`):** Spieler gestalten vor dem Start ein
-`NationProfile` – Nations- und Herrschername, Gebiets- und Grenzfarbe, Flagge (Vorlage, drei Farben, Emblem) und
-Doktrin. Es liegt im `localStorage`, geht per `hello` an die Lobby und mit dem `spawn`-Kommando ins Spiel;
+**Eigene Nation (`src/core/nation.ts`, `src/ui/components/NationDialog.svelte`, `FlagDesigner.svelte`):** Spieler gestalten vor dem Start ein
+`NationProfile` – Nations- und Herrschername, Gebiets- und Grenzfarbe, Flagge und Doktrin. Die Flagge ist
+geschichtet: Grundmuster (11, drei Farben), Auflage (Obereck, Liekbahn, Dreieck, Bord, Mittelstreifen, Kreis – eigene
+Farbe), Emblem (12, Farbe, Position Mitte/Obereck/Liek, Größe S/M/L); jede Option erscheint als kleine Flagge in den
+aktuellen Farben. Farben über eine Palette mit Hex-Feld und Systemwähler (`ColorPicker.svelte`). Alle Flaggen haben
+3:2; Bildflaggen werden überall wie `object-fit: cover` zugeschnitten (`drawCover`), Vorschau und Karte sehen gleich aus. Es liegt im `localStorage`, geht per `hello` an die Lobby und mit dem `spawn`-Kommando ins Spiel;
 `sanitizeNation()` bereinigt es auf jedem Peer gleich. Doktrinen sind Daten in `doctrineRegistry`, die Engine
 liest nur ihre Zahlen. Die Vorlagen-Bibliothek (`src/core/nation-presets.ts`) bietet 101 heutige Staaten und
 14 historische Reiche (u. a. Österreich-Ungarn, Römisches Reich, Byzanz, Preußen, Osmanisches Reich, UdSSR,
@@ -245,10 +249,14 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
   stationierten Einheiten, Wirkungsradius) und bei Fabriken die Linie zur angeschlossenen Stadt; grün, wenn
   `canBuild()` zustimmt, sonst rot mit Grund am Cursor. Bei der Stadt (`1`) pulsieren Marker an allen noch freien
   echten Städten, und der Hinweis nennt den Standort-Bonus („Standort-Bonus: Izmir (+30 % Wachstum, +15 % Gold)“).
-- **Start-Bildschirm:** drei Schritte über der gedimmten, langsam driftenden Karte – Nations-Kachel mit
-  „Nation anpassen“ (Editor als Dialog), Karten-Kacheln in den Tabs „Welt & Kontinente“, „Regionen & Länder“,
-  „Eigene Karten“ samt vier Schwierigkeits-Knöpfen (bewusst ohne Erklärtext), darunter „Einzelspieler starten“,
-  „Mehrspieler-Lobby“ (Dialog) und „Tutorial spielen“. Eine Kachel wählt nur aus; gestartet wird mit dem Hauptknopf.
+- **Start-Bildschirm (`StartScreen.svelte`):** drei Schritte über der gedimmten, langsam driftenden Karte – Nations-Kachel
+  mit „Nation anpassen“, Karten-Kacheln in den Tabs „Welt & Kontinente“, „Regionen & Länder“, „Eigene Karten“: jede mit
+  dem Umriss ihrer Länder aus Natural Earth (`silhouette()` in `countries.ts`, eigene Länder gold, Umland gedämpft),
+  Zahl der Nationen und Stämme und empfohlener Spielerzahl (`playersFor()`, Faustregel nach Gitterfläche). Darunter
+  Schwierigkeit und zwei Regler „KI-Nationen“ und „Stämme“ (`ui.options`, je Karte). Gestartet wird mit dem Hauptknopf.
+- **Gegnerzahl:** Der Regler setzt `pack.opponents`; `createGame` zählt nur wirklich gesetzte Nationen (eine Hauptstadt
+  außerhalb der Ländermaske zählt nicht, die nächste rückt nach), Stämme zuerst benannte, dann zufällige. Im Raum stellt
+  nur der Host ein; das Pack reist mit dem Start zu allen.
 - **Tutorial (`src/ui/tutorial.ts`):** Zustandsautomat ohne DOM mit sechs Schritten (Start, Angriff, Wirtschaft,
   Diplomatie, Verteidigung, Abschluss). Er sieht das Ergebnis jedes eigenen Kommandos und schaltet nur weiter,
   wenn die verlangte Aktion wirklich ausgeführt wurde. Läuft auf dem Balkan auf „Leicht“, nur im Einzelspiel;
@@ -257,8 +265,9 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
   Mannstärke („LANDUNG von SCHWEDEN · 5.000 Mann“) und Richtungspfeil, das dringendste zuerst; unter 10 s kehrt sich
   der Countdown um. Auf der Karte pulsiert ein roter Ring um alles, was auf den Spieler zuhält, mit Mann und Restzeit.
   Ein Klick zentriert die Karte auf die Front bzw. das Ziel.
-- **Angebote:** große Karten oben mittig mit Flagge, Klartext, Restzeit, „Annehmen“ und „Ablehnen“ (Ablehnen blendet
-  nur aus; das Angebot läuft beim Absender ab).
+- **Angebote (`Offers.svelte`):** kleine Karten am rechten Rand über der Hotkey-Leiste – Flagge, Absender, Vertrag,
+  Restzeit als Text und Balken, ✔/✕; höchstens drei, der Rest hinter „+N weitere“. Je Absender und Vertrag eine Karte,
+  die beim Erneuern stehen bleibt (vorher wurde sie neu aufgebaut und schluckte Klicks). Ablehnen blendet nur aus.
 - **Grafik (`src/render/icons.ts`):** Gebäude und Einheiten als Vektorgrafiken in der Farbe des Besitzers – auf der
   Karte, in der Hotkey-Leiste, im Radialmenü und in den Alarmen. Stufen: Ring in Besitzerfarbe, Bronze, Silber, Gold
   (Stufe 4 doppelt und leuchtend) und ein Schild mit römischer Zahl.
@@ -349,7 +358,7 @@ läuft alles wie bisher aus dem `localStorage`.
 | `supabase/` | `schema.sql`: Tabellen, Sicht `leaderboard`, Zugriffsregeln – einmal im SQL-Editor von Supabase ausführen |
 | `src/osm/` | Terrain-Ableitung aus OSM-Kacheln und aus PNG-Masken; `countries.ts` (Ländermaske, Grenzlinien) |
 | `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost) |
-| `src/ui/` | `nation-editor.ts`, `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (Web-Audio-Effekte), `tutorial.ts` (Zustandsautomat des Tutorials), `custom-maps.ts` (Bounding-Box-Formular, JSON-Import/-Export) |
+| `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, Dialog), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (Web-Audio-Effekte), `tutorial.ts` (Zustandsautomat des Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
 | `src/main.ts` | Karte, Start-Bildschirm, Lobby, HUD, Maus- und Tastensteuerung, Radialmenü, Tutorial-Führung, Alarme, Angebote, Spielschleife |
 | `.claude/commands/` | Projekt-Skills: `/verify` (Tests, Build, Browser, Doku, Commit) und `/add-content` (neue Gebäude/Einheiten/Karten) |
 
@@ -598,3 +607,22 @@ Bekannte Grenzen nach Version 1.0:
 - Gegen das echte Supabase-Projekt ist nur der Build geprüft; die Tabellen entstehen erst mit `supabase/schema.sql`.
 - Statistiken meldet der Browser selbst; wer will, kann sie fälschen (kein Server rechnet das Spiel nach).
 - Der Raum eines Freundes ist ein Herzschlag-Wert, kein Live-Status: bis zu 3 Minuten nach dem Verlassen steht er noch da.
+
+### Version 1.1 – Svelte-UI, Karten-Umrisse, Gegnerzahl, Flaggen-Designer, Angebote am Rand (abgeschlossen)
+
+- [x] **Svelte 5** für Startmenü, Nation, Lobby, Konto und Angebote; das alte Menü-HTML und ~400 Zeilen DOM-Code sind weg.
+- [x] **Karten-Kacheln** mit Länder-Umrissen, Nationen, Stämmen und empfohlener Spielerzahl; **Regler für KI-Nationen und
+      Stämme** (Host im Raum).
+- [x] **Flaggen-Designer** in drei Ebenen mit Vorschau-Kacheln, Vorlagen-Suche, moderner Farbwahl; Flaggen überall gleich
+      zugeschnitten (vorher: Bildflaggen auf der Karte verzerrt oder gar nicht gezeichnet).
+- [x] **Angebote** klein am rechten Rand, Ablehnen funktioniert, „+N weitere“ statt Überdeckung.
+- [x] **Anmeldung:** Rückkehr-Adresse ohne `#room=…` (der Raum wartet im `sessionStorage`).
+- [x] Geprüft mit 135 Vitest-Tests (u. a. Flaggen-Ebenen, Gegnerzahl mit gesperrter Hauptstadt) und im Browser: Menü und
+      Kacheln, Vorlage „Schweiz“, eigene Flagge, Regler 4/6 → Spiel mit 4 Nationen und 6 Stämmen, fünf Angebote →
+      drei Karten + „+2 weitere“, Ablehnen und Annehmen; zwei Tabs: Beitritt per Code, Gast kann nichts einstellen,
+      Host stellt 3/5 ein, beide Spiele mit 3/5 und gleichem Zustands-Hash; Konto-Dialog gegen nachgestellte API.
+
+Bekannte Grenzen nach Version 1.1:
+
+- Das Spiel-HUD (Werte, Rangliste, Alarme, Hotkey-Leiste, Tempo, Radialmenü) ist noch nicht auf Svelte umgestellt.
+- Der Regler „KI-Nationen“ reicht bis zur Zahl der Hauptstädte im Pack, auch wenn einige außerhalb der Ländermaske liegen.

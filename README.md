@@ -57,7 +57,7 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 
 - **Zwölf Karten** von der Welt bis zum Balkan, dazu eigene Karten für jeden Ausschnitt der Erde.
   Gelände kommt aus OSM: Wasser, Städte, Wälder, Gebirge, Autobahnen, Schienen, Eis.
-- **Eigene Nation:** Name, Herrscher, Farben, Flagge aus dem Baukasten und eine Doktrin mit kleinem Bonus.
+- **Eigene Nation:** Name, Herrscher, Farben, Flagge aus dem Designer und eine Doktrin mit kleinem Bonus.
 - **Gegner:** KI-Nationen, die Wirtschaft, Marine, Luftwaffe und Raketen einsetzen und verhandeln; dazu
   Stämme und einzelne starke Elite-Stämme. Vier Schwierigkeitsgrade von „Leicht“ bis „Unmöglich“.
 - **Sieben Gebäude, acht Einheiten:** Stadt, Fabrik, Bunker, Hafen, Fliegerhorst, Raketensilo, SAM-Stellung;
@@ -71,6 +71,8 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 - **Tutorial:** ein geführtes erstes Spiel in sechs Schritten, direkt vom Startbildschirm.
 - **Mehrspieler:** „Raum erstellen“, Code oder Link verschicken, losspielen – über den OSM-Front-Server auf
   Cloudflare, mit Peer-to-Peer (WebRTC) als Rückfall.
+- **Gegner nach Maß:** wie viele KI-Nationen und Stämme mitspielen, stellst du je Karte ein.
+- **Flaggen-Designer:** Grundmuster, Auflage und Emblem in Ebenen – oder eine von über hundert Vorlagen.
 - **Konto (optional):** Anmeldung mit Google; Nation, Einstellungen und eigene Karten auf jedem Gerät, Statistik,
   Rangliste und Freunde.
 
@@ -271,7 +273,7 @@ Den Relay-Server lokal starten (für `?relay=http://localhost:8787`):
 cd relay && npx wrangler dev --port 8787
 ```
 
-Vite, TypeScript (strict), MapLibre GL JS, `trystero` für WebRTC, `vitest` für die Simulation. Die Spiellogik
+Vite, TypeScript (strict), Svelte 5 für Menüs und Dialoge, MapLibre GL JS, `trystero` für WebRTC, `vitest` für die Simulation. Die Spiellogik
 in `src/core/` ist deterministisch und frei von DOM und Netzwerk; Architektur, Regeln und der Stand jeder
 Phase stehen in [`CLAUDE.md`](CLAUDE.md). Jeder Push auf `main` wird getestet, gebaut und auf GitHub Pages
 veröffentlicht.

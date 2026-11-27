@@ -2,6 +2,17 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.1.0] – 2026-11-27 · Neues Menü
+
+- **Neues Startmenü** (Svelte): Karten zeigen die Umrisse ihrer Länder, die Zahl der Nationen und Stämme und wie viele
+  Spieler sie vertragen.
+- **Gegner einstellen:** Regler für KI-Nationen und Stämme je Karte; im Mehrspieler entscheidet der Host.
+- **Flaggen-Designer:** Grundmuster, Auflage und Emblem als Ebenen, jede Option als kleine Vorschau-Flagge,
+  Vorlagen mit Suche, neue Farbwahl. Flaggen sehen in Menü und Spiel jetzt gleich aus.
+- **Angebote** erscheinen klein am rechten Rand, höchstens drei auf einmal; „Ablehnen“ funktioniert wieder.
+- **Anmeldung:** Rückkehr nach dem Google-Login ohne Umweg über eine falsche Adresse; ein Einladungsraum bleibt erhalten.
+- Lobby und Konto im neuen Look.
+
 ## [1.0.0] – 2026-11-27 · Online
 
 - **Konten:** Anmeldung mit Google. Nation, Schwierigkeit, letzte Karte, Lautstärke und eigene Karten liegen im Konto
