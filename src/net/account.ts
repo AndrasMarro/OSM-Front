@@ -85,8 +85,13 @@ export async function initAccount(onChange: (profile: Profile | null) => void): 
   const { data } = await client.auth.getSession();
   user = data.session?.user ?? null;
   await reload();
-  // Drop the ?code= of the sign-in from the address bar.
-  if (new URLSearchParams(location.search).has('code')) history.replaceState(null, '', location.pathname + location.hash);
+  // Drop the ?code= of the sign-in from the address bar and go back to the room the player was in.
+  if (new URLSearchParams(location.search).has('code')) {
+    const hash = sessionStorage.getItem(RETURN_HASH) ?? location.hash;
+    sessionStorage.removeItem(RETURN_HASH);
+    history.replaceState(null, '', location.pathname + hash);
+    if (hash) dispatchEvent(new HashChangeEvent('hashchange'));
+  }
 }
 
 async function reload(): Promise<void> {
@@ -99,8 +104,17 @@ async function reload(): Promise<void> {
   listener(profile);
 }
 
+/**
+ * Where Google sends the player back: this page without its `#room=…`, because Supabase only accepts
+ * addresses on its allow list (Authentication → URL Configuration → Redirect URLs) and falls back to its
+ * Site URL otherwise. The room waits in sessionStorage and is put back after the return.
+ */
+export const returnUrl = () => location.origin + location.pathname;
+const RETURN_HASH = 'osm-front:return-hash';
+
 export async function signIn(): Promise<void> {
-  await client?.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname + location.hash } });
+  if (location.hash) sessionStorage.setItem(RETURN_HASH, location.hash);
+  await client?.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: returnUrl() } });
 }
 
 export async function signOut(): Promise<void> {
