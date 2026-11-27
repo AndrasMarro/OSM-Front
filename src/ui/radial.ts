@@ -1,3 +1,4 @@
+import { icon } from './icons';
 /** One button on the ring. */
 export interface RadialItem {
   /** One character on the button, and the name and detail shown in the hub while it is pointed at. */
@@ -93,7 +94,12 @@ export class Radial {
 
     this.live = spec.items.map((item, i) => {
       const angle = (i / n) * 2 * Math.PI - Math.PI / 2;
-      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: item.art ? '' : item.icon });
+      const button = Object.assign(document.createElement('button'), { type: 'button' });
+      if (!item.art) {
+        const svg = icon(item.icon);
+        if (svg) button.innerHTML = svg;
+        else button.textContent = item.icon;
+      }
       if (item.art) button.append(Object.assign(new Image(), { src: item.art, alt: '' }));
       button.setAttribute('aria-label', item.label);
       button.style.left = `${Math.cos(angle) * radius}px`;

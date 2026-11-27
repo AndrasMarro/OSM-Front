@@ -36,7 +36,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'diplomacy',
     title: 'Spezial-Aktionen & Diplomatie',
-    text: 'Mache einen **Rechtsklick** auf eine fremde Nation, um das Radialmenü zu öffnen, und schließe unter ✉ Diplomatie ein Handelsabkommen oder einen Nichtangriffspakt.',
+    text: 'Mache einen **Rechtsklick** auf eine fremde Nation, um das Radialmenü zu öffnen, und schließe unter „Diplomatie“ ein Handelsabkommen oder einen Nichtangriffspakt.',
     done: (cmd, ok) => ok && cmd.type === 'propose' && cmd.treaty !== 'Alliance',
   },
   {

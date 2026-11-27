@@ -24,13 +24,13 @@
       <div class="bar">
         <nav id="speed" class="panel" aria-label="Spieltempo" hidden></nav>
         <details id="game-menu" class="panel" hidden>
-          <summary aria-label="Menü" title="Menü">☰</summary>
+          <summary aria-label="Menü" title="Menü"><span data-icon="menu"></span></summary>
           <div class="drop">
-            <label for="volume">🔊 Lautstärke <output id="volume-value" for="volume"></output></label>
+            <label for="volume"><span data-icon="volume_up"></span> Lautstärke <output id="volume-value" for="volume"></output></label>
             <input id="volume" type="range" min="0" max="100" step="5" />
-            <button id="help-open" type="button">❔ Hilfe <kbd>H</kbd></button>
-            <button id="export-map" type="button">💾 Karte exportieren</button>
-            <button id="to-menu" type="button">🏠 Zum Startmenü</button>
+            <button id="help-open" type="button"><span data-icon="help"></span> Hilfe <kbd>H</kbd></button>
+            <button id="export-map" type="button"><span data-icon="download"></span> Karte exportieren</button>
+            <button id="to-menu" type="button"><span data-icon="home"></span> Zum Hauptmenü</button>
           </div>
         </details>
       </div>
@@ -96,7 +96,7 @@
         <dt>Warnungen</dt>
         <dd>Rote Meldungen oben zeigen Angriffe auf dich. Ein Klick springt zum Ort des Geschehens.</dd>
         <dt><kbd>M</kbd> · <kbd>H</kbd></dt>
-        <dd>Ton aus/an · diese Hilfe. Lautstärke, Export und Startmenü stecken oben im ☰-Menü.</dd>
+        <dd>Ton aus/an · diese Hilfe. Lautstärke, Export und Startmenü stecken oben im Menü neben dem Spieltempo.</dd>
       </dl>
       <p>Du gewinnst mit 80&nbsp;% der Landfläche – oder wenn niemand sonst übrig ist.</p>
       <form method="dialog"><button>Los geht’s</button></form>

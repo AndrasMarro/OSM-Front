@@ -24,10 +24,14 @@ import { buildingIconUrl, unitIconUrl } from './render/icons';
 import { drawLabels, factionIcon, formatTroops } from './render/labels';
 import { drawOverlay, frontOf, type Ghost } from './render/overlay';
 import { factionColor, TerritoryPainter } from './render/territory';
+import '@fontsource/oswald/500.css';
+import '@fontsource/oswald/600.css';
+import '@fontsource/oswald/700.css';
 import './style.css';
 import { setCursor, type CursorKind } from './ui/cursors';
 import { mount } from 'svelte';
 import App from './ui/App.svelte';
+import { icon } from './ui/icons';
 import { exportPack, store as storeMaps, stored as storedMaps } from './ui/custom-maps';
 import { actions, optionsFor, storeNation, ui, withOptions, type OfferView } from './ui/store.svelte';
 import { Radial, type RadialItem, type RadialSpec } from './ui/radial';
@@ -493,6 +497,7 @@ Object.assign(actions, {
   },
 });
 mount(App, { target: $('ui') });
+for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) el.innerHTML = icon(el.dataset.icon!);
 
 $('to-menu').addEventListener('click', showMenu);
 // The game menu closes after a pick, and when the player clicks anywhere else.
@@ -889,10 +894,11 @@ function panCamera(now: number): void {
 
 // --- game speed -------------------------------------------------------------------------
 
-const SPEED_LABEL: Record<number, string> = { 0: '⏸', 0.5: '0.5x', 1: '1x', 2: '2x', 4: '4x' };
+const SPEED_LABEL: Record<number, string> = { 0: 'Pause', 0.5: '0.5x', 1: '1x', 2: '2x', 4: '4x' };
 const speedButtons = SPEEDS.map((speed) => {
   const button = Object.assign(document.createElement('button'), { type: 'button', textContent: SPEED_LABEL[speed] });
   button.dataset.speed = `${speed}`;
+  if (speed === 0) button.innerHTML = icon('pause');
   button.setAttribute('aria-label', speed === 0 ? 'Pause (Leertaste)' : `Geschwindigkeit ${SPEED_LABEL[speed]}`);
   button.addEventListener('click', () => {
     setSpeed(speed);
@@ -990,7 +996,7 @@ map.on('click', (e) => {
     if (own && own.def === def) return order({ type: 'upgrade', cell: own.cell }, (result) => (result === 'ok' ? `${def.name} auf Stufe ${own.level} ausgebaut.` : refusal(result)));
     return order({ type: 'build', def: def.id, cell }, (result) => {
       const city = s.game.buildingAt.get(cell)?.city;
-      return result !== 'ok' ? refusal(result) : city ? `🏙️ ${city.name} (${CITY_TIERS[city.tier].label}): ${cityBonus(city)}.` : `${def.name} gebaut.`;
+      return result !== 'ok' ? refusal(result) : city ? `${city.name} (${CITY_TIERS[city.tier].label}): ${cityBonus(city)}.` : `${def.name} gebaut.`;
     });
   }
   if (mode?.kind === 'target') {
@@ -1082,7 +1088,7 @@ function openMenu(cell: number, x: number, y: number): void {
 
   const target = owner === mine.id ? buildingNear(game, mine.id, cell) : undefined;
   const upgradeItem = (b: Building): RadialItem => ({
-    icon: '⬆',
+    icon: 'upgrade',
     label: b.level >= MAX_LEVEL ? `${b.def.name}: höchste Stufe` : `${b.def.name} ausbauen (Stufe ${b.level + 1})`,
     hint: () => (b.level >= MAX_LEVEL ? describe(b, b.def, b.level).join('\n') : `${Math.ceil(upgradeCost(b))} Gold\n${describe(null, b.def, b.level + 1).join('\n')}`),
     enabled: () => canUpgrade(game, mine.id, b.cell) === 'ok',
@@ -1108,7 +1114,7 @@ function openMenu(cell: number, x: number, y: number): void {
         // The building under the pointer can be upgraded from here.
         ...(target ? [upgradeItem(target)] : []),
         {
-          icon: '⚑',
+          icon: 'flag',
           label: 'Sammelpunkt',
           hint: () => 'Truppen sammeln: +50 % Verteidigung im Umkreis',
           run: () => order({ type: 'rally', cell }, (result) => (result === 'ok' ? 'Sammelpunkt gesetzt.' : refusal(result))),
@@ -1138,38 +1144,38 @@ function openMenu(cell: number, x: number, y: number): void {
           return `Beziehung ${d.relation(mine.id, owner)}\n${STATUS_LABEL[d.status(game, mine.id, owner)]}${extras.length ? ` (${extras.join(', ')})` : ''}`;
         },
         items: [
-          treaty('NonAggressionPact', '☮'),
-          treaty('Alliance', '♥'),
-          treaty('TradeAgreement', '⚖'),
+          treaty('NonAggressionPact', 'shield_with_heart'),
+          treaty('Alliance', 'handshake'),
+          treaty('TradeAgreement', 'balance'),
           {
-            icon: '¤',
+            icon: 'paid',
             label: `${GOLD_GIFT} Gold senden`,
             enabled: () => f.alive && mine.gold >= GOLD_GIFT,
             run: () => order({ type: 'aid', to: owner, gold: GOLD_GIFT, troopsPct: 0 }, (result) => (result === 'ok' ? `${GOLD_GIFT} Gold an ${f.name} gesendet.` : refusal(result))),
           },
           {
-            icon: '♟',
+            icon: 'volunteer_activism',
             label: 'Truppen senden',
             hint: () => `${percent()} % deiner Truppen`,
             enabled: () => f.alive,
             run: () => order({ type: 'aid', to: owner, gold: 0, troopsPct: percent() }, (result) => (result === 'ok' ? `Truppen an ${f.name} gesendet.` : refusal(result))),
           },
           {
-            icon: '✖',
+            icon: 'do_not_disturb_on',
             label: d.embargoed(mine.id, owner) ? 'Embargo aufheben' : 'Embargo verhängen',
             run: () => {
               const on = !d.embargoed(mine.id, owner);
               order({ type: 'embargo', to: owner, on }, () => (on ? `Embargo gegen ${f.name}: der Handel ruht.` : `Embargo gegen ${f.name} aufgehoben.`));
             },
           },
-          { icon: '↩', label: 'Zurück', stays: true, run: () => radial.open(x, y, spec) },
+          { icon: 'undo', label: 'Zurück', stays: true, run: () => radial.open(x, y, spec) },
         ],
       };
     };
     const items: RadialItem[] = [];
     if (!water) {
       items.push({
-        icon: '⚔',
+        icon: 'swords',
         label: 'Bodenangriff',
         hint: () => (d.allied(mine.id, owner) ? 'Bricht das Bündnis!' : `${percent()} % Truppen`),
         enabled: () => (owner === NEUTRAL ? mine.bordersNeutral : mine.neighbors.includes(owner)),
@@ -1183,7 +1189,7 @@ function openMenu(cell: number, x: number, y: number): void {
     }
     // Open water is a destination for ships only: a patrol, or an invasion of the nearest shore.
     for (const unit of unitRegistry.list()) if (!unit.intercept && !unit.auto && !unit.child && (!water || unit.domain === 'sea')) items.push(unitItem(unit));
-    if (owner !== NEUTRAL) items.push({ icon: '✉', label: 'Diplomatie', hint: () => 'Handel, Bündnis, Hilfe', stays: true, run: () => radial.open(x, y, diplomacy()) });
+    if (owner !== NEUTRAL) items.push({ icon: 'mail', label: 'Diplomatie', hint: () => 'Handel, Bündnis, Hilfe', stays: true, run: () => radial.open(x, y, diplomacy()) });
     spec = {
       title: water ? 'Gewässer' : owner === NEUTRAL ? 'Freies Land' : f.name,
       image: flagOf(f),
@@ -1429,7 +1435,7 @@ function renderHud(): void {
   } else if (!mine) showBanner(tutorial ? '' : 'Wähle dein Startgebiet: Klicke auf freies Land.');
   else if (!mine.alive) endGame(session, false, mine);
   else if (!game.factions.some((f) => f.alive && f !== mine) || mine.cells >= game.landCells * VICTORY_SHARE) endGame(session, true, mine);
-  else showBanner(session.lockstep.speed === 0 ? '⏸ Pausiert – Karte, Bau-Planung und Diplomatie bleiben bedienbar.' : game.tick === 0 && lobby ? 'Warte auf die Mitspieler – gleich geht es los.' : '');
+  else showBanner(session.lockstep.speed === 0 ? 'Pausiert – Karte, Bau-Planung und Diplomatie bleiben bedienbar.' : game.tick === 0 && lobby ? 'Warte auf die Mitspieler – gleich geht es los.' : '');
 }
 
 function renderLeaderboard(game: Game, mine: Faction | null): void {

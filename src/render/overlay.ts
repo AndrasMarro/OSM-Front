@@ -224,7 +224,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ctx.fill();
       ctx.restore();
       const p = ofCell(front.centre);
-      if (visible(p)) caption(`⚔ ${formatTroops(atk.troops)} vs ${formatTroops(game.factions[atk.target].troops)}`, p.x, p.y - 14, atk.target === me ? '#ffb199' : '#ffe0a3', 13);
+      if (visible(p)) caption(`${formatTroops(atk.troops)} vs ${formatTroops(game.factions[atk.target].troops)}`, p.x, p.y - 14, atk.target === me ? '#ffb199' : '#ffe0a3', 13);
     }
   }
 
@@ -253,7 +253,19 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ctx.strokeStyle = 'rgb(255 255 255 / 70%)';
       ctx.stroke();
       ctx.setLineDash([]);
-      caption('⚑', p.x, p.y, '#fff', 18);
+      // The rally point: a pole with a pennant.
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 4, p.y + 9);
+      ctx.lineTo(p.x - 4, p.y - 9);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd45e';
+      ctx.beginPath();
+      ctx.moveTo(p.x - 3, p.y - 9);
+      ctx.lineTo(p.x + 8, p.y - 5);
+      ctx.lineTo(p.x - 3, p.y - 1);
+      ctx.fill();
     }
   }
   ctx.textAlign = 'center';
@@ -322,7 +334,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
         ctx.setLineDash([]);
       }
       // A city that has merged with a real one carries its name.
-      if (b.city && cellPx >= 3) caption(`🏙️ ${b.city.name} (${CITY_TIERS[b.city.tier].label})`, p.x, p.y + size + 4, '#fff', 11);
+      if (b.city && cellPx >= 3) caption(`${b.city.name} (${CITY_TIERS[b.city.tier].label})`, p.x, p.y + size + 4, '#fff', 11);
     }
   }
 

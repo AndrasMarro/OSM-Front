@@ -1,5 +1,5 @@
 import type { Treaty } from '../core/diplomacy';
-import { DIFFICULTY, type Difficulty } from '../core/game';
+import { DEFAULT_RULES, DIFFICULTY, type Difficulty, type Rules } from '../core/game';
 import { GridProjection } from '../core/maps/projection';
 import type { BBox, MapPackDefinition } from '../core/maps/types';
 import { DEFAULT_NATION, sanitizeNation, type Flag, type NationProfile } from '../core/nation';
@@ -66,10 +66,32 @@ export function storeNation(nation: NationProfile): void {
 
 const storedLevel = localStorage.getItem('osm-front:difficulty') as Difficulty | null;
 
+/** The house rules last used in this browser. */
+function loadRules(): Rules {
+  try {
+    const r = JSON.parse(localStorage.getItem('osm-front:rules') ?? 'null');
+    if (r && typeof r === 'object') return { ...DEFAULT_RULES, ...r, disabled: Array.isArray(r.disabled) ? r.disabled.filter((id: unknown) => typeof id === 'string') : [] };
+  } catch {
+    // Unreadable: the defaults.
+  }
+  return { ...DEFAULT_RULES, disabled: [] };
+}
+export function storeRules(rules: Rules): void {
+  try {
+    localStorage.setItem('osm-front:rules', JSON.stringify(rules));
+  } catch {
+    // Storage full or disabled: the rules hold for this visit.
+  }
+}
+export type Screen = 'title' | 'setup';
+
 export const ui = $state({
   /** False while a game runs, and while the player picks a box on the map. */
   menu: true,
+  /** Which menu screen: the title with the main choices, or the setup of a new game. */
+  screen: 'title' as Screen,
   picking: false,
+  rules: loadRules(),
   status: '',
   /** Terrain download: undefined = not loading, null = starting, 0..1 = progress. */
   progress: undefined as number | null | undefined,
@@ -128,7 +150,13 @@ export const maxOptions = (pack: MapPackDefinition): MapOptions => {
 
 /** The pack with the chosen number of opponents (`createGame` counts them). The host sends it, so every peer plays the same. */
 export function withOptions(pack: MapPackDefinition, o: MapOptions): MapPackDefinition {
-  return ui.options[pack.id] ? { ...pack, opponents: { nations: o.nations, tribes: o.tribes } } : pack;
+  const r = ui.rules;
+  const custom = r.startGold !== 0 || r.incomePct !== 100 || r.growthPct !== 100 || r.disabled.length > 0;
+  return {
+    ...pack,
+    ...(ui.options[pack.id] ? { opponents: { nations: o.nations, tribes: o.tribes } } : {}),
+    ...(custom ? { rules: { startGold: r.startGold, incomePct: r.incomePct, growthPct: r.growthPct, disabled: [...r.disabled] } } : {}),
+  };
 }
 
 /**

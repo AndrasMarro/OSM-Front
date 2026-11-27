@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Icon from './Icon.svelte';
 
   let { open, title, onclose, wide = false, children }: { open: boolean; title: string; onclose: () => void; wide?: boolean; children: Snippet } = $props();
   let el: HTMLDialogElement;
@@ -15,7 +16,7 @@
   <div class="inner">
     <header>
       <h2>{title}</h2>
-      <button type="button" class="ghost icon" aria-label="Schließen" onclick={onclose}>✕</button>
+      <button type="button" class="ghost icon" aria-label="Schließen" onclick={onclose}><Icon name="close" size="1.3em" /></button>
     </header>
     {@render children()}
   </div>
@@ -50,6 +51,8 @@
   }
   h2 {
     margin: 0;
-    font-size: 1.25em;
+    font: 600 1.45em 'Oswald', system-ui, sans-serif;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
   }
 </style>

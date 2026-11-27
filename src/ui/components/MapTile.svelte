@@ -2,6 +2,7 @@
   import type { MapPackDefinition } from '../../core/maps/types';
   import { silhouette } from '../../osm/countries';
   import { optionsFor, playersFor } from '../store.svelte';
+  import Icon from './Icon.svelte';
 
   let { pack, selected, disabled, onselect }: { pack: MapPackDefinition; selected: boolean; disabled: boolean; onselect: () => void } = $props();
   // The outline needs the country data (loaded once for the whole menu); until then the tile shows its box.
@@ -24,7 +25,7 @@
   </div>
   <strong>{pack.name}</strong>
   <small>{opts.nations} Nationen · {opts.tribes} Stämme</small>
-  <small class="players">👥 {playersFor(pack)} Spieler empfohlen</small>
+  <small class="players"><Icon name="groups" /> {playersFor(pack)} Spieler empfohlen</small>
 </button>
 
 <style>

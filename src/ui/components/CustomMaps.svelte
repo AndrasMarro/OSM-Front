@@ -3,6 +3,7 @@
   import type { BBox } from '../../core/maps/types';
   import { MAX_FILE_BYTES } from '../custom-maps';
   import { actions, picker, ui } from '../store.svelte';
+  import Icon from './Icon.svelte';
 
   let name = $state('Meine Karte');
   let box = $state<BBox>([5, 45, 17, 55]);
@@ -33,7 +34,7 @@
 </script>
 
 <details class="custom">
-  <summary>＋ Neue Karte anlegen oder importieren</summary>
+  <summary><Icon name="add" /> Neue Karte anlegen oder importieren</summary>
   <form onsubmit={create}>
     <label class="wide">Name <input bind:value={name} required maxlength="40" /></label>
     <fieldset>

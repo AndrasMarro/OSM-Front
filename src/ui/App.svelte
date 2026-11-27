@@ -2,8 +2,10 @@
   import AccountDialog from './components/AccountDialog.svelte';
   import LobbyDialog from './components/LobbyDialog.svelte';
   import NationDialog from './components/NationDialog.svelte';
+  import Icon from './components/Icon.svelte';
   import Offers from './components/Offers.svelte';
-  import StartScreen from './components/StartScreen.svelte';
+  import SetupScreen from './components/SetupScreen.svelte';
+  import TitleScreen from './components/TitleScreen.svelte';
   import { actions, picker, ui } from './store.svelte';
 
   const takeView = () => {
@@ -12,9 +14,11 @@
   };
 </script>
 
-{#if ui.menu && !ui.picking}<StartScreen />{/if}
+{#if ui.menu && !ui.picking}
+  {#if ui.screen === 'setup'}<SetupScreen />{:else}<TitleScreen />{/if}
+{/if}
 {#if ui.picking}
-  <button type="button" class="primary take" onclick={takeView}>✔ Diesen Ausschnitt übernehmen</button>
+  <button type="button" class="primary take" onclick={takeView}><Icon name="check" /> Diesen Ausschnitt übernehmen</button>
 {/if}
 {#if !ui.menu}<Offers />{/if}
 <NationDialog />

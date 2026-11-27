@@ -4,6 +4,7 @@
   import type { Treaty } from '../../core/diplomacy';
   import { actions, ui, type OfferView } from '../store.svelte';
   import FlagView from './FlagView.svelte';
+  import Icon from './Icon.svelte';
 
   /** Offers from other factions: small cards at the right edge, the newest on top, never in the way of the map. */
   const SHORT: Record<Treaty, string> = { NonAggressionPact: 'Nichtangriffspakt', Alliance: 'Bündnis', TradeAgreement: 'Handelsabkommen' };
@@ -34,8 +35,8 @@
           <strong>{o.name}</strong>
           <small>{SHORT[o.treaty]} · {left(o)} s</small>
         </div>
-        <button type="button" class="yes" aria-label="{SHORT[o.treaty]} mit {o.name} annehmen" title="Annehmen" onclick={() => actions.acceptOffer(o)}>✔</button>
-        <button type="button" class="no" aria-label="Ablehnen" title="Ablehnen" onclick={() => declined.add(o.key)}>✕</button>
+        <button type="button" class="yes" aria-label="{SHORT[o.treaty]} mit {o.name} annehmen" title="Annehmen" onclick={() => actions.acceptOffer(o)}><Icon name="check" /></button>
+        <button type="button" class="no" aria-label="Ablehnen" title="Ablehnen" onclick={() => declined.add(o.key)}><Icon name="close" /></button>
         <i class="time" style:--left="{Math.min(1, left(o) / 30)}"></i>
       </article>
     {/each}

@@ -3,6 +3,7 @@
   import { actions, ui } from '../store.svelte';
   import Dialog from './Dialog.svelte';
   import FlagView from './FlagView.svelte';
+  import Icon from './Icon.svelte';
 
   const viaServer = Boolean(import.meta.env.VITE_RELAY_URL);
   let code = $state('');
@@ -25,7 +26,7 @@
         : 'Spiele mit Freunden direkt von Browser zu Browser (Peer-to-Peer).'}
       Erstelle einen Raum und schicke den Code, oder tritt mit einem Code bei.
     </p>
-    <button type="button" class="primary wide" onclick={() => actions.createRoom()}>Raum erstellen</button>
+    <button type="button" class="primary wide" onclick={() => actions.createRoom()}><Icon name="group_add" /> Raum erstellen</button>
     <div class="or"><span>oder</span></div>
     <form onsubmit={join}>
       <label>Raum-Code oder Einladungslink
@@ -39,8 +40,8 @@
       <small>Raum-Code</small>
       <strong>{ui.room}</strong>
       <div class="row">
-        <button type="button" onclick={() => copy(ui.room!, 'Code')}>Code kopieren</button>
-        <button type="button" onclick={() => copy(location.href, 'Link')}>Link kopieren</button>
+        <button type="button" onclick={() => copy(ui.room!, 'Code')}><Icon name="content_copy" /> Code kopieren</button>
+        <button type="button" onclick={() => copy(location.href, 'Link')}><Icon name="link" /> Link kopieren</button>
       </div>
       {#if copied}<small class="ok">{copied} kopiert.</small>{/if}
     </div>
@@ -60,7 +61,12 @@
       <p class="status" role="status">{ui.lobby.status}</p>
       <p class="muted small">{ui.lobby.via}</p>
     {/if}
-    <button type="button" class="danger" onclick={() => actions.leaveRoom()}>Raum verlassen</button>
+    <div class="row end">
+      <button type="button" class="danger" onclick={() => actions.leaveRoom()}><Icon name="logout" /> Raum verlassen</button>
+      {#if ui.lobby?.isHost}
+        <button type="button" class="primary" onclick={() => ((ui.dialog = null), (ui.screen = 'setup'))}><Icon name="tune" /> Spiel einrichten</button>
+      {/if}
+    </div>
   {/if}
 </Dialog>
 
@@ -121,6 +127,9 @@
   .row {
     display: flex;
     gap: 8px;
+  }
+  .row.end {
+    justify-content: space-between;
   }
   .ok {
     color: var(--ok) !important;
