@@ -91,6 +91,15 @@ create policy "accept" on public.friends for update using (auth.uid() = addresse
 drop policy if exists "end" on public.friends;
 create policy "end" on public.friends for delete using (auth.uid() in (requester, addressee));
 
+-- Table privileges. Newer Supabase projects no longer grant these by default; without them every request fails with
+-- "permission denied for table ...". What a row may be read or changed is still decided by the policies above.
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles, public.games, public.leaderboard to anon, authenticated;
+grant update on public.profiles to authenticated;
+grant insert on public.games to authenticated;
+grant select, insert, update, delete on public.maps, public.friends to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 -- A profile for every new account, named after the Google account.
 create or replace function public.new_profile() returns trigger
 language plpgsql security definer set search_path = '' as $$
