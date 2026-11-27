@@ -10,7 +10,9 @@ const REQUIRED = ['World', 'Europe', 'Asia', 'Americas', 'NorthAmerica', 'SouthA
 
 describe('MapRegistry', () => {
   it('ships every required preset with valid data and spawns inside its box', () => {
-    expect(mapRegistry.list().map((p) => p.id)).toEqual(REQUIRED);
+    // The required presets come first; more regions follow.
+    expect(mapRegistry.list().map((p) => p.id).slice(0, REQUIRED.length)).toEqual(REQUIRED);
+    expect(mapRegistry.list().length).toBeGreaterThanOrEqual(22);
     for (const pack of mapRegistry.list()) {
       expect(validateMapPack(pack)).toEqual([]);
       const [minLng, minLat, maxLng, maxLat] = pack.bbox;

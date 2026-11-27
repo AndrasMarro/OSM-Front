@@ -72,6 +72,25 @@ const NATIONS: Entry[] = [
   ['Syrien', 36.29, 33.51, 2],
   ['Nepal', 85.32, 27.72, 2],
   ['Sri Lanka', 79.86, 6.93, 2],
+  ['Jordanien', 35.93, 31.95, 3],
+  ['Libanon', 35.5, 33.89, 3],
+  ['Kuwait', 47.98, 29.38, 3],
+  ['Oman', 58.41, 23.59, 3],
+  ['Jemen', 44.21, 15.37, 3],
+  ['Vereinigte Arabische Emirate', 54.37, 24.45, 3],
+  ['Katar', 51.53, 25.29, 3],
+  ['Georgien', 44.79, 41.72, 3],
+  ['Armenien', 44.51, 40.18, 3],
+  ['Aserbaidschan', 49.87, 40.41, 3],
+  ['Taiwan', 121.56, 25.03, 3],
+  ['Laos', 102.63, 17.98, 3],
+  ['Kambodscha', 104.92, 11.56, 3],
+  ['Turkmenistan', 58.38, 37.95, 3],
+  ['Tadschikistan', 68.79, 38.56, 3],
+  ['Kirgisistan', 74.59, 42.87, 3],
+  ['Bhutan', 89.64, 27.47, 3],
+  ['Singapur', 103.82, 1.35, 3],
+  ['Osttimor', 125.57, -8.56, 3],
   // Africa
   ['Ägypten', 31.24, 30.04, 1],
   ['Nigeria', 7.49, 9.06, 1],
@@ -89,6 +108,24 @@ const NATIONS: Entry[] = [
   ['Ghana', -0.19, 5.6, 2],
   ['Madagaskar', 47.52, -18.88, 2],
   ['Senegal', -17.47, 14.72, 2],
+  ['Tunesien', 10.18, 36.81, 3],
+  ['Niger', 2.11, 13.51, 3],
+  ['Tschad', 15.04, 12.13, 3],
+  ['Kamerun', 11.5, 3.85, 3],
+  ['Mosambik', 32.59, -25.97, 3],
+  ['Simbabwe', 31.05, -17.83, 3],
+  ['Sambia', 28.32, -15.39, 3],
+  ['Uganda', 32.58, 0.35, 3],
+  ['Somalia', 45.32, 2.05, 3],
+  ['Elfenbeinküste', -4.03, 5.35, 3],
+  ['Burkina Faso', -1.53, 12.37, 3],
+  ['Namibia', 17.08, -22.56, 3],
+  ['Botswana', 25.91, -24.65, 3],
+  ['Mauretanien', -15.98, 18.08, 3],
+  ['Südsudan', 31.58, 4.85, 3],
+  ['Zentralafrika', 18.56, 4.39, 3],
+  ['Gabun', 9.45, 0.39, 3],
+  ['Eritrea', 38.93, 15.32, 3],
   // Americas
   ['USA', -77.04, 38.91, 1],
   ['Kanada', -75.7, 45.42, 1],
@@ -393,4 +430,51 @@ const COUNTRIES: Record<string, string[]> = {
   // France is in for French Guiana.
   SouthAmerica: ['170', '862', '328', '740', '250', '218', '604', '076', '068', '600', '152', '032', '858', '238', '780'],
 };
+
+// --- more regions: each one is the real countries of its area -----------------------
+
+const AFRICA: BBox = [-26, -36, 60, 38.5];
+const MIDDLE_EAST: BBox = [24, 11.5, 63.5, 43.5];
+const SCANDINAVIA: BBox = [3, 54, 32.5, 71.5];
+const BRITISH_ISLES: BBox = [-11, 49.5, 2.5, 61];
+const IBERIA: BBox = [-10, 35.5, 4.5, 44];
+const ITALY: BBox = [6.5, 36.4, 19, 47.2];
+const CENTRAL_EUROPE: BBox = [2.5, 45, 24.5, 55.5];
+const SOUTH_ASIA: BBox = [60, 5, 98, 38];
+const EAST_ASIA: BBox = [118, 21.5, 146.5, 46];
+const SOUTHEAST_ASIA: BBox = [92, -11.5, 141.5, 28.5];
+
+PRESETS.push(
+  preset('Africa', 'Afrika', AFRICA, [1.5, 8], 768, [...catalogue(AFRICA, 3), ...elites(['Sahara-Konföderation', 8, 23], ['Kongo-Bund', 22, 0], ['Kalahari-Clans', 22, -23], ['Atlas-Clans', -5, 32])], 60),
+  preset('MiddleEast', 'Naher Osten', MIDDLE_EAST, [3, 9], 768, [...catalogue(MIDDLE_EAST, 3).filter((s) => s.kind === 'nation'), ...elites(['Arabische Wüstenclans', 50, 21], ['Kaukasus-Clans', 44, 42.7], ['Zagros-Stämme', 47, 33.5])], 35),
+  preset(
+    'Scandinavia',
+    'Skandinavien',
+    SCANDINAVIA,
+    [3.5, 9],
+    512,
+    [...catalogue(SCANDINAVIA, 3).filter((s) => s.kind === 'nation'), ...nations(['Lappland', 25.72, 66.5], ['Westnorwegen', 5.32, 60.39], ['Schonen', 13.0, 55.6], ['Gotland', 18.29, 57.64]), ...elites(['Kjölen-Clans', 15, 66])],
+    25,
+  ),
+  preset('BritishIsles', 'Britische Inseln', BRITISH_ISLES, [4.5, 10], 512, [...nations(['Vereinigtes Königreich', -0.13, 51.51], ['Irland', -6.26, 53.35], ['Schottland', -3.19, 55.95], ['Wales', -3.18, 51.48], ['Nordirland', -5.93, 54.6], ['Northumbria', -1.61, 54.97], ['Cornwall', -5.05, 50.26], ['Yorkshire', -1.08, 53.96]), ...elites(['Hochland-Clans', -4.5, 57])], 25, { terrain: { type: 'osm', zoom: 7, mountainElevation: 700 } }),
+  preset('Iberia', 'Iberische Halbinsel', IBERIA, [4.5, 10], 512, [...nations(['Spanien', -3.7, 40.42], ['Portugal', -9.14, 38.72], ['Katalonien', 2.17, 41.39], ['Andalusien', -5.98, 37.39], ['Galicien', -8.54, 42.88], ['Baskenland', -2.93, 43.26], ['Valencia', -0.38, 39.47], ['Porto', -8.61, 41.15]), ...elites(['Pyrenäen-Clans', 0.5, 42.6])], 25, { terrain: { type: 'osm', zoom: 7, mountainElevation: 1200 } }),
+  preset('Italy', 'Italien', ITALY, [4.5, 10], 512, [...nations(['Italien', 12.5, 41.9], ['Lombardei', 9.19, 45.46], ['Venetien', 12.33, 45.44], ['Piemont', 7.69, 45.07], ['Toskana', 11.26, 43.77], ['Neapel', 14.27, 40.85], ['Sizilien', 13.36, 38.12], ['Sardinien', 9.11, 39.22]), ...elites(['Apennin-Clans', 13.5, 42.5], ['Alpen-Clans', 10.5, 46.4])], 25, { terrain: { type: 'osm', zoom: 7, mountainElevation: 1200 } }),
+  preset('CentralEurope', 'Mitteleuropa', CENTRAL_EUROPE, [3.5, 9], 768, [...catalogue(CENTRAL_EUROPE, 3).filter((s) => s.kind === 'nation'), ...nations(['Bayern', 11.58, 48.14], ['Sachsen', 13.74, 51.05], ['Rheinland', 6.96, 50.94], ['Hamburg', 9.99, 53.55]), ...elites(['Alpen-Clans', 10.5, 46.6], ['Karpaten-Clans', 22.5, 48.8])], 35),
+  preset('SouthAsia', 'Südasien', SOUTH_ASIA, [2.5, 9], 768, [...catalogue(SOUTH_ASIA, 3).filter((s) => s.kind === 'nation'), ...nations(['Bombay', 72.88, 19.08], ['Kalkutta', 88.36, 22.57], ['Madras', 80.27, 13.08], ['Hyderabad', 78.49, 17.39]), ...elites(['Himalaya-Clans', 86, 29.5], ['Hindukusch-Warlords', 70.5, 35.5], ['Dekkan-Bund', 76, 15.5])], 40),
+  preset('EastAsia', 'Japan & Korea', EAST_ASIA, [3.5, 9], 640, [...nations(['Japan', 139.69, 35.69], ['Südkorea', 126.98, 37.57], ['Nordkorea', 125.75, 39.02], ['Taiwan', 121.56, 25.03], ['Osaka', 135.5, 34.69], ['Hokkaido', 141.35, 43.06], ['Kyushu', 130.4, 33.59], ['Busan', 129.08, 35.18]), ...elites(['Japanische Alpen-Clans', 137.6, 36.2])], 25),
+  preset('SoutheastAsia', 'Südostasien', SOUTHEAST_ASIA, [2.5, 9], 768, [...catalogue(SOUTHEAST_ASIA, 3).filter((s) => s.kind === 'nation'), ...elites(['Borneo-Dschungelbund', 114, 1], ['Sumatra-Clans', 101.5, -0.5], ['Luzon-Bergclans', 121, 16.8])], 40),
+);
+Object.assign(COUNTRIES, {
+  // All of Africa, Madagascar and the islands near it.
+  Africa: ['012', '024', '204', '072', '854', '108', '120', '132', '140', '148', '174', '178', '180', '262', '818', '226', '232', '748', '231', '266', '270', '288', '324', '624', '384', '404', '426', '430', '434', '450', '454', '466', '478', '480', '504', '508', '516', '562', '566', '646', '678', '686', '690', '694', '706', '710', '728', '729', '834', '768', '788', '800', '732', '894', '716', 'Somaliland'],
+  MiddleEast: ['792', '760', '422', '376', '275', '400', '368', '364', '682', '414', '048', '634', '784', '512', '887', '818', '196', 'N. Cyprus', '268', '051', '031'],
+  Scandinavia: ['578', '752', '246', '208'],
+  BritishIsles: ['826', '372', '833'],
+  Iberia: ['724', '620', '020', '292'],
+  Italy: ['380', '674', '336', '470'],
+  CentralEurope: ['276', '040', '756', '203', '616', '528', '056', '442', '438', '703', '348', '705'],
+  SouthAsia: ['356', '586', '050', '524', '144', '064', '004', '462'],
+  EastAsia: ['392', '410', '408', '158'],
+  SoutheastAsia: ['104', '764', '418', '116', '704', '458', '702', '360', '608', '096', '626'],
+});
 for (const pack of PRESETS) if (COUNTRIES[pack.id]) pack.countries = COUNTRIES[pack.id];
