@@ -76,3 +76,48 @@ export async function borderLines(pack: MapPackDefinition | null): Promise<GeoJS
   }
   return { type: 'FeatureCollection', features };
 }
+
+/**
+ * The outline of a map for its tile in the menu: SVG paths in a box of `width` units, the pack's own
+ * countries (or all land, for a map without countries) and the land around them apart.
+ * Points closer than half a unit are dropped, which keeps the path small.
+ */
+export async function silhouette(pack: MapPackDefinition, width = 120): Promise<{ own: string; other: string; width: number; height: number }> {
+  const topo = await load();
+  const member = pack.countries?.length ? memberOf(pack) : () => true;
+  const [w, s, e, n] = pack.bbox;
+  const x0 = worldX(w);
+  const y0 = worldY(lat(n));
+  const scale = width / (worldX(e) - x0);
+  const height = Math.round((worldY(lat(s)) - y0) * scale);
+  const paths = { own: '', other: '' };
+  for (const c of topo.objects.countries.geometries) {
+    const geo = (feature(topo, c) as GeoJSON.Feature).geometry;
+    const polygons: number[][][][] = geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : [];
+    let d = '';
+    for (const rings of polygons) {
+      for (const ring of rings) {
+        // Skip rings wholly outside the box.
+        if (ring.every(([lng]) => lng < w - 2) || ring.every(([lng]) => lng > e + 2) || ring.every(([, la]) => la < s - 2) || ring.every(([, la]) => la > n + 2)) continue;
+        let px = Infinity;
+        let py = Infinity;
+        let plng = NaN;
+        let part = '';
+        for (const [lng, la] of ring) {
+          const x = (worldX(lng) - x0) * scale;
+          const y = (worldY(lat(la)) - y0) * scale;
+          if (Math.abs(x - px) + Math.abs(y - py) < 0.5) continue;
+          // A ring that crosses the date line jumps from one edge to the other: start a new stroke there.
+          const jump = Math.abs(lng - plng) > 180;
+          part += `${part && !jump ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+          px = x;
+          py = y;
+          plng = lng;
+        }
+        if (part) d += `${part}Z`;
+      }
+    }
+    if (d) paths[member(c) ? 'own' : 'other'] += d;
+  }
+  return { ...paths, width, height };
+}

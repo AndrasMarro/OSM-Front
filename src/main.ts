@@ -5,7 +5,7 @@ import { buildingRegistry, canBuild, canUpgrade, CITY_TIERS, linkedCity, MAX_LEV
 import type { CommandResult } from './core/commands';
 import type { DiplomaticStatus, Treaty } from './core/diplomacy';
 import type { Faction } from './core/faction';
-import { doctrineRegistry, type NationProfile } from './core/nation';
+import { sanitizeNation, type NationProfile } from './core/nation';
 import { DIFFICULTY, NEUTRAL, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
 import { GridProjection } from './core/maps/projection';
 import { mapRegistry, validateMapPack } from './core/maps/registry';
@@ -14,7 +14,7 @@ import { createGame } from './core/setup';
 import { isLand, Terrain } from './core/terrain';
 import { etaTicks, unitCost, unitRegistry, type UnitDefinition } from './core/units';
 import * as account from './net/account';
-import { Lobby, parseRoom } from './net/lobby';
+import { Lobby } from './net/lobby';
 import { Lockstep, SPEEDS, type PlayerCommand } from './net/lockstep';
 import { localTransport, relayTransport, trysteroTransport, type Transport } from './net/transport';
 import { borderLines } from './osm/countries';
@@ -26,8 +26,10 @@ import { drawOverlay, frontOf, type Ghost } from './render/overlay';
 import { factionColor, TerritoryPainter } from './render/territory';
 import './style.css';
 import { setCursor, type CursorKind } from './ui/cursors';
-import { exportPack, setupCustomMaps } from './ui/custom-maps';
-import { setupNationEditor } from './ui/nation-editor';
+import { mount } from 'svelte';
+import App from './ui/App.svelte';
+import { exportPack, store as storeMaps, stored as storedMaps } from './ui/custom-maps';
+import { actions, optionsFor, storeNation, ui, withOptions, type OfferView } from './ui/store.svelte';
 import { Radial, type RadialItem, type RadialSpec } from './ui/radial';
 import { getVolume, play, played, setVolume, type Sound } from './ui/sound';
 import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
@@ -87,11 +89,9 @@ interface Session {
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const menu = $('menu');
 const hud = $('hud');
 const banner = $('banner');
 const toastEl = $('toast');
-const status = $('status');
 const strength = $<HTMLInputElement>('strength');
 const labels = $<HTMLCanvasElement>('labels').getContext('2d')!;
 
@@ -153,27 +153,8 @@ let lobby: Lobby | null = null;
 let room: string | null = null;
 /** Bumped on every map change so a slow terrain download cannot start a stale game. */
 let generation = 0;
-/** True while a map is loading: nothing else can be started. */
-let busy = false;
 
 const me = () => session?.lockstep.me ?? null;
-
-/** The level picked in the menu; in a room the host's choice counts. */
-let difficulty: Difficulty = (localStorage.getItem('osm-front:difficulty') ?? 'normal') as Difficulty;
-if (!(difficulty in DIFFICULTY)) difficulty = 'normal';
-const levelButtons = [...$('difficulty').querySelectorAll('button')];
-function showDifficulty(): void {
-  for (const b of levelButtons) b.setAttribute('aria-checked', `${b.dataset.level === difficulty}`);
-}
-for (const b of levelButtons) {
-  b.addEventListener('click', () => {
-    difficulty = b.dataset.level as Difficulty;
-    localStorage.setItem('osm-front:difficulty', difficulty);
-    saveSettings();
-    showDifficulty();
-  });
-}
-showDifficulty();
 
 // --- sound, help and the end of a game -------------------------------------------
 
@@ -268,17 +249,6 @@ function order(cmd: PlayerCommand, say: (result: CommandResult) => string): void
 
 // --- map selection -------------------------------------------------------------
 
-/** Only the host of a room picks map and level; while a map loads, nobody picks anything. */
-function refreshMapButtons(): void {
-  const locked = busy || (lobby !== null && !lobby.isHost);
-  for (const b of [...$('maps').querySelectorAll('button'), ...levelButtons]) b.disabled = locked;
-  const play = $<HTMLButtonElement>('play');
-  play.disabled = locked || !selectedPack();
-  play.textContent = room === null ? '⚔️ Einzelspieler starten' : lobby?.isHost ? '⚔️ Spiel für alle starten' : 'Warte auf den Host …';
-  // The tutorial is a game of one.
-  $<HTMLButtonElement>('tutorial-start').disabled = busy || room !== null;
-}
-
 function showMenu(): void {
   generation++;
   if (session && lobby?.isHost) void lobby.net.send('end', 1);
@@ -287,7 +257,7 @@ function showMenu(): void {
   session = null;
   tutorial = null;
   renderGuide();
-  busy = false;
+  ui.busy = false;
   if (map.getLayer(LAYER)) map.removeLayer(LAYER);
   if (map.getSource(LAYER)) map.removeSource(LAYER);
   hud.hidden = true;
@@ -301,9 +271,10 @@ function showMenu(): void {
   setMode(null);
   labels.canvas.width = 0; // clears the labels; drawLabels resizes it again
   showBanner('');
-  status.textContent = '';
-  menu.hidden = false;
-  refreshMapButtons();
+  ui.status = '';
+  ui.offers = [];
+  ui.busy = false;
+  ui.menu = true;
   flyToSelected();
 }
 
@@ -355,31 +326,29 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   // Room at the bottom for the hotkey bar.
   map.fitBounds([west, south, east, north], { padding: { top: 20, left: 20, right: 20, bottom: 90 }, duration: 0 });
 
-  busy = false;
-  menu.hidden = true;
+  ui.busy = false;
+  ui.menu = false;
+  ui.progress = undefined;
+  ui.status = '';
+  ui.dialog = null;
   hud.hidden = false;
-  $<HTMLProgressElement>('loading').hidden = true;
   dirty = true;
-  for (const id of ['nation-dialog', 'lobby-dialog']) $<HTMLDialogElement>(id).close();
   // Whoever has started a game no longer needs the tutorial pointed out.
   localStorage.setItem('osm-front:seen-help', '1');
-  $('tutorial-start').classList.remove('suggest');
+  ui.suggestTutorial = false;
   if (tutorial) prepareTutorial(s);
   renderGuide();
 }
 
 /** Loads a map's terrain and starts the game - for everybody in the room, if there is one. */
-async function startMap(pack: MapPackDefinition, level: Difficulty = difficulty): Promise<void> {
+async function startMap(pack: MapPackDefinition, level: Difficulty = ui.difficulty): Promise<void> {
   const mine = ++generation;
-  busy = true;
-  refreshMapButtons();
-  status.textContent = `Lade Terrain für ${pack.name} …`;
-  const loading = $<HTMLProgressElement>('loading');
-  loading.removeAttribute('value'); // indeterminate until the first tile is in
-  loading.hidden = false;
+  ui.busy = true;
+  ui.status = `Lade Terrain für ${pack.name} …`;
+  ui.progress = null; // indeterminate until the first tile is in
   try {
     const proj = new GridProjection(pack.bbox, pack.grid.width);
-    const terrain = await loadTerrain(pack, proj, (done, total) => (loading.value = done / total));
+    const terrain = await loadTerrain(pack, proj, (done, total) => (ui.progress = done / total));
     if (mine !== generation) return;
     const seed = (Math.random() * 2 ** 32) >>> 0;
     // Everybody plays on the host's grid: no peer derives terrain of its own that could differ.
@@ -393,35 +362,22 @@ async function startMap(pack: MapPackDefinition, level: Difficulty = difficulty)
   } catch (err) {
     if (mine !== generation) return;
     console.error(err);
-    loading.hidden = true;
-    status.textContent = `Terrain konnte nicht geladen werden (${err instanceof Error ? err.message : err}). Bitte erneut versuchen.`;
-    busy = false;
+    ui.progress = undefined;
+    ui.status = `Terrain konnte nicht geladen werden (${err instanceof Error ? err.message : err}). Bitte erneut versuchen.`;
+    ui.busy = false;
     tutorial = null;
-    refreshMapButtons();
   }
 }
 
 // --- start screen: nation card, map tiles, launch buttons ---------------------------
 
-const CONTINENTS = new Set(['World', 'Europe', 'Asia', 'Americas', 'NorthAmerica', 'SouthAmerica', 'Australia', 'Antarctica']);
 const PRESET_IDS = new Set(mapRegistry.list().map((p) => p.id));
-type Tab = 'continents' | 'regions' | 'custom';
-const tabOf = (id: string): Tab => (CONTINENTS.has(id) ? 'continents' : PRESET_IDS.has(id) ? 'regions' : 'custom');
-let selectedMap = localStorage.getItem('osm-front:map') ?? 'Europe';
-const selectedPack = () => mapRegistry.get(selectedMap);
-let tab: Tab = 'continents';
-
-/** Where on the globe a map lies: its box on a small plate carrée. */
-function locator(pack: MapPackDefinition): string {
-  const [w, s, e, n] = pack.bbox;
-  const lines = [-120, -60, 0, 60, 120].map((x) => `<path d="M${x + 180} 0V180"/>`).join('') + [-45, 0, 45].map((y) => `<path d="M0 ${90 - y}H360"/>`).join('');
-  return `<svg viewBox="0 0 360 180" aria-hidden="true"><g stroke="#27496b" stroke-width="1">${lines}</g><rect x="${w + 180}" y="${90 - n}" width="${Math.max(6, e - w)}" height="${Math.max(6, n - s)}" rx="3" fill="#ffd45e55" stroke="#ffd45e" stroke-width="3"/></svg>`;
-}
+const selectedPack = () => mapRegistry.get(ui.mapId);
 
 /** The background map travels to the selected map while the menu is open. */
 function flyToSelected(): void {
   const pack = selectedPack();
-  if (!pack || menu.hidden) return;
+  if (!pack || !ui.menu) return;
   const [w, s, e, n] = pack.bbox;
   map.setMinZoom(0);
   map.setMaxZoom(22);
@@ -429,101 +385,97 @@ function flyToSelected(): void {
   void showBorders(pack, false);
 }
 
-function showMaps(): void {
-  for (const b of $('map-tabs').querySelectorAll('button')) b.setAttribute('aria-selected', `${b.dataset.tab === tab}`);
-  for (const b of $('maps').querySelectorAll('button')) {
-    b.hidden = tabOf(b.dataset.map!) !== tab;
-    b.setAttribute('aria-pressed', `${b.dataset.map === selectedMap}`);
-  }
-  $('custom').hidden = tab !== 'custom';
-  refreshMapButtons();
-}
-
 function selectMap(id: string): void {
   if (!mapRegistry.get(id)) return;
-  selectedMap = id;
+  ui.mapId = id;
   localStorage.setItem('osm-front:map', id);
   saveSettings();
-  tab = tabOf(id);
-  showMaps();
   flyToSelected();
 }
 
-function addMapButton(pack: MapPackDefinition): void {
-  const proj = new GridProjection(pack.bbox, pack.grid.width);
-  const nations = pack.spawns.filter((sp) => sp.kind === 'nation').length;
-  const button = Object.assign(document.createElement('button'), { type: 'button' });
-  button.dataset.map = pack.id;
-  // The locator is built from numbers only; names go in as text.
-  button.innerHTML = locator(pack);
-  button.append(Object.assign(document.createElement('strong'), { textContent: pack.name }), Object.assign(document.createElement('small'), { textContent: `${proj.width} × ${proj.height} · ${nations} Nationen` }));
-  button.addEventListener('click', () => selectMap(pack.id));
-  // A re-imported map replaces its old tile.
-  const old = [...$('maps').querySelectorAll('button')].find((b) => b.dataset.map === pack.id);
-  if (old) old.replaceWith(button);
-  else $('maps').append(button);
-  // A map the player has just made is the one they want.
-  if (menuReady && !PRESET_IDS.has(pack.id)) selectMap(pack.id);
-  else showMaps();
+/** Makes a custom map selectable. `created`: the player just made or imported it here, so it is kept and picked. */
+function addMap(pack: MapPackDefinition, created: boolean): boolean {
+  const errors = validateMapPack(pack);
+  if (errors.length) {
+    ui.status = `Karte nicht nutzbar: ${errors[0]}.`;
+    return false;
+  }
+  mapRegistry.register(pack);
+  ui.maps = mapRegistry.list();
+  storeMaps([...storedMaps().filter((p) => p?.id !== pack.id), pack]);
+  if (created) {
+    selectMap(pack.id);
+    ui.status = `„${pack.name}“ steht in deinen Karten.`;
+    if (account.currentProfile())
+      void account.saveMap(pack).then((ok) => !ok && (ui.status = `„${pack.name}“ ist zu groß für dein Konto und bleibt nur in diesem Browser.`));
+  }
+  return true;
 }
-let menuReady = false;
-for (const pack of mapRegistry.list()) addMapButton(pack);
-const addPack = setupCustomMaps(
-  map,
-  (pack, created) => {
-    addMapButton(pack);
-    if (created && account.currentProfile())
-      void account.saveMap(pack).then((ok) => !ok && (status.textContent = `„${pack.name}“ ist zu groß für dein Konto und bleibt nur in diesem Browser.`));
-  },
-  (text) => (status.textContent = text),
-  (visible) => (menu.hidden = !visible),
-  account.deleteMaps,
-);
-menuReady = true;
-for (const b of $('map-tabs').querySelectorAll('button')) {
-  b.addEventListener('click', () => {
-    tab = b.dataset.tab as Tab;
-    showMaps();
-  });
-}
-if (!selectedPack()) selectedMap = 'Europe';
-tab = tabOf(selectedMap);
-showMaps();
+for (const pack of storedMaps()) if (validateMapPack(pack).length === 0) mapRegistry.register(pack);
+ui.maps = mapRegistry.list();
+if (!selectedPack()) ui.mapId = 'Europe';
 void mapReady.then(flyToSelected);
 
 /** The player's own nation, as made in the editor. It goes out with the spawn command and to the room. */
-const nationEditor = setupNationEditor($<HTMLFormElement>('nation-form'), (edited) => {
+let nation = sanitizeNation(ui.nation);
+function setNation(edited: NationProfile): void {
   nation = edited;
-  showNation();
+  ui.nation = edited;
+  storeNation(edited);
   lobby?.present(edited);
   if (account.currentProfile()) account.saveProfile({ nation: edited });
-});
-let nation = nationEditor.nation;
-function showNation(): void {
-  $<HTMLImageElement>('nation-flag').src = flagImage(nation.flag).url;
-  $('nation-name').textContent = nation.name;
-  $('nation-ruler').textContent = `Herrscher: ${nation.ruler}`;
-  $('nation-doctrine').textContent = doctrineRegistry.get(nation.doctrine)?.name ?? '';
-  $('nation-card').style.setProperty('--nation', nation.primary);
 }
-showNation();
-$('nation-edit').addEventListener('click', () => $<HTMLDialogElement>('nation-dialog').showModal());
-$('lobby-open').addEventListener('click', () => $<HTMLDialogElement>('lobby-dialog').showModal());
-$('play').addEventListener('click', () => {
-  const pack = selectedPack();
-  if (pack) void startMap(pack);
-});
-$('tutorial-start').addEventListener('click', () => {
-  const pack = mapRegistry.get('Balkans');
-  if (!pack) return;
-  tutorial = new Tutorial();
-  void startMap(pack, 'easy');
-});
 // First visit: point at the tutorial.
 if (!localStorage.getItem('osm-front:seen-help')) {
-  $('tutorial-start').classList.add('suggest');
-  status.textContent = 'Neu hier? Das Tutorial zeigt dir in einer Minute, wie gespielt wird.';
+  ui.suggestTutorial = true;
+  ui.status = 'Neu hier? Das Tutorial zeigt dir in einer Minute, wie gespielt wird.';
 }
+
+Object.assign(actions, {
+  play: () => {
+    const pack = selectedPack();
+    if (pack) void startMap(withOptions(pack, optionsFor(pack)));
+  },
+  tutorial: () => {
+    const pack = mapRegistry.get('Balkans');
+    if (!pack) return;
+    tutorial = new Tutorial();
+    void startMap(pack, 'easy');
+  },
+  selectMap,
+  setDifficulty: (level: Difficulty) => {
+    ui.difficulty = level;
+    localStorage.setItem('osm-front:difficulty', level);
+    saveSettings();
+  },
+  setNation,
+  createRoom: () => {
+    const id = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => (b % 36).toString(36)).join('');
+    sessionStorage.setItem(hostKey(id), '1');
+    room = ui.room = id;
+    location.hash = `room=${id}`;
+    void enterRoom(id);
+  },
+  leaveRoom: async () => {
+    lobby?.net.leave();
+    await Promise.race([account.announceRoom(null), new Promise((ok) => setTimeout(ok, 1000))]);
+    location.href = location.pathname + location.search;
+  },
+  acceptOffer: (o: OfferView) =>
+    order({ type: 'accept', from: o.from, treaty: o.treaty }, (result) => (result === 'ok' ? `${TREATY_LABEL[o.treaty]} mit ${o.name} geschlossen.` : 'Dieses Angebot gilt nicht mehr.')),
+  viewBox: () => {
+    const b = map.getBounds();
+    const clamp = (v: number, limit: number) => Math.round(Math.max(-limit, Math.min(limit, v)) * 100) / 100;
+    return [clamp(b.getWest(), 180), clamp(b.getSouth(), 85), clamp(b.getEast(), 180), clamp(b.getNorth(), 85)];
+  },
+  addMap: (pack: MapPackDefinition) => addMap(pack, true),
+  clearMaps: async () => {
+    storeMaps([]);
+    await account.deleteMaps();
+    location.reload();
+  },
+});
+mount(App, { target: $('ui') });
 
 $('to-menu').addEventListener('click', showMenu);
 // The game menu closes after a pick, and when the player clicks anywhere else.
@@ -548,7 +500,7 @@ for (const slider of [strength, share]) slider.addEventListener('input', () => s
 addEventListener(
   'wheel',
   (e) => {
-    if (!session || !menu.hidden || !(e.shiftKey || $('troops').contains(e.target as Node))) return;
+    if (!session || ui.menu || !(e.shiftKey || $('troops').contains(e.target as Node))) return;
     e.preventDefault();
     e.stopPropagation();
     setStrength(Number(strength.value) + ((e.deltaY || e.deltaX) < 0 ? 5 : -5));
@@ -561,40 +513,31 @@ addEventListener(
 const roomOf = () => /^[\w-]{3,40}$/.exec(new URLSearchParams(location.hash.slice(1)).get('room') ?? '')?.[0] ?? null;
 const hostKey = (room: string) => `osm-front:host:${room}`;
 
-$('lobby-intro').textContent = import.meta.env.VITE_RELAY_URL
-  ? 'Spiele mit Freunden über den OSM-Front-Server – das klappt auch hinter strengen Routern. Erstelle einen Raum und schicke den Code oder Link, oder tritt mit einem Code bei.'
-  : 'Spiele mit Freunden direkt von Browser zu Browser (Peer-to-Peer). Erstelle einen Raum und schicke den Code oder Link, oder tritt mit einem Code bei.';
-
 function renderLobby(): void {
-  $('lobby-off').hidden = lobby !== null || room !== null;
-  $('lobby-on').hidden = room === null;
-  $('room-code').textContent = room ?? '';
   if (!lobby) return;
   const host = lobby.hostId;
-  const row = (n: NationProfile, id: string) => {
-    const li = document.createElement('li');
-    li.append(flagElement(n.flag), `${n.ruler} von ${n.name}${id === host ? ' (Host)' : ''}${id === lobby!.net.selfId ? ' – du' : ''}`);
-    return li;
-  };
-  $('players').replaceChildren(row(lobby.nation, lobby.net.selfId), ...[...lobby.roster].map(([id, p]) => row(p.nation, id)));
+  const self = lobby.net.selfId;
   const relays = lobby.net.relays?.();
-  const reach =
+  const via =
     lobby.net.kind === 'server'
       ? relays?.open
-        ? ' (über den OSM-Front-Server)'
-        : ' Die Verbindung zum Server ist abgerissen – Raum neu laden.'
+        ? 'Verbunden über den OSM-Front-Server.'
+        : 'Die Verbindung zum Server ist abgerissen – Raum neu laden.'
       : !relays
         ? ''
         : relays.open > 0
-          ? ` (Peer-to-Peer, ${relays.open} von ${relays.total} Vermittlungs-Relays erreichbar)`
-          : ' Kein Vermittlungs-Relay ist erreichbar: andere Spieler finden diesen Raum gerade nicht.';
-  $('lobby-status').textContent =
-    (lobby.isHost
-      ? `Schließe dieses Fenster, wähle Karte und Schwierigkeit und drücke „Spiel für alle starten“ (${lobby.roster.size + 1} im Raum).`
+          ? `Peer-to-Peer, ${relays.open} von ${relays.total} Vermittlungs-Relays erreichbar.`
+          : 'Kein Vermittlungs-Relay ist erreichbar: andere Spieler finden diesen Raum gerade nicht.';
+  ui.lobby = {
+    players: [{ id: self, nation, host: self === host, self: true }, ...[...lobby.roster].map(([id, p]) => ({ id, nation: p.nation, host: id === host, self: false }))],
+    isHost: lobby.isHost,
+    status: lobby.isHost
+      ? `Du bist Host (${lobby.roster.size + 1} im Raum): Schließe dieses Fenster, wähle Karte, Schwierigkeit und Gegner und drücke „Spiel für alle starten“.`
       : host
-        ? 'Der Host wählt Karte und Schwierigkeit. Es geht los, sobald er startet.'
-        : 'Warte auf den Host …') + reach;
-  refreshMapButtons();
+        ? 'Der Host wählt Karte, Schwierigkeit und Gegner. Es geht los, sobald er startet.'
+        : 'Warte auf den Host …',
+    via,
+  };
   if (session && !session.over && !lobby.isHost && !host) {
     session.over = true;
     showBanner('Der Host hat das Spiel verlassen.');
@@ -602,12 +545,8 @@ function renderLobby(): void {
 }
 
 async function enterRoom(id: string): Promise<void> {
-  room = id;
+  room = ui.room = id;
   void account.announceRoom(id);
-  $<HTMLInputElement>('room-link').value = location.href;
-  $('lobby-status').textContent = 'Verbinde …';
-  renderLobby();
-  refreshMapButtons();
   let net: Transport;
   try {
     // `?net=local` connects the tabs of one browser, for development and tests without relays.
@@ -624,7 +563,7 @@ async function enterRoom(id: string): Promise<void> {
     } else net = await trysteroTransport(id);
   } catch (err) {
     console.error(err);
-    $('lobby-status').textContent = 'Die Verbindung zum Raum ist fehlgeschlagen.';
+    ui.lobby = { players: [], isHost: false, status: 'Die Verbindung zum Raum ist fehlgeschlagen.', via: '' };
     return;
   }
   lobby = new Lobby(net, sessionStorage.getItem(hostKey(id)) === '1', nation);
@@ -641,7 +580,7 @@ async function enterRoom(id: string): Promise<void> {
     const terrain = new Uint8Array(data);
     const proj = validateMapPack(start.pack).length ? null : new GridProjection(start.pack.bbox, start.pack.grid.width);
     if (!proj || terrain.length !== proj.width * proj.height || terrain.some((t) => t > Terrain.OUT_OF_BOUNDS) || !Number.isInteger(start.seed)) {
-      $('lobby-status').textContent = 'Der Host hat eine ungültige Karte gesendet.';
+      ui.status = 'Der Host hat eine ungültige Karte gesendet.';
       return;
     }
     void begin(start.pack, terrain, start.seed >>> 0, start.difficulty in DIFFICULTY ? start.difficulty : 'normal', from);
@@ -649,87 +588,47 @@ async function enterRoom(id: string): Promise<void> {
   net.on('end', (_data, from) => {
     if (from === lobby!.hostId && session) {
       showMenu();
-      status.textContent = 'Der Host hat das Spiel beendet.';
+      ui.status = 'Der Host hat das Spiel beendet.';
     }
   });
   renderLobby();
 }
 
-$('room-create').addEventListener('click', () => {
-  const id = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => (b % 36).toString(36)).join('');
-  sessionStorage.setItem(hostKey(id), '1');
-  room = id;
-  location.hash = `room=${id}`;
-  void enterRoom(id);
-});
-$<HTMLFormElement>('room-join').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const input = (e.target as HTMLFormElement).elements.namedItem('room') as HTMLInputElement;
-  const id = parseRoom(input.value);
-  if (!id) {
-    input.setCustomValidity('Das ist kein Raum-Code: 3 bis 40 Buchstaben, Ziffern, - oder _.');
-    input.reportValidity();
-    return;
-  }
-  location.hash = `room=${id}`;
-});
-$('room-join').addEventListener('input', (e) => (e.target as HTMLInputElement).setCustomValidity(''));
-$('room-copy-code').addEventListener('click', () => {
-  if (room) navigator.clipboard?.writeText(room).then(() => ($('lobby-status').textContent = 'Code kopiert.'), () => {});
-});
-$('room-copy').addEventListener('click', () => {
-  const link = $<HTMLInputElement>('room-link');
-  link.select();
-  navigator.clipboard?.writeText(link.value).then(
-    () => ($('lobby-status').textContent = 'Link kopiert.'),
-    () => {},
-  );
-});
-$('room-leave').addEventListener('click', async () => {
-  lobby?.net.leave();
-  await Promise.race([account.announceRoom(null), new Promise((ok) => setTimeout(ok, 1000))]);
-  location.href = location.pathname + location.search;
-});
 // Another room in the address bar is another session.
 addEventListener('hashchange', () => {
   if (roomOf() !== room) location.reload();
 });
 if (roomOf()) {
   void enterRoom(roomOf()!);
-  $<HTMLDialogElement>('lobby-dialog').showModal();
-} else renderLobby();
+  ui.dialog = 'lobby';
+}
 // Relays connect and drop in the background; keep the lobby's picture of them current.
 setInterval(() => {
-  if (lobby && !menu.hidden) renderLobby();
+  if (lobby && ui.menu) renderLobby();
 }, 3000);
 
 // --- account: sign-in, synced profile, statistics, leaderboard, friends -----------
 
 /** Difficulty, last map and volume go with the account. */
 function saveSettings(): void {
-  if (account.currentProfile()) account.saveProfile({ settings: { difficulty, map: selectedMap, volume: getVolume() } });
+  if (account.currentProfile()) account.saveProfile({ settings: { difficulty: ui.difficulty, map: ui.mapId, volume: getVolume() } });
 }
 
 /** The account the profile was last merged with, so each sign-in merges once. */
 let synced: string | null = null;
 function onAccount(p: account.Profile | null): void {
-  const button = $('account-open');
-  button.hidden = !account.accountsEnabled;
-  $('account-label').textContent = p ? p.display_name : 'Anmelden';
-  const avatar = $<HTMLImageElement>('account-avatar');
-  avatar.hidden = !p?.avatar_url;
-  if (p?.avatar_url) avatar.src = p.avatar_url;
+  ui.accounts = account.accountsEnabled;
+  ui.profile = p;
   if (!p) synced = null;
   else if (synced !== p.id) {
     synced = p.id;
     // What the account knows wins; what only this browser knows goes up to the account.
-    if (p.nation) nationEditor.apply(p.nation);
+    if (p.nation) setNation(sanitizeNation(p.nation));
     else account.saveProfile({ nation });
     const settings = p.settings ?? {};
     if (settings.difficulty && settings.difficulty in DIFFICULTY) {
-      difficulty = settings.difficulty;
-      localStorage.setItem('osm-front:difficulty', difficulty);
-      showDifficulty();
+      ui.difficulty = settings.difficulty;
+      localStorage.setItem('osm-front:difficulty', ui.difficulty);
     }
     if (typeof settings.volume === 'number') {
       setVolume(settings.volume);
@@ -737,85 +636,14 @@ function onAccount(p: account.Profile | null): void {
     }
     void account.loadMaps().then((packs) => {
       const online = new Set(packs.map((pack) => pack.id));
-      for (const pack of packs) addPack(pack);
+      for (const pack of packs) if (!mapRegistry.get(pack.id)) addMap(pack, false);
       for (const pack of mapRegistry.list()) if (!PRESET_IDS.has(pack.id) && !online.has(pack.id)) void account.saveMap(pack);
       if (settings.map && mapRegistry.get(settings.map) && !session) selectMap(settings.map);
       else saveSettings();
     });
     if (room) void account.announceRoom(room);
   }
-  if ($<HTMLDialogElement>('account-dialog').open) void renderAccount();
 }
-
-const dt = (label: string, value: string) => [Object.assign(document.createElement('dt'), { textContent: label }), Object.assign(document.createElement('dd'), { textContent: value })];
-const avatarImg = (src: string | null, size: number) =>
-  Object.assign(document.createElement('img'), { src: src ?? '', alt: '', width: size, height: size, referrerPolicy: 'no-referrer', hidden: !src });
-
-async function renderAccount(): Promise<void> {
-  const p = account.currentProfile();
-  $('account-out').hidden = p !== null;
-  $('account-in').hidden = p === null;
-  if (!p) return;
-  $('account-name').textContent = p.display_name;
-  $('account-code').textContent = p.friend_code;
-  Object.assign($<HTMLImageElement>('account-photo'), { src: p.avatar_url ?? '', hidden: !p.avatar_url, referrerPolicy: 'no-referrer' });
-  const [mine, board, friends] = await Promise.all([account.myStanding(), account.leaderboard(), account.friends()]);
-  $('account-stats').replaceChildren(
-    ...(mine
-      ? [...dt('Spiele', `${mine.games}`), ...dt('Siege', `${mine.wins} (${Math.round((100 * mine.wins) / mine.games)} %)`), ...dt('Punkte', `${mine.points}`), ...dt('Größtes Reich', `${mine.best_share.toFixed(1)} % der Karte`)]
-      : dt('Spiele', 'noch keine – nach deinem ersten Spiel steht hier deine Bilanz')),
-  );
-  $('account-board').replaceChildren(
-    ...board.map((row) => {
-      const li = document.createElement('li');
-      li.classList.toggle('me', row.id === p.id);
-      li.append(avatarImg(row.avatar_url, 20), Object.assign(document.createElement('span'), { textContent: row.display_name }), Object.assign(document.createElement('small'), { textContent: `${row.points} P · ${row.wins}/${row.games} Siege` }));
-      return li;
-    }),
-  );
-  if (!board.length) $('account-board').append(Object.assign(document.createElement('li'), { textContent: 'Noch niemand – gewinne das erste Spiel. Punkte je Sieg: Leicht 1, Normal 2, Schwer 3, Unmöglich 5.' }));
-  const button = (text: string, act: () => unknown) => {
-    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
-    b.addEventListener('click', async () => {
-      b.disabled = true;
-      await act();
-      void renderAccount();
-    });
-    return b;
-  };
-  $('friend-list').replaceChildren(
-    ...friends.map((f) => {
-      const li = document.createElement('li');
-      const there = account.friendRoom(f);
-      const state = f.incoming ? 'möchte dein Freund sein' : !f.accepted ? 'Anfrage gesendet' : there ? `spielt gerade (Raum ${there})` : '';
-      li.append(avatarImg(f.profile.avatar_url, 24), Object.assign(document.createElement('span'), { textContent: f.profile.display_name }), Object.assign(document.createElement('small'), { textContent: state }));
-      if (f.incoming) li.append(button('Annehmen', () => account.acceptFriend(f.profile.id)));
-      if (there && there !== room) li.append(button('Beitreten', () => (location.hash = `room=${there}`)));
-      li.append(button(f.accepted ? 'Entfernen' : f.incoming ? 'Ablehnen' : 'Zurückziehen', () => account.removeFriend(f.profile.id)));
-      return li;
-    }),
-  );
-  if (!friends.length) $('friend-list').append(Object.assign(document.createElement('li'), { textContent: 'Noch keine Freunde. Gib deinen Code weiter oder trag den eines Freundes ein.' }));
-}
-
-$('account-open').addEventListener('click', () => {
-  $<HTMLDialogElement>('account-dialog').showModal();
-  void renderAccount();
-});
-$('account-signin').addEventListener('click', () => void account.signIn());
-$('account-signout').addEventListener('click', async () => {
-  await account.signOut();
-  $<HTMLDialogElement>('account-dialog').close();
-});
-$<HTMLFormElement>('friend-add').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const form = e.target as HTMLFormElement;
-  const code = form.elements.namedItem('code') as HTMLInputElement;
-  $('friend-status').textContent = await account.addFriend(code.value);
-  code.value = '';
-  void renderAccount();
-});
-$('version').textContent = `v${__APP_VERSION__}`;
 onAccount(null);
 void account.initAccount(onAccount).catch((err) => console.warn('accounts unavailable', err));
 
@@ -1004,7 +832,7 @@ addEventListener('keydown', (e) => {
     showVolume();
     toast(getVolume() > 0 ? 'Ton an.' : 'Ton aus.');
   }
-  if (!session || !menu.hidden) return;
+  if (!session || ui.menu) return;
   if (e.key === 'h' || e.key === 'H') help.showModal();
   if (!me()?.alive) return;
   const slot = slots.find((s) => s.key === e.key);
@@ -1021,7 +849,7 @@ const PAN_SPEED = 700;
 const held = new Set<string>();
 addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
-  if (!(key in PAN_KEYS) || e.ctrlKey || e.metaKey || e.altKey || !session || !menu.hidden || (e.target as HTMLElement).closest?.('input, select, textarea, dialog')) return;
+  if (!(key in PAN_KEYS) || e.ctrlKey || e.metaKey || e.altKey || !session || ui.menu || (e.target as HTMLElement).closest?.('input, select, textarea, dialog')) return;
   e.preventDefault();
   held.add(key);
 });
@@ -1032,7 +860,7 @@ let panAt = 0;
 function panCamera(now: number): void {
   const dt = Math.min(0.1, (now - panAt) / 1000);
   panAt = now;
-  if (held.size === 0 || !session || !menu.hidden) return held.clear();
+  if (held.size === 0 || !session || ui.menu) return held.clear();
   let dx = 0;
   let dy = 0;
   for (const key of held) {
@@ -1068,7 +896,7 @@ function setSpeed(speed: number): void {
 }
 function refreshSpeed(): void {
   const ls = session?.lockstep;
-  $('speed').hidden = $('game-menu').hidden = !ls || !menu.hidden;
+  $('speed').hidden = $('game-menu').hidden = !ls || ui.menu;
   if (!ls) return;
   for (const b of speedButtons) {
     const pressed = `${Number(b.dataset.speed) === ls.speed}`;
@@ -1081,7 +909,7 @@ function refreshSpeed(): void {
 addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement;
   // A focused button takes the space bar for itself; everything else is ours.
-  if (!session || !menu.hidden || e.ctrlKey || e.metaKey || e.altKey || target.closest?.('input:not([type=range]), select, textarea, dialog') || (e.key === ' ' && target.closest?.('button'))) return;
+  if (!session || ui.menu || e.ctrlKey || e.metaKey || e.altKey || target.closest?.('input:not([type=range]), select, textarea, dialog') || (e.key === ' ' && target.closest?.('button'))) return;
   const speed = session.lockstep.speed;
   const i = SPEEDS.indexOf(speed as (typeof SPEEDS)[number]);
   if (e.key === ' ') {
@@ -1520,58 +1348,19 @@ function renderAlarms(game: Game, mine: Faction): void {
 // --- HUD and game loop ---------------------------------------------------------
 
 /** What each treaty means for the player, said in one line on the offer card. */
-const TREATY_TEXT: Record<Treaty, string> = {
-  TradeAgreement: 'Handelsabkommen: Gold für beide Seiten, solange es gilt.',
-  NonAggressionPact: 'Nichtangriffspakt: zwei Minuten keine Angriffe aufeinander.',
-  Alliance: 'Bündnis: gemeinsame Feinde, gegenseitige Verteidigung.',
-};
-/** Offers the player has turned down; they simply run out on the other side. */
-const declined = new Set<string>();
-
-/** Treaties other factions offer the player: a card each, with the time left, to accept or decline. */
+/** Passes the offers waiting for the player to the offer cards; only when they change, and the clock every second. */
 function renderOffers(game: Game, mine: Faction): void {
-  const offers = game.diplo.offersTo(game, mine.id).filter((o) => !declined.has(`${o.from}:${o.treaty}:${o.until}`));
+  const offers = game.diplo.offersTo(game, mine.id);
   const signature = offers.map((o) => `${o.from}:${o.treaty}:${o.until}`).join();
-  const box = $('offers');
   if (session && signature !== session.offers) {
     if (offers.length > session.offers.split(',').filter(Boolean).length) play('offer');
     session.offers = signature;
-    box.hidden = offers.length === 0;
-    box.replaceChildren(
-      ...offers.map((o) => {
-        const from = game.factions[o.from];
-        const key = `${o.from}:${o.treaty}:${o.until}`;
-        const accept = Object.assign(document.createElement('button'), { type: 'button', className: 'yes', textContent: '✔ Annehmen' });
-        accept.addEventListener('click', () =>
-          order({ type: 'accept', from: o.from, treaty: o.treaty }, (result) => (result === 'ok' ? `${TREATY_LABEL[o.treaty]} mit ${from.name} geschlossen.` : 'Dieses Angebot gilt nicht mehr.')),
-        );
-        const decline = Object.assign(document.createElement('button'), { type: 'button', className: 'no', textContent: '✖ Ablehnen' });
-        decline.addEventListener('click', () => {
-          declined.add(key);
-          session!.offers = '';
-          renderOffers(game, mine);
-        });
-        const flag = factionFlag(from);
-        const card = Object.assign(document.createElement('article'), { className: 'offer' });
-        card.dataset.until = `${o.until}`;
-        card.append(
-          flag ? flagElement(flag) : Object.assign(document.createElement('span'), { className: 'flag icon', textContent: factionIcon(from) }),
-          Object.assign(document.createElement('strong'), { textContent: `${from.name} bietet dir ${o.treaty === 'NonAggressionPact' ? 'einen' : 'ein'} ${TREATY_LABEL[o.treaty]} an` }),
-          Object.assign(document.createElement('p'), { textContent: TREATY_TEXT[o.treaty] }),
-          Object.assign(document.createElement('small'), { className: 'left' }),
-          accept,
-          decline,
-        );
-        return card;
-      }),
-    );
+    ui.offers = offers.map((o) => {
+      const from = game.factions[o.from];
+      return { key: `${o.from}:${o.treaty}`, from: o.from, treaty: o.treaty, name: from.name, flag: factionFlag(from), icon: factionIcon(from), until: o.until };
+    });
   }
-  // The time each offer has left.
-  for (const card of box.querySelectorAll<HTMLElement>('article')) {
-    const left = `noch ${Math.max(0, Math.ceil((Number(card.dataset.until) - game.tick) / TICKS_PER_SECOND))} s`;
-    const el = card.querySelector('.left')!;
-    if (el.textContent !== left) el.textContent = left;
-  }
+  if (game.tick - ui.tick >= TICKS_PER_SECOND || game.tick < ui.tick) ui.tick = game.tick;
 }
 
 function renderHud(): void {
@@ -1725,7 +1514,7 @@ clock.onmessage = advance;
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  if (!session || menu.hidden === false) return;
+  if (!session || ui.menu) return;
   panCamera(now);
   refreshSpeed(); // a pause changes no cell, so this cannot wait for a repaint
   if (dirty) {

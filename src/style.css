@@ -2,6 +2,16 @@
   color-scheme: dark;
   font: 14px/1.4 system-ui, sans-serif;
   color: #eef1f5;
+  --bg: #0d1218;
+  --panel: #141a23;
+  --panel-2: #1b2330;
+  --line: #2c3748;
+  --text: #eef1f5;
+  --muted: #8f9bab;
+  --accent: #3d86f5;
+  --gold: #ffd45e;
+  --ok: #3fbf6a;
+  --bad: #e0574f;
 }
 html,
 body {
@@ -38,8 +48,7 @@ body {
 #hud > * {
   min-width: 0;
 }
-#hud[hidden],
-#menu[hidden] {
+#hud[hidden] {
   display: none;
 }
 #stats {
@@ -64,37 +73,10 @@ body {
 .flag {
   width: 1.5em;
   height: 1em;
+  object-fit: cover;
   flex: none;
   vertical-align: -0.12em;
   border-radius: 2px;
-}
-#nation-form {
-  display: grid;
-  grid-template-columns: 150px 1fr;
-  gap: 4px 16px;
-  align-items: start;
-}
-#nation-form canvas {
-  margin-top: 10px;
-  border-radius: 4px;
-}
-#nation-form .fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 12px;
-}
-#nation-form fieldset,
-#nation-form > label {
-  grid-column: 1 / -1;
-}
-dialog #nation-form fieldset {
-  grid-template-columns: repeat(2, 1fr);
-}
-:is(#menu, dialog) input[type='color'] {
-  width: 100%;
-  height: 34px;
-  padding: 2px;
-  box-sizing: border-box;
 }
 #top {
   position: absolute;
@@ -334,11 +316,6 @@ dialog #nation-form fieldset {
 #radial .share input {
   grid-column: 1 / -1;
 }
-#players li {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
 #ranking {
   position: absolute;
   top: 12px;
@@ -438,9 +415,6 @@ dialog #nation-form fieldset {
 #speed button:disabled {
   cursor: default;
 }
-#nation-form .wide {
-  grid-column: 1 / -1;
-}
 #hover:empty {
   display: none;
 }
@@ -514,18 +488,8 @@ dialog #nation-form fieldset {
 #toast {
   bottom: 146px;
 }
-#menu {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  overflow: auto;
-  /* Dimmed, not hidden: the map behind stays part of the picture. */
-  background: radial-gradient(ellipse at center, rgb(8 10 14 / 45%), rgb(8 10 14 / 82%));
-}
 /* While the menu is open the map behind it drifts slowly. */
-body:has(#menu:not([hidden])) #map {
+body:has(.start) #map {
   animation: drift 50s ease-in-out infinite alternate;
 }
 @keyframes drift {
@@ -536,302 +500,16 @@ body:has(#menu:not([hidden])) #map {
     transform: scale(1.14) translate(1.5%, 1%);
   }
 }
-.hero {
-  display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
-  grid-template-areas: 'head head' 'nation maps' 'launch launch';
-  gap: 12px;
-  width: min(100%, 880px);
-}
-.hero header {
-  grid-area: head;
-  text-align: center;
-  text-shadow: 0 2px 12px #000;
-}
-.hero header p {
-  margin: 0;
-  color: #cdd5df;
-}
-#menu h1 {
-  margin: 0;
-  font-size: 2.6em;
-  letter-spacing: 0.04em;
-}
-#menu h2 {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin: 0 0 10px;
-  font-size: 1.05em;
-  font-weight: 600;
-}
-.step {
-  display: inline-grid;
-  place-items: center;
-  width: 1.7em;
-  height: 1.7em;
-  border-radius: 50%;
-  background: #2478ff;
-  font-size: 0.85em;
-  font-weight: 700;
-}
-#nation-card {
-  grid-area: nation;
-  display: grid;
-  gap: 4px;
-  align-content: start;
-  justify-items: center;
-  text-align: center;
-  border-top: 4px solid var(--nation, #2478ff);
-}
-#nation-card h2 {
-  justify-self: start;
-}
-#nation-flag {
-  width: 120px;
-  height: 80px;
-  border-radius: 6px;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 50%);
-}
-#nation-name {
-  margin-top: 6px;
-  font-size: 1.25em;
-}
-#nation-ruler,
-#nation-doctrine {
-  color: #b8c2cf;
-}
-#nation-edit {
-  margin-top: 10px;
-  width: 100%;
-}
 #map-picker {
   grid-area: maps;
   min-width: 0;
-}
-#map-tabs,
-#difficulty {
-  display: flex;
-  gap: 0;
-}
-#map-tabs button,
-#difficulty button {
-  flex: 1;
-  border-radius: 0;
-}
-#map-tabs button + button,
-#difficulty button + button {
-  margin-left: -1px;
-}
-#map-tabs button:first-child,
-#difficulty button:first-child {
-  border-radius: 8px 0 0 8px;
-}
-#map-tabs button:last-child,
-#difficulty button:last-child {
-  border-radius: 0 8px 8px 0;
-}
-#map-tabs button[aria-selected='true'],
-#difficulty button[aria-checked='true'] {
-  position: relative;
-  border-color: #7db4ff;
-  background: #23406b;
-  font-weight: 700;
-}
-#difficulty button[data-level='impossible'][aria-checked='true'] {
-  border-color: #ff5a3d;
-  background: #5c100a;
-}
-#difficulty {
-  margin-top: 12px;
-}
-#maps {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 8px;
-  min-height: 190px;
-  margin-top: 10px;
-  align-content: start;
-}
-#maps:empty::after {
-  content: 'Noch keine eigene Karte. Lege unten eine an oder importiere eine Datei.';
-  grid-column: 1 / -1;
-  color: #b8c2cf;
-}
-#maps button {
-  display: grid;
-  gap: 2px;
-  padding: 6px;
-  text-align: left;
-}
-#maps button[hidden] {
-  display: none;
-}
-#maps button[aria-pressed='true'] {
-  border-color: #ffd45e;
-  background: #2b3140;
-  box-shadow: 0 0 0 1px #ffd45e;
-}
-#maps svg {
-  width: 100%;
-  border-radius: 5px;
-  background: #0d2238;
-}
-#maps small {
-  color: #8f9bab;
-}
-#launch {
-  grid-area: launch;
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
-  gap: 8px 10px;
-  align-items: stretch;
-}
-#launch h2,
-#launch progress,
-#launch p {
-  grid-column: 1 / -1;
-}
-#launch h2 {
-  margin: 0;
-}
-#play {
-  padding: 16px;
-  border-color: #4a90ff;
-  background: linear-gradient(#2f7df0, #1b56b8);
-  font-size: 1.3em;
-  font-weight: 700;
-}
-#play:hover:not(:disabled),
-#play:focus-visible {
-  background: linear-gradient(#4a90ff, #2467d0);
-}
-#tutorial-start.suggest {
-  border-color: #ffd45e;
-  animation: alarm 0.9s ease-in-out infinite alternate;
-}
-#custom summary {
-  margin: 10px 0 4px;
-  cursor: pointer;
-  color: #b8c2cf;
-}
-dialog h2 + #nation-form {
-  margin-top: 0;
-}
-:is(#menu, dialog) label {
-  display: grid;
-  gap: 3px;
-  margin: 8px 0;
-  color: #b8c2cf;
-}
-:is(#menu, dialog) input:not([type='file']),
-:is(#menu, dialog) select {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 7px 9px;
-  border: 1px solid #3a4658;
-  border-radius: 8px;
-  background: #151c26;
-  color: #eef1f5;
-  font: inherit;
-}
-:is(#menu, dialog) fieldset {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  margin: 8px 0;
-  padding: 4px 10px 6px;
-  border: 1px solid #3a4658;
-  border-radius: 8px;
-}
-:is(#menu, dialog) fieldset input {
-  width: 100%;
-  box-sizing: border-box;
-}
-#players {
-  display: grid;
-  gap: 4px;
-  margin: 8px 0;
-  padding: 0;
-  list-style: none;
-}
-#lobby-status {
-  color: #b8c2cf;
-}
-#custom-pick-done {
-  position: absolute;
-  bottom: 32px;
-  left: 50%;
-  transform: translateX(-50%);
-  border-color: #7db4ff;
-  font-weight: 600;
-}
-#offers {
-  display: grid;
-  gap: 8px;
-  width: min(92vw, 460px);
-}
-#offers[hidden] {
-  display: none;
-}
-#offers .offer {
-  display: grid;
-  grid-template-columns: auto 1fr 1fr;
-  gap: 6px 12px;
-  align-items: center;
-  padding: 12px 16px;
-  border: 2px solid #7db4ff;
-  border-radius: 12px;
-  background: rgb(18 30 48 / 96%);
-  box-shadow: 0 4px 22px rgb(0 0 0 / 55%);
-  animation: offer-in 0.25s ease-out;
-}
-#offers .offer .flag {
-  grid-row: 1 / 3;
-  width: 3em;
-  height: 2em;
-  font-size: 1.2em;
-}
-#offers .offer strong {
-  grid-column: 2 / 4;
-  font-size: 1.12em;
-}
-#offers .offer p {
-  grid-column: 2 / 4;
-  margin: 0;
-  color: #cdd5df;
-}
-#offers .offer .left {
-  grid-column: 1;
-  color: #8f9bab;
-  font-variant-numeric: tabular-nums;
-}
-#offers .offer button {
-  padding: 9px 12px;
-  font-weight: 700;
-}
-#offers .offer .yes {
-  border-color: #3fbf6a;
-  background: #1f4a2c;
-}
-#offers .offer .no {
-  border-color: #6b2b2b;
-  background: #2c1a1d;
-}
-@keyframes offer-in {
-  from {
-    transform: translateY(-8px);
-    opacity: 0;
-  }
 }
 #loading {
   width: 100%;
   margin-top: 10px;
   accent-color: #4a90ff;
 }
-dialog {
+dialog:not(.ui-dialog) {
   max-width: min(92vw, 560px);
   padding: 20px 24px;
   border: 1px solid #3a4658;
@@ -840,28 +518,28 @@ dialog {
   color: inherit;
   box-shadow: 0 8px 40px rgb(0 0 0 / 60%);
 }
-dialog::backdrop {
+dialog:not(.ui-dialog)::backdrop {
   background: rgb(8 10 14 / 65%);
 }
-dialog h2 {
+dialog:not(.ui-dialog) h2 {
   margin: 0 0 10px;
 }
-dialog dl {
+dialog:not(.ui-dialog) dl {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 6px 14px;
   margin: 0;
 }
-dialog dt {
+dialog:not(.ui-dialog) dt {
   color: #7db4ff;
   font-weight: 600;
   white-space: nowrap;
 }
-dialog dd {
+dialog:not(.ui-dialog) dd {
   margin: 0;
   color: #cdd5df;
 }
-dialog form {
+dialog:not(.ui-dialog) form {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
@@ -877,8 +555,7 @@ kbd {
 /* People who asked their system for less motion get steady warnings instead of pulsing ones. */
 @media (prefers-reduced-motion: reduce) {
   #alarms button,
-  #tutorial-start.suggest,
-  body:has(#menu:not([hidden])) #map {
+  body:has(.start) #map {
     animation: none;
   }
 }
@@ -920,11 +597,6 @@ kbd {
     place-items: start center;
   }
 }
-#status {
-  min-height: 1.4em;
-  margin: 12px 0 0;
-  color: #b8c2cf;
-}
 button {
   padding: 9px 12px;
   border: 1px solid #3a4658;
@@ -941,137 +613,46 @@ button:focus-visible {
 }
 button:disabled {
   opacity: 0.5;
-  cursor: wait;
+  cursor: not-allowed;
+}
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+button.primary:hover:not(:disabled) {
+  background: #5598ff;
+}
+button.ghost {
+  border-color: transparent;
+  background: transparent;
+}
+button.danger {
+  border-color: #6b2b2b;
+  background: #2c1a1d;
+}
+button.icon {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+:is(.start, .ui-dialog) :is(input:not([type='range'], [type='radio'], [type='color'], [type='file']), select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+:is(.start, .ui-dialog) :is(input, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 input[type='range'] {
   width: 100%;
   accent-color: #4a90ff;
-}
-
-/* --- account and lobby codes --- */
-.hero header {
-  position: relative;
-}
-#version {
-  font-size: 0.32em;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: #7f8b9a;
-  vertical-align: middle;
-}
-#account-open {
-  position: absolute;
-  top: 4px;
-  right: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 220px;
-  text-shadow: none;
-}
-#account-open span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#account-open img,
-#account-dialog img {
-  border-radius: 50%;
-  object-fit: cover;
-}
-#account-dialog {
-  width: min(92vw, 560px);
-}
-#account-dialog h3 {
-  margin: 16px 0 6px;
-  font-size: 1em;
-  color: #b8c2cf;
-}
-#account-dialog .who {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-}
-#account-dialog .who span {
-  display: grid;
-}
-#account-dialog code,
-.room-code strong {
-  padding: 1px 8px;
-  border-radius: 6px;
-  background: #1d2633;
-  color: #ffd45e;
-  font: 600 1.05em ui-monospace, monospace;
-  letter-spacing: 0.08em;
-}
-:is(#friend-add, #room-join) {
-  align-items: end;
-  justify-content: stretch;
-  margin-top: 8px;
-}
-:is(#friend-add, #room-join) label {
-  flex: 1;
-  margin: 0;
-}
-.board,
-.friends {
-  display: grid;
-  gap: 4px;
-  max-height: 210px;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-  counter-reset: rank;
-}
-.board li,
-.friends li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: #171e29;
-}
-.board li::before {
-  counter-increment: rank;
-  content: counter(rank) '.';
-  min-width: 2ch;
-  color: #7f8b9a;
-}
-.board li.me {
-  outline: 1px solid #4a90ff;
-}
-.board li span,
-.friends li span {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.board small,
-.friends small {
-  color: #8f9bab;
-}
-.friends button {
-  padding: 3px 8px;
-}
-#friend-status:empty {
-  display: none;
-}
-.room-code {
-  margin: 0 0 6px;
-  font-size: 1.15em;
-}
-#lobby-on .row {
-  display: flex;
-  gap: 8px;
-  margin: 6px 0;
-}
-@media (max-width: 640px) {
-  #account-open {
-    position: static;
-    margin: 8px auto 0;
-  }
 }
