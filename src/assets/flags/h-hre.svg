@@ -1,7 +1,4 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- Created with Inkscape (http://www.inkscape.org/) -->
-
-<svg
+<svg xmlns="http://www.w3.org/2000/svg" data-osm-front="3x2" width="900" height="600" viewBox="0 0 900 600"><svg
    xmlns:dc="http://purl.org/dc/elements/1.1/"
    xmlns:cc="http://creativecommons.org/ns#"
    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
@@ -12,11 +9,11 @@
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    version="1.1"
    id="svg1615"
-   width="900"
-   height="600"
-   viewBox="0 0 900 600"
+  
+  
+  
    sodipodi:docname="Banner of the Holy Roman Emperor with haloes (1400-1806).svg"
-   inkscape:version="0.92.4 (5da689c313, 2019-01-14)">
+   inkscape:version="0.92.4 (5da689c313, 2019-01-14)" x="0" y="0" width="900" height="600" viewBox="0 0 900 600" preserveAspectRatio="xMidYMid slice">
   <metadata
      id="metadata1621">
     <rdf:RDF>
@@ -217,4 +214,4 @@ AAAAAAAA4Gf5uAABkHuu4AAAAABJRU5ErkJggg==
      style="fill:#550000;stroke-width:1.5"
      d="m 373.047,94.4055 c 2.25,2.811 1.686,5.061 -1.875,5.061 -3.564,0 -6.939,5.0625 -8.0625,5.0625 -1.1235,0 -1.5,-6 1.3125,-9.1875 2.8125,-3.1875 5.625,-3.561 5.625,-3.561 0.5625,0 0.7485,-0.189 3,2.625 z M 526.12648,93.468 c -2.2425,2.8125 -1.68149,5.064 1.86602,5.064 3.54898,0 6.90899,5.061 8.03099,5.061 1.12199,0 1.49551,-6 -1.30801,-9.1875 -2.8005,-3.186 -5.59949,-3.5625 -5.59949,-3.5625 -0.5625,0 -0.75,-0.186 -2.98951,2.625 z"
      id="path901" />
-</svg>
+</svg></svg>

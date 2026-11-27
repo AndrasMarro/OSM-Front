@@ -4,7 +4,9 @@
  * (`src/assets/flags/`, public domain or CC BY-SA, see the file pages there). Where Commons has no
  * flag (Carthage) - or a file is missing - a small drawing of our own stands in.
  */
-const wikimedia = import.meta.glob<string>('/src/assets/flags/*.svg', { query: '?url', import: 'default', eager: true });
+// Every file there is a 3:2 flag: the SVGs from Commons are fitted into 900 x 600 once, when they are added
+// (cropped from the hoist side where the emblem sits, or shown whole on a ground), so no flag is ever stretched.
+const wikimedia = import.meta.glob<string>('/src/assets/flags/*.{svg,webp}', { query: '?url', import: 'default', eager: true });
 /** The Vergina sun is an emblem, not a flag: it goes on royal blue. */
 const verginaSun = Object.values(import.meta.glob<string>('/src/assets/flags/h-macedon.svg', { query: '?raw', import: 'default', eager: true }))[0];
 // Only the flags the presets use are bundled.
@@ -85,6 +87,17 @@ const historic: Record<string, string> = {
   'h-yugoslavia': svg(`${bands('#003893', '#fff', '#de0000')}${star(30, 20, 11, '#de0000', `stroke="${GOLD}" stroke-width="1.2"`)}`),
   // A red Nordic cross on gold.
   'h-kalmar': svg(`<rect width="60" height="40" fill="#f2b600"/><rect x="17" width="7" height="40" fill="#c8102e"/><rect y="16.5" width="60" height="7" fill="#c8102e"/>`),
+  // The Jerusalem cross: a golden cross potent between four small crosses, on white.
+  'h-jerusalem': svg(
+    `<rect width="60" height="40" fill="#fff"/><g fill="${GOLD}"><path d="M27.5 7h5v10.5H43v5H32.5V33h-5V22.5H17v-5h10.5z"/><path d="M25 7h10v2.5H25zM25 30.5h10V33H25zM17 15h2.5v10H17zM40.5 15H43v10h-2.5z"/>${[
+      [21, 11],
+      [39, 11],
+      [21, 29],
+      [39, 29],
+    ]
+      .map(([x, y]) => `<path d="M${x - 0.8} ${y - 3}h1.6v2.2h2.2v1.6h-2.2V${y + 3}h-1.6v-2.2h-2.2v-1.6h2.2z"/>`)
+      .join('')}</g>`,
+  ),
 };
 
 if (verginaSun?.includes('<svg')) {
@@ -94,4 +107,4 @@ if (verginaSun?.includes('<svg')) {
 
 /** Where the picture of a library flag is, or undefined for an id the library does not have. */
 export const flagUrl = (id: string): string | undefined =>
-  (id === 'h-macedon' ? undefined : wikimedia[`/src/assets/flags/${id}.svg`]) ?? historic[id] ?? modern[`/node_modules/flag-icons/flags/4x3/${id}.svg`];
+  (id === 'h-macedon' ? undefined : (wikimedia[`/src/assets/flags/${id}.svg`] ?? wikimedia[`/src/assets/flags/${id}.webp`])) ?? historic[id] ?? modern[`/node_modules/flag-icons/flags/4x3/${id}.svg`];

@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { NATION_PRESETS } from '../core/nation-presets';
 
-const files = import.meta.glob<string>('/src/assets/flags/*', { query: '?raw', import: 'default', eager: true });
+const svgs = import.meta.glob<string>('/src/assets/flags/*.svg', { query: '?raw', import: 'default', eager: true });
+const all = import.meta.glob<string>('/src/assets/flags/*', { query: '?url', import: 'default', eager: true });
 
 describe('flag files', () => {
-  it('are all real SVG images, each for a historic empire of the library', () => {
+  it('are pictures (SVG or WebP), each for a historic empire of the library', () => {
     const ids = new Set(NATION_PRESETS.map((p) => p.id));
-    expect(Object.keys(files).length).toBeGreaterThanOrEqual(10);
-    for (const [path, text] of Object.entries(files)) {
-      const id = path.replace(/^.*\//, '').replace(/\.svg$/, '');
-      expect(path).toMatch(/\.svg$/);
-      expect(ids.has(id)).toBe(true);
-      // A download that was refused leaves an error page behind, not a picture.
-      expect(text.slice(0, 400)).toMatch(/<svg|<\?xml/);
+    expect(Object.keys(all).length).toBeGreaterThanOrEqual(10);
+    for (const path of Object.keys(all)) {
+      expect(path).toMatch(/\/h-[a-z-]+\.(svg|webp)$/);
+      expect(ids.has(path.replace(/^.*\//, '').replace(/\.\w+$/, ''))).toBe(true);
+    }
+  });
+
+  it('are 3:2 SVGs, not error pages of a refused download', () => {
+    for (const [path, text] of Object.entries(svgs)) {
+      expect(text.slice(0, 400), path).toMatch(/<svg/);
+      expect(text.slice(0, 300), path).toMatch(/width="900" height="600"/);
     }
   });
 });

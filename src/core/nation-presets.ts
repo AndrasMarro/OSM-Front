@@ -66,6 +66,17 @@ const HISTORIC: Row[] = [
   ['h-mongol', 'Mongolisches Reich', '#2a6fb0', '#f2c230', 'expansion'],
   ['h-yugoslavia', 'Jugoslawien', '#003893', '#de0000', 'industry'],
   ['h-kalmar', 'Kalmarer Union', '#e8b400', '#c8102e', 'navy'],
+  ['h-habsburg', 'Habsburgermonarchie', '#1a1a1a', '#f2c230', 'fortress'],
+  ['h-russia-empire', 'Russisches Kaiserreich', '#1a1a1a', '#f2c230', 'expansion'],
+  ['h-italy-kingdom', 'Königreich Italien', '#1f8a3c', '#ce2b37', 'industry'],
+  ['h-japan-empire', 'Japanisches Kaiserreich', '#bc002d', '#ffffff', 'navy'],
+  ['h-korea-empire', 'Koreanisches Kaiserreich', '#cd2e3a', '#0047a0', 'fortress'],
+  ['h-qing', 'Qing-Dynastie', '#f2c230', '#1f4fa3', 'expansion'],
+  ['h-qajar', 'Persien (Kadscharen)', '#239f40', '#da0000', 'expansion'],
+  ['h-jerusalem', 'Königreich Jerusalem', '#e8e2cf', '#d4af37', 'fortress'],
+  ['h-goryeo', 'Goryeo', '#c0392b', '#f2c230', 'fortress'],
+  ['h-german-colonies', 'Deutsche Kolonien', '#2b2b2b', '#dd0000', 'navy'],
+  ['h-pirates', 'Piraten', '#1a1a1a', '#ffffff', 'navy'],
 ];
 
 const preset = (category: NationPreset['category']) => ([id, name, primary, secondary = '#ffffff', doctrine = 'industry']: Row): NationPreset => ({ id, name, category, primary, secondary, doctrine });

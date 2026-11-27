@@ -1,6 +1,4 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- Created with Inkscape (http://www.inkscape.org/) -->
-<svg
+<svg xmlns="http://www.w3.org/2000/svg" data-osm-front="3x2" width="900" height="600" viewBox="0 0 900 600"><svg
    xmlns:dc="http://purl.org/dc/elements/1.1/"
    xmlns:cc="http://creativecommons.org/ns#"
    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
@@ -8,14 +6,14 @@
    xmlns="http://www.w3.org/2000/svg"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
-   width="565.51862"
-   height="234.11482"
+  
+  
    id="svg2"
    sodipodi:version="0.32"
    inkscape:version="0.46"
    version="1.0"
    sodipodi:docname="Flag of the Mongol Empire.svg"
-   inkscape:output_extension="org.inkscape.output.svg.inkscape">
+   inkscape:output_extension="org.inkscape.output.svg.inkscape" x="0" y="0" width="900" height="600" viewBox="0 0 565.519 234.115" preserveAspectRatio="xMinYMid slice">
   <defs
      id="defs4">
     <inkscape:perspective
@@ -142,4 +140,4 @@
          style="opacity:1;fill:#cc0000;fill-opacity:1;stroke:none;stroke-width:4;stroke-linecap:square;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1" />
     </g>
   </g>
-</svg>
+</svg></svg>
