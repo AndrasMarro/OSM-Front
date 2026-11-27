@@ -36,5 +36,11 @@ jobs:
           awk -v v="$version" '/^## \[/{on = index($0, "[" v "]") > 0; next} on' CHANGELOG.md > notes.md
           test -s notes.md || { echo "No section for $version in CHANGELOG.md"; exit 1; }
           title="$TAG$(grep -m1 "^## \[$version\]" CHANGELOG.md | sed 's/^[^·]*/ /')"
-          gh release view "$TAG" >/dev/null 2>&1 && exit 0
-          gh release create "$TAG" --target "$TARGET" --title "$title" --notes-file notes.md $([ "$version" = "${version#0.}" ] || echo --prerelease) $([ "$version" = "${version#0.}" ] && echo --latest)
+          # Only the highest version is "Latest", whatever order releases are made in.
+          highest=$( (echo "$TAG"; gh release list --limit 200 --json tagName -q '.[].tagName') | sort -V | tail -1)
+          latest=$([ "$highest" = "$TAG" ] && echo true || echo false)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            [ "$latest" = true ] && gh release edit "$TAG" --latest
+            exit 0
+          fi
+          gh release create "$TAG" --target "$TARGET" --title "$title" --notes-file notes.md --latest="$latest" $([ "$version" = "${version#0.}" ] || echo --prerelease)
