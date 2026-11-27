@@ -2,14 +2,15 @@ name: Release
 
 # Publishes a GitHub release whose notes are that version's section of CHANGELOG.md.
 # Either push a tag vX.Y.Z, or run this workflow by hand with the version and the commit to tag
-# (the release then creates the tag on GitHub).
+# (the release then creates the tag on GitHub). Run by hand with version "all", it creates every release
+# listed in .github/releases.tsv that does not exist yet.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       version:
-        description: 'Tag, e.g. v1.0.0'
+        description: 'Tag, e.g. v1.2.0 - or "all" for every missing one in .github/releases.tsv'
         required: true
       target:
         description: 'Commit or branch to tag'
@@ -32,15 +33,23 @@ jobs:
           TAG: ${{ inputs.version || github.ref_name }}
           TARGET: ${{ inputs.target || github.sha }}
         run: |
-          version="${TAG#v}"
-          awk -v v="$version" '/^## \[/{on = index($0, "[" v "]") > 0; next} on' CHANGELOG.md > notes.md
-          test -s notes.md || { echo "No section for $version in CHANGELOG.md"; exit 1; }
-          title="$TAG$(grep -m1 "^## \[$version\]" CHANGELOG.md | sed 's/^[^·]*/ /')"
-          # Only the highest version is "Latest", whatever order releases are made in.
-          highest=$( (echo "$TAG"; gh release list --limit 200 --json tagName -q '.[].tagName') | sort -V | tail -1)
-          latest=$([ "$highest" = "$TAG" ] && echo true || echo false)
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            [ "$latest" = true ] && gh release edit "$TAG" --latest
-            exit 0
+          release() {
+            TAG=$1 TARGET=$2
+            version="${TAG#v}"
+            awk -v v="$version" '/^## \[/{on = index($0, "[" v "]") > 0; next} on' CHANGELOG.md > notes.md
+            test -s notes.md || { echo "No section for $version in CHANGELOG.md"; return 1; }
+            title="$TAG$(grep -m1 "^## \[$version\]" CHANGELOG.md | sed 's/^[^·]*/ /')"
+            # Only the highest version is "Latest", whatever order releases are made in.
+            highest=$( (echo "$TAG"; gh release list --limit 200 --json tagName -q '.[].tagName') | sort -V | tail -1)
+            latest=$([ "$highest" = "$TAG" ] && echo true || echo false)
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              if [ "$latest" = true ]; then gh release edit "$TAG" --latest; fi
+              return 0
+            fi
+            gh release create "$TAG" --target "$TARGET" --title "$title" --notes-file notes.md --latest="$latest" $([ "$version" = "${version#0.}" ] || echo --prerelease)
+          }
+          if [ "$TAG" = all ]; then
+            grep -v '^#' .github/releases.tsv | while read -r tag commit; do release "$tag" "$commit"; done
+          else
+            release "$TAG" "$TARGET"
           fi
-          gh release create "$TAG" --target "$TARGET" --title "$title" --notes-file notes.md --latest="$latest" $([ "$version" = "${version#0.}" ] || echo --prerelease)
