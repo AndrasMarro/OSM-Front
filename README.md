@@ -42,22 +42,149 @@ direkt von Browser zu Browser, ohne Server.
 
 Gewonnen hat, wer 80 % der Landfläche hält oder als Letzter übrig ist.
 
-## Mehrspieler-Server einrichten (einmalig)
+## Architektur
 
-Ohne Server finden sich Spieler über öffentliche Nostr-Relays und verbinden sich direkt per WebRTC. Das scheitert
-manchmal an Routern oder an Relays, die gerade ausfallen. Zuverlässiger ist der Relay-Server in `relay/`, ein
-Cloudflare Worker, der im Gratis-Tarif läuft und nur Nachrichten weiterreicht:
+Drei Bausteine, alle im Gratis-Tarif:
 
-1. Im Cloudflare-Dashboard unter *My Profile → API Tokens* ein Token mit der Vorlage **„Edit Cloudflare Workers“**
-   erstellen.
-2. Im GitHub-Repository unter *Settings → Secrets and variables → Actions* das Secret `CLOUDFLARE_API_TOKEN`
-   anlegen (bei mehreren Cloudflare-Konten zusätzlich `CLOUDFLARE_ACCOUNT_ID`).
-3. Den Workflow **„Deploy relay to Cloudflare“** unter *Actions* starten. Er nennt am Ende die Adresse,
-   `https://osm-front-relay.<dein-subdomain>.workers.dev`.
-4. Diese Adresse als Repository-Variable `RELAY_URL` (Tab *Variables*) eintragen und **„Deploy to GitHub Pages“**
-   neu starten. Ab dann verbinden sich alle über den Server; ist er nicht erreichbar, fällt das Spiel auf
-   Peer-to-Peer zurück. Mit `?net=p2p` in der Adresse lässt sich P2P erzwingen, mit `?relay=<adresse>` ein anderer
-   Server testen.
+| Baustein | Aufgabe | Stand |
+| --- | --- | --- |
+| **GitHub Pages** | liefert das Spiel aus (statische Dateien aus `dist/`) | läuft |
+| **Cloudflare Worker + Durable Objects** (`relay/`) | je Spielraum ein Objekt, das die Nachrichten der Spieler weiterreicht | gebaut, wartet auf das Token (unten) |
+| **Supabase** | Google-Login, Profile, Statistiken, Rangliste, eigene Karten | geplant |
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser jedes Spielers"]
+    UI["Oberfläche<br/>MapLibre + Canvas"]
+    Core["Simulation src/core/<br/>deterministisch"]
+    UI <--> Core
+  end
+  Pages["GitHub Pages<br/>HTML, JS, Flaggen"]
+  Tiles["OpenFreeMap<br/>OSM-Kacheln"]
+  subgraph CF["Cloudflare"]
+    Worker["Worker /room/&lt;id&gt;"]
+    Room["Durable Object<br/>ein Raum"]
+    Worker --> Room
+  end
+  subgraph SB["Supabase (geplant)"]
+    Auth["Auth<br/>Google-Login"]
+    DB[("Postgres<br/>Profile, Statistiken")]
+  end
+  Nostr["Nostr-Relays<br/>Rückfall: P2P"]
+
+  Pages -- "lädt einmal" --> Browser
+  Tiles -- "Terrain beim Host" --> Browser
+  Browser <-- "WebSocket: Kommandos und Turns" --> Worker
+  Browser -. "nur ohne Server: WebRTC" .- Nostr
+  Browser -- "Login" --> Auth
+  Auth -- "JWT" --> Browser
+  Browser -- "JWT beim Beitritt" --> Worker
+  Browser <--> DB
+```
+
+### Wie ein Mehrspieler-Spiel abläuft
+
+Alle Browser rechnen **dasselbe** Spiel (Lockstep). Über das Netz gehen nur Befehle, nie der Spielstand: ein Angriff
+ist ein paar Byte JSON, egal wie groß die Karte ist. Der Host ordnet alle Befehle in nummerierte *Turns* und
+schickt sie an alle; jeder führt sie in derselben Reihenfolge aus. Ein Zustands-Hash alle 50 Ticks prüft, dass alle
+noch gleich rechnen.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor A as Spielerin A (Host)
+  participant R as Cloudflare-Raum
+  actor B as Spieler B
+  A->>R: WebSocket /room/xyz öffnen
+  R-->>A: welcome (du bist allein)
+  B->>R: WebSocket /room/xyz öffnen
+  R-->>A: join B
+  B->>R: hello (Name, Flagge, Nation)
+  R->>A: hello von B
+  A->>R: start: Karte, Seed, Terrain-Grid (in 600-kB-Stücken)
+  R->>B: start
+  loop 10 Ticks pro Sekunde
+    B->>R: Kommando "greife Ungarn mit 40 % an"
+    R->>A: Kommando von B
+    A->>R: Turn 812: Kommandos + Ticks (+ Hash alle 50 Ticks)
+    R->>B: Turn 812
+    Note over A,B: beide rechnen Turn 812 identisch
+  end
+```
+
+Der Raum auf Cloudflare kennt keine Spielregeln; er reicht nur weiter. Ist er nicht erreichbar, verbindet sich
+das Spiel per WebRTC direkt zwischen den Browsern (Vermittlung über Nostr-Relays).
+
+### Zielbild mit Login (geplant)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor S as Spieler
+  participant G as Google
+  participant SB as Supabase Auth
+  participant R as Cloudflare-Raum
+  participant DB as Supabase DB
+  S->>SB: "Mit Google anmelden"
+  SB->>G: OAuth
+  G-->>SB: bestätigt
+  SB-->>S: JWT (signiert)
+  S->>R: Raum betreten + JWT
+  R->>R: Signatur prüfen → Spieler-ID sicher
+  R-->>S: willkommen
+  Note over R: Raum ordnet die Turns selbst:<br/>Host darf gehen, Wiedereinstieg über das Turn-Log
+  R->>DB: Spielende: Ergebnis speichern
+```
+
+Geplante nächste Schritte: der Cloudflare-Raum übernimmt die Rolle des Hosts (Spiel läuft weiter, wenn der Host
+geht; Wiedereinstieg durch Abspielen des Turn-Logs), danach Google-Login und Profile über Supabase.
+
+### Kosten (Gratis-Tarife, Stand 2026 – vor einer Entscheidung auf den Preisseiten prüfen)
+
+- **GitHub Pages:** gratis für öffentliche Repositories.
+- **Cloudflare Workers + Durable Objects:** rund 100 000 Anfragen pro Tag; eingehende WebSocket-Nachrichten zählen
+  20:1. Reicht für einige Dutzend Partie-Stunden am Tag. Danach 5 $/Monat.
+- **Supabase:** zwei aktive Gratis-Projekte je Organisation, 50 000 Login-Nutzer pro Monat, 500 MB Datenbank. Ein
+  Gratis-Projekt pausiert nach rund einer Woche ohne Zugriff (ein Klick weckt es wieder). Danach 25 $/Monat.
+- Supabase *Realtime* ist für die Turns selbst ungeeignet: 10 Nachrichten pro Sekunde und Spieler sprengen das
+  Gratis-Kontingent nach wenigen Dutzend Partien im Monat.
+
+## Installation
+
+### 1. Spiel auf GitHub Pages
+
+Läuft von selbst: jeder Push auf `main` wird getestet, gebaut und veröffentlicht (Workflow *„Deploy to GitHub
+Pages“*). Einmalig unter *Settings → Pages* als Quelle **GitHub Actions** wählen.
+
+### 2. Mehrspieler-Server auf Cloudflare
+
+1. Kostenloses Konto auf [dash.cloudflare.com](https://dash.cloudflare.com) anlegen.
+2. Unter *My Profile → API Tokens → Create Token* die Vorlage **„Edit Cloudflare Workers“** wählen und das Token
+   kopieren.
+3. Im GitHub-Repository unter *Settings → Secrets and variables → Actions → Secrets* das Secret
+   `CLOUDFLARE_API_TOKEN` anlegen (bei mehreren Cloudflare-Konten zusätzlich `CLOUDFLARE_ACCOUNT_ID`).
+4. Unter *Actions* den Workflow **„Deploy relay to Cloudflare“** starten (*Run workflow*). Im Log steht am Ende die
+   Adresse `https://osm-front-relay.<dein-subdomain>.workers.dev`.
+5. Diese Adresse unter *Secrets and variables → Actions → Variables* als `RELAY_URL` eintragen und
+   **„Deploy to GitHub Pages“** neu starten.
+
+Ab dann verbinden sich alle über den Server. In der Lobby steht „über den OSM-Front-Server“; mit `?net=p2p` in der
+Adresse lässt sich P2P erzwingen, mit `?relay=<adresse>` ein anderer Server testen.
+
+### 3. Login über Supabase (vorbereiten, Einbau folgt)
+
+1. Auf [supabase.com](https://supabase.com) ein **neues Projekt** anlegen (eigenes Projekt neben anderen; zwei
+   Gratis-Projekte sind möglich). Region in der EU wählen, z. B. Frankfurt.
+2. *Authentication → Sign In / Providers → Google* einschalten. In der
+   [Google Cloud Console](https://console.cloud.google.com/apis/credentials) einen OAuth-Client (Typ *Web
+   application*) anlegen oder den bestehenden wiederverwenden und dort die Callback-Adresse aus Supabase
+   (`https://<projekt>.supabase.co/auth/v1/callback`) als *Authorized redirect URI* eintragen. Client-ID und
+   Secret zurück in Supabase einfügen.
+3. *Authentication → URL Configuration:* als *Site URL* die GitHub-Pages-Adresse eintragen
+   (`https://andrasmarro.github.io/OSM-Front/`), zusätzlich `http://localhost:5173` für die Entwicklung.
+4. Unter *Project Settings → API* die **Project URL** und den **anon/publishable key** notieren. Beide sind
+   öffentlich (sie landen im Browser) und kommen später als Repository-Variablen `SUPABASE_URL` und
+   `SUPABASE_ANON_KEY` ins Repository. Den *service_role*-Key nie ins Repository oder in den Browser geben.
 
 ## Entwickeln
 
