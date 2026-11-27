@@ -17,7 +17,7 @@ import * as account from './net/account';
 import { Lobby } from './net/lobby';
 import { Lockstep, SPEEDS, type PlayerCommand } from './net/lockstep';
 import { localTransport, relayTransport, trysteroTransport, type Transport } from './net/transport';
-import { borderLines } from './osm/countries';
+import { borderLines, outsideArea } from './osm/countries';
 import { loadTerrain } from './osm/terrain';
 import { factionFlag, flagElement, flagImage } from './render/flag';
 import { buildingIconUrl, unitIconUrl } from './render/icons';
@@ -121,13 +121,18 @@ const mapReady = new Promise<void>((resolve) => map.once('load', () => resolve()
  */
 const BORDER_LAYERS = ['borders-all', 'borders-glow', 'borders-pack'];
 let bordersFor: string | null | undefined;
+let outsideFor: string | undefined;
 async function showBorders(pack: MapPackDefinition | null, subdued: boolean): Promise<void> {
   await mapReady;
   try {
     const key = pack?.countries?.length ? pack.id : null;
     if (!map.getSource('borders')) {
-      map.addSource('borders', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+      map.addSource('borders', { type: 'geojson', data: empty });
+      map.addSource('outside', { type: 'geojson', data: empty });
       const before = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+      // Land that is not part of the map, dimmed evenly along real outlines: no dark rectangle around the grid.
+      map.addLayer({ id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#0b0f15', 'fill-opacity': 0.5 } }, before);
       map.addLayer({ id: 'borders-all', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'all'], paint: { 'line-color': '#9fd0ff', 'line-width': 0.8 } }, before);
       map.addLayer({ id: 'borders-glow', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'pack'], paint: { 'line-color': '#ffd45e', 'line-width': 7, 'line-blur': 6 } }, before);
       map.addLayer({ id: 'borders-pack', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'pack'], paint: { 'line-color': '#fff1c4', 'line-width': 1.6 } }, before);
@@ -137,7 +142,13 @@ async function showBorders(pack: MapPackDefinition | null, subdued: boolean): Pr
       const data = await borderLines(pack);
       if (bordersFor === key) map.getSource<GeoJSONSource>('borders')?.setData(data);
     }
+    if (outsideFor !== pack?.id) {
+      outsideFor = pack?.id;
+      const data = await outsideArea(pack);
+      if (outsideFor === pack?.id) map.getSource<GeoJSONSource>('outside')?.setData(data);
+    }
     const opacity = subdued ? [0.25, 0.3, 0.7] : [0.6, 1, 1];
+    map.setPaintProperty('outside', 'fill-opacity', subdued ? 0.62 : 0.45);
     map.setPaintProperty('borders-glow', 'line-width', subdued ? 7 : 12);
     map.setPaintProperty('borders-pack', 'line-width', subdued ? 1.6 : 2.4);
     BORDER_LAYERS.forEach((id, i) => map.setPaintProperty(id, 'line-opacity', opacity[i]));

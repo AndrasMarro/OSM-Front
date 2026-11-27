@@ -68,7 +68,19 @@ export async function countryMask(pack: MapPackDefinition, proj: GridProjection)
 export async function borderLines(pack: MapPackDefinition | null): Promise<GeoJSON.FeatureCollection> {
   const topo = await load();
   const countries = topo.objects.countries;
-  const line = (kind: string, geometry: GeoJSON.MultiLineString): GeoJSON.Feature => ({ type: 'Feature', properties: { kind }, geometry });
+  // A border that crosses the date line would be drawn once around the world: cut it where it jumps.
+  const split = (g: GeoJSON.MultiLineString): GeoJSON.MultiLineString => ({
+    type: 'MultiLineString',
+    coordinates: g.coordinates.flatMap((l) => {
+      const parts: number[][][] = [[]];
+      l.forEach((p, i) => {
+        if (i && Math.abs(p[0] - l[i - 1][0]) > 180) parts.push([]);
+        parts[parts.length - 1].push(p);
+      });
+      return parts.filter((part) => part.length > 1);
+    }),
+  });
+  const line = (kind: string, geometry: GeoJSON.MultiLineString): GeoJSON.Feature => ({ type: 'Feature', properties: { kind }, geometry: split(geometry) });
   const features = [line('all', mesh(topo, countries, (a, b) => a !== b))];
   if (pack?.countries?.length) {
     const member = memberOf(pack);
@@ -120,4 +132,62 @@ export async function silhouette(pack: MapPackDefinition, width = 120): Promise<
     if (d) paths[member(c) ? 'own' : 'other'] += d;
   }
   return { ...paths, width, height };
+}
+
+/**
+ * Everything that is not part of the map, as one GeoJSON area to dim: the land of other countries along their real
+ * outlines, or - for a map that is a plain box - the world around the box. Without a hard edge of the grid's rectangle.
+ */
+export async function outsideArea(pack: MapPackDefinition | null): Promise<GeoJSON.FeatureCollection> {
+  const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+  if (!pack) return empty;
+  const area = (geometry: GeoJSON.Geometry): GeoJSON.Feature => ({ type: 'Feature', properties: {}, geometry });
+  if (!pack.countries?.length) {
+    const [w, s, e, n] = pack.bbox;
+    const world = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
+    const hole = [[w, s], [w, n], [e, n], [e, s], [w, s]];
+    return { type: 'FeatureCollection', features: [area({ type: 'Polygon', coordinates: [world, hole] })] };
+  }
+  const topo = await load();
+  const member = memberOf(pack);
+  const [w, s, e, n] = pack.bbox;
+  // The map's own countries can reach beyond the box (Anatolia on the Balkans map): those parts are dimmed too.
+  // Four strips around the box do not overlap, so nothing is dimmed twice.
+  const strips: [number, number, number, number][] = [[-180, -90, w, 90], [e, -90, 180, 90], [w, n, e, 90], [w, -90, e, s]];
+  const features: GeoJSON.Feature[] = [];
+  for (const c of topo.objects.countries.geometries) {
+    const geo = (feature(topo, c) as GeoJSON.Feature).geometry;
+    if (!member(c)) {
+      features.push(area(geo));
+      continue;
+    }
+    const polygons: number[][][][] = geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : [];
+    const parts = strips.flatMap((box) => polygons.map((rings) => rings.map((ring) => clip(ring, box)).filter((ring) => ring.length > 3)).filter((rings) => rings.length));
+    if (parts.length) features.push(area({ type: 'MultiPolygon', coordinates: parts }));
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/** Sutherland-Hodgman: the part of a ring inside an axis-aligned box. */
+function clip(ring: number[][], [x0, y0, x1, y1]: [number, number, number, number]): number[][] {
+  const edges: [(p: number[]) => boolean, (a: number[], b: number[]) => number[]][] = [
+    [(p) => p[0] >= x0, (a, b) => [x0, a[1] + ((b[1] - a[1]) * (x0 - a[0])) / (b[0] - a[0])]],
+    [(p) => p[0] <= x1, (a, b) => [x1, a[1] + ((b[1] - a[1]) * (x1 - a[0])) / (b[0] - a[0])]],
+    [(p) => p[1] >= y0, (a, b) => [a[0] + ((b[0] - a[0]) * (y0 - a[1])) / (b[1] - a[1]), y0]],
+    [(p) => p[1] <= y1, (a, b) => [a[0] + ((b[0] - a[0]) * (y1 - a[1])) / (b[1] - a[1]), y1]],
+  ];
+  let out = ring;
+  for (const [inside, cut] of edges) {
+    const input = out;
+    out = [];
+    input.forEach((p, i) => {
+      const prev = input[(i + input.length - 1) % input.length];
+      if (inside(p)) {
+        if (!inside(prev)) out.push(cut(prev, p));
+        out.push(p);
+      } else if (inside(prev)) out.push(cut(prev, p));
+    });
+    if (!out.length) return [];
+  }
+  return [...out, out[0]];
 }
