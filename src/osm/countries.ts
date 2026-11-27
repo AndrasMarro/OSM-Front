@@ -157,15 +157,29 @@ export async function outsideArea(pack: MapPackDefinition | null): Promise<GeoJS
   const features: GeoJSON.Feature[] = [];
   for (const c of topo.objects.countries.geometries) {
     const geo = (feature(topo, c) as GeoJSON.Feature).geometry;
+    const polygons: number[][][][] = (geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : []).map((rings) => rings.map(unwrap));
     if (!member(c)) {
-      features.push(area(geo));
+      features.push(area({ type: 'MultiPolygon', coordinates: polygons }));
       continue;
     }
-    const polygons: number[][][][] = geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : [];
     const parts = strips.flatMap((box) => polygons.map((rings) => rings.map((ring) => clip(ring, box)).filter((ring) => ring.length > 3)).filter((rings) => rings.length));
     if (parts.length) features.push(area({ type: 'MultiPolygon', coordinates: parts }));
   }
   return { type: 'FeatureCollection', features };
+}
+
+/**
+ * A ring that crosses the date line jumps from +180 to -180; filled as it is, it sweeps across the whole world.
+ * Shifted by 360 degrees where it jumps, it stays one piece (MapLibre draws longitudes beyond 180).
+ */
+function unwrap(ring: number[][]): number[][] {
+  let prev = NaN;
+  return ring.map(([lng, lat]) => {
+    while (lng - prev > 180) lng -= 360;
+    while (lng - prev < -180) lng += 360;
+    prev = lng;
+    return [lng, lat];
+  });
 }
 
 /** Sutherland-Hodgman: the part of a ring inside an axis-aligned box. */
