@@ -25,7 +25,7 @@ const BUILDINGS: Record<string, string> = {
  */
 const UNITS: Record<string, string> = {
   // A landing craft: a blunt bow ramp and troops on deck.
-  TransportShip: `<path d="M-13-6h20l6 3v6l-6 3h-20z" fill="C" stroke="#fff" stroke-width="1.4"/><path d="M8-5h3v10H8z" fill="D"/><circle cx="-8" cy="-2" r="1.6" fill="#fff"/><circle cx="-3" cy="-2" r="1.6" fill="#fff"/><circle cx="2" cy="-2" r="1.6" fill="#fff"/><circle cx="-8" cy="2.5" r="1.6" fill="#fff"/><circle cx="-3" cy="2.5" r="1.6" fill="#fff"/><circle cx="2" cy="2.5" r="1.6" fill="#fff"/>`,
+  TransportShip: `<path d="M-14-4.5h18c5 0 9 2.5 11 4.5-2 2-6 4.5-11 4.5h-18c-1.4 0-2.2-.9-2.2-2.2v-4.6c0-1.3.8-2.2 2.2-2.2z" fill="C" stroke="#fff" stroke-width="1.3"/><path d="M-12.5-2.4h3.6v4.8h-3.6zM-7.6-2.4h3.6v4.8h-3.6zM5-2.4h3.4v4.8H5zM9.6-2.1h3v4.2h-3z" fill="D"/><path d="M-2.6-3.2h6.2v6.4h-6.2z" fill="#e8ecf1"/><circle cx="-.2" cy="0" r="1.5" fill="#2a2f36"/><path d="M-15 0h-1.5M13 0h4" stroke="#fff" stroke-width=".7"/>`,
   // A destroyer: pointed bow, superstructure and two gun turrets.
   Warship: `<path d="M-14-4.5h18l10 4.5-10 4.5h-18l-2-4.5z" fill="C" stroke="#fff" stroke-width="1.4"/><path d="M-6-2.5h7v5h-7z" fill="D"/><circle cx="6" cy="0" r="2.2" fill="#e8ecf1"/><path d="M6-.6h6v1.2H6z" fill="#e8ecf1"/><circle cx="-10" cy="0" r="2" fill="#e8ecf1"/><path d="M-16-.5h6v1h-6z" fill="#e8ecf1"/>`,
   // A cargo ship with a row of containers.

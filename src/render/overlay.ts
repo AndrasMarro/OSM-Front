@@ -103,64 +103,156 @@ function focusFactory(game: Game, cell: number): number {
   return -1;
 }
 
-/** Supply line looks by class: foreign, own, highlighted. Casing under a bright core reads on light and dark ground. */
-const SUPPLY_STYLE = [
-  { casing: 'rgb(10 12 16 / 55%)', core: 'rgb(235 238 245 / 70%)', cw: 3, w: 1.4, gap: 18, size: 3 },
-  { casing: 'rgb(20 12 0 / 90%)', core: '#ffd45e', cw: 5, w: 2.6, gap: 16, size: 4 },
-  { casing: 'rgb(0 0 0 / 95%)', core: '#ffe58a', cw: 7.5, w: 4, gap: 18, size: 5 },
+/** Rail looks by class: foreign, own, highlighted. Alpha, rail width, sleeper width. */
+const RAIL_STYLE = [
+  { rail: 'rgb(52 58 68 / 55%)', alpha: 0.5, w: 1 },
+  { rail: 'rgb(38 43 52 / 95%)', alpha: 0.85, w: 1.15 },
+  { rail: 'rgb(20 24 30)', alpha: 1, w: 1.5 },
 ] as const;
 
+/** Gravel bed under the track and wooden sleepers: neutral, so the line reads on any territory colour. */
+const BALLAST = 'rgb(214 208 196 / 60%)';
+const SLEEPER = 'rgb(118 88 58)';
+const LOCO = '#2b3038';
+/** Per-owner colour strings, refreshed about once a second so the hot loop does not allocate. */
+const ownerRgb: string[] = [];
+const ownerRgbAt: number[] = [];
+const MAX_TRAINS = 40;
+
+/** Cheap deterministic hash of two cells to [0,1). */
+function hash01(a: number, b: number): number {
+  let h = Math.imul(a ^ 0x9e3779b1, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
+
 /**
- * One batched path per class (a line and its flow chevrons per building), stroked twice: casing, then core.
- * No allocations: positions are computed inline from the grid's corner and cell size.
+ * Factory supply lines as railways: two thin rails per line with sleepers in the owner's colour,
+ * and now and then a small train running from the factory to the building (render-only, time-based).
+ * No allocations in the loop: positions are computed inline from the grid's corner and cell size.
  */
-function drawSupplyLines(ctx: CanvasRenderingContext2D, game: Game, me: number, onlyOwn: boolean, focus: number, ox: number, oy: number, kx: number, ky: number, now: number, vw: number, vh: number): void {
+function drawSupplyLines(ctx: CanvasRenderingContext2D, game: Game, me: number, rgb: (id: number) => string, onlyOwn: boolean, focus: number, ox: number, oy: number, kx: number, ky: number, now: number, vw: number, vh: number): void {
   const w = game.width;
   const margin = 300;
+  const zoom = Math.min(1.6, Math.max(0.8, Math.sqrt(kx) * 0.7));
+  const sleeperStep = 6.5;
+  // Building badges (see the buildings below) cover the ends of a line: track and trains run between them.
+  const trim = 0.75 * Math.max(20, Math.min(34, kx * 4));
+  let trains = 0;
   ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (let cls = onlyOwn ? 1 : 0; cls < 3; cls++) {
-    const st = SUPPLY_STYLE[cls];
+  ctx.lineCap = 'butt';
+  for (let cls = onlyOwn ? 1 : 0; cls < 3 && trains < MAX_TRAINS; cls++) {
+    const st = RAIL_STYLE[cls];
+    const half = 1.5 * zoom;
+    // With a highlight, everything else steps back.
+    const dim = focus >= 0 && cls !== 2 ? 0.3 : 1;
+    // Pass 0: sleepers per line (owner colour); pass 1: both rails of every line in one path on top; pass 2: trains.
     let any = false;
-    ctx.beginPath();
-    for (const b of game.buildings) {
-      if (b.supplier < 0) continue;
-      const klass = focus >= 0 && b.supplier === focus ? 2 : b.owner === me ? 1 : 0;
-      if (klass !== cls || (onlyOwn && b.owner !== me)) continue;
-      // From the factory (supplier) to the building it serves.
-      const x0 = ox + ((b.supplier % w) + 0.5) * kx;
-      const y0 = oy + (Math.floor(b.supplier / w) + 0.5) * ky;
-      const x1 = ox + ((b.cell % w) + 0.5) * kx;
-      const y1 = oy + (Math.floor(b.cell / w) + 0.5) * ky;
-      if (!((x0 > -margin && y0 > -margin && x0 < vw + margin && y0 < vh + margin) || (x1 > -margin && y1 > -margin && x1 < vw + margin && y1 < vh + margin))) continue;
-      any = true;
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      if (len < st.gap) continue;
-      const gap = Math.max(st.gap, len / 120);
-      const ux = (x1 - x0) / len;
-      const uy = (y1 - y0) / len;
-      const nx = -uy * st.size * 0.9;
-      const ny = ux * st.size * 0.9;
-      for (let c = ((now / 45) % gap) + st.size; c < len - st.size; c += gap) {
-        const tx = x0 + ux * c;
-        const ty = y0 + uy * c;
-        ctx.moveTo(tx - ux * st.size + nx, ty - uy * st.size + ny);
-        ctx.lineTo(tx, ty);
-        ctx.lineTo(tx - ux * st.size - nx, ty - uy * st.size - ny);
+    for (let pass = 0; pass < 3; pass++) {
+      if (pass === 1) {
+        if (!any) break;
+        ctx.beginPath();
+      }
+      for (const b of game.buildings) {
+        if (b.supplier < 0) continue;
+        const klass = focus >= 0 && b.supplier === focus ? 2 : b.owner === me ? 1 : 0;
+        if (klass !== cls || (onlyOwn && b.owner !== me)) continue;
+        const x0 = ox + ((b.supplier % w) + 0.5) * kx;
+        const y0 = oy + (Math.floor(b.supplier / w) + 0.5) * ky;
+        const x1 = ox + ((b.cell % w) + 0.5) * kx;
+        const y1 = oy + (Math.floor(b.cell / w) + 0.5) * ky;
+        if (!((x0 > -margin && y0 > -margin && x0 < vw + margin && y0 < vh + margin) || (x1 > -margin && y1 > -margin && x1 < vw + margin && y1 < vh + margin))) continue;
+        const full = Math.hypot(x1 - x0, y1 - y0);
+        const len = full - 2 * trim;
+        if (len < 6) continue;
+        const ux = (x1 - x0) / full;
+        const uy = (y1 - y0) / full;
+        // From here on (x0, y0) and (x1, y1) are the visible ends, just outside the two badges.
+        const ax = x0 + ux * trim;
+        const ay = y0 + uy * trim;
+        const bx = x1 - ux * trim;
+        const by = y1 - uy * trim;
+        const nx = -uy * half;
+        const ny = ux * half;
+        if (pass === 0) {
+          any = true;
+          if (ownerRgbAt[b.owner] === undefined || now - ownerRgbAt[b.owner] > 1000) {
+            ownerRgb[b.owner] = rgb(b.owner);
+            ownerRgbAt[b.owner] = now;
+          }
+          ctx.globalAlpha = st.alpha * dim;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.strokeStyle = BALLAST;
+          ctx.lineWidth = half * 4.2;
+          ctx.stroke();
+          const step = Math.max(sleeperStep, len / 80);
+          ctx.beginPath();
+          const sx = nx * 1.5;
+          const sy = ny * 1.5;
+          for (let c = step / 2; c < len; c += step) {
+            const tx = ax + ux * c;
+            const ty = ay + uy * c;
+            ctx.moveTo(tx + sx, ty + sy);
+            ctx.lineTo(tx - sx, ty - sy);
+          }
+          ctx.strokeStyle = SLEEPER;
+          ctx.lineWidth = cls === 2 ? 2 : 1.4;
+          ctx.stroke();
+          continue;
+        }
+        if (pass === 1) {
+          ctx.moveTo(ax + nx, ay + ny);
+          ctx.lineTo(bx + nx, by + ny);
+          ctx.moveTo(ax - nx, ay - ny);
+          ctx.lineTo(bx - nx, by - ny);
+          continue;
+        }
+        if (cls === 0 || trains >= MAX_TRAINS) continue;
+        // Trains: one departure per line every 6-12 s, trip 2-4 s by length.
+        const h = hash01(b.supplier, b.cell);
+        const period = 6000 + h * 6000;
+        const trip = Math.min(4000, Math.max(2000, len * 18));
+        const t = ((now + h * 50000) % period) / trip;
+        if (t >= 1) continue;
+        trains++;
+        const ts = 3.2 * zoom;
+        ctx.globalAlpha = dim;
+        const wagonColour = `rgb(${ownerRgb[b.owner]})`;
+        ctx.strokeStyle = 'rgb(10 12 16 / 90%)';
+        ctx.lineWidth = 0.9;
+        const wagons = h < 0.5 ? 1 : 2;
+        const pos = t * (len + ts * (wagons * 2 + 2)) - ts * (wagons * 2 + 1);
+        for (let i = 0; i <= wagons; i++) {
+          const c = pos - i * ts * 2.1;
+          if (c < 0 || c > len) continue;
+          const tx = ax + ux * c;
+          const ty = ay + uy * c;
+          const hx = ux * ts;
+          const hy = uy * ts;
+          const px = -uy * ts * 0.45;
+          const py = ux * ts * 0.45;
+          ctx.beginPath();
+          ctx.moveTo(tx - hx + px, ty - hy + py);
+          ctx.lineTo(tx + hx + px, ty + hy + py);
+          ctx.lineTo(tx + hx - px, ty + hy - py);
+          ctx.lineTo(tx - hx - px, ty - hy - py);
+          ctx.closePath();
+          ctx.fillStyle = i === 0 ? LOCO : wagonColour;
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      if (pass === 1) {
+        ctx.globalAlpha = st.alpha * dim;
+        ctx.strokeStyle = st.rail;
+        ctx.lineWidth = st.w * (cls === 2 ? 1 : zoom);
+        ctx.stroke();
       }
     }
-    if (!any) continue;
-    // With a highlight, everything else steps back.
-    ctx.globalAlpha = focus >= 0 && cls !== 2 ? 0.25 : 1;
-    ctx.strokeStyle = st.casing;
-    ctx.lineWidth = st.cw;
-    ctx.stroke();
-    ctx.strokeStyle = st.core;
-    ctx.lineWidth = st.w;
-    ctx.stroke();
   }
   ctx.restore();
 }
@@ -438,7 +530,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
   // Supply lines: each factory to the buildings it serves, flowing from the factory.
   if (cellPx >= DOT_BELOW_CELL_PX && view.supply !== 'off') {
     const focusCell = view.selected >= 0 ? view.selected : (view.hover ?? -1);
-    drawSupplyLines(ctx, game, me, view.supply === 'own', focusFactory(game, focusCell), corner.x, corner.y, kx, ky, now, clientWidth, clientHeight);
+    drawSupplyLines(ctx, game, me, rgb, view.supply === 'own', focusFactory(game, focusCell), corner.x, corner.y, kx, ky, now, clientWidth, clientHeight);
   }
 
   // Buildings: a badge in the owner's colour - or, seen from far away where badges would only
