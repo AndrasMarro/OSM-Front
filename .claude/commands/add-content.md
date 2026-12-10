@@ -117,5 +117,5 @@ Vorbilder: `buildings.test.ts` (Konfigurations-Typ `Palisade`), `units.test.ts` 
 
 ## Abschluss
 
-`/verify <neuer Inhalt>` ausführen: Tests, Build, Browser-Prüfung, `CLAUDE.md`, Commit unter
+`/verify <neuer Inhalt>` ausführen: Tests, Build, Browser-Prüfung, `docs/ARCHITECTURE.md`, Commit unter
 `andrasmarro` ohne Trailer.

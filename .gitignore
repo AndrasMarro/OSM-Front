@@ -3,3 +3,6 @@ dist
 *.local
 .DS_Store
 .playwright-mcp
+
+# Local state of `wrangler dev` (the relay server)
+relay/.wrangler

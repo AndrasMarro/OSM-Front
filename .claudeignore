@@ -1,0 +1,32 @@
+# Kept out of Claude's context: build output, caches, lockfiles, local state, large raw data and binaries.
+# (The rules that Claude Code actually enforces are mirrored in .claude/settings.json → permissions.deny.)
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+.vite/
+.cache/
+coverage/
+*.tsbuildinfo
+
+# Lockfiles - read package.json instead
+package-lock.json
+
+# Local state and logs
+relay/.wrangler/
+.playwright-mcp/
+*.log
+*.local
+
+# Large generated data: the city catalogue (849 lines of coordinates) - grep it, don't read it
+src/core/maps/cities.ts
+
+# Binary and raw assets: flags, screenshots, uploaded images
+src/assets/**/*.svg
+src/assets/**/*.webp
+src/assets/**/*.jpg
+src/assets/**/*.png
+docs/screenshots/
+*.sqlite
+*.sqlite-*

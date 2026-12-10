@@ -1,5 +1,5 @@
 ---
-description: Tests, Build und Browser-Pr체fung des aktuellen Features, danach CLAUDE.md aktualisieren und committen
+description: Tests, Build und Browser-Pr체fung des aktuellen Features, danach docs/ARCHITECTURE.md aktualisieren und committen
 argument-hint: "[Feature oder Bereich, der gepr체ft werden soll]"
 ---
 
@@ -33,7 +33,7 @@ Skripte f체r `browser_run_code_unsafe` kurz halten (Timeout 60 s); l채ngere Abl�
 
 ## 3. Dokumentation
 
-`CLAUDE.md` auf den aktuellen Stand bringen: Checkboxen der Phase, neue Module in der Strukturtabelle,
+`docs/ARCHITECTURE.md` auf den aktuellen Stand bringen: Checkboxen der Phase, neue Module in der Strukturtabelle,
 ge채nderte Regeln oder Balancing-Entscheidungen, bekannte Grenzen. Nichts als erledigt markieren, was nicht
 in Schritt 1 und 2 nachgewiesen wurde.
 

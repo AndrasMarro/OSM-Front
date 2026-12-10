@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./node_modules/**)",
+      "Read(./dist/**)",
+      "Read(./relay/.wrangler/**)",
+      "Read(./.playwright-mcp/**)",
+      "Read(./package-lock.json)",
+      "Read(./docs/screenshots/**)",
+      "Read(./**/*.sqlite)"
+    ]
+  }
+}

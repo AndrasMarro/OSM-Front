@@ -278,7 +278,7 @@ cd relay && npx wrangler dev --port 8787
 
 Vite, TypeScript (strict), Svelte 5 für Menüs und Dialoge, MapLibre GL JS, `trystero` für WebRTC, `vitest` für die Simulation. Die Spiellogik
 in `src/core/` ist deterministisch und frei von DOM und Netzwerk; Architektur, Regeln und der Stand jeder
-Phase stehen in [`CLAUDE.md`](CLAUDE.md). Jeder Push auf `main` wird getestet, gebaut und auf GitHub Pages
+Phase stehen in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Jeder Push auf `main` wird getestet, gebaut und auf GitHub Pages
 veröffentlicht.
 
 ## Daten und Dank
