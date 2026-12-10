@@ -668,3 +668,11 @@ Bekannte Grenzen nach Version 1.2:
   startet deshalb der Besitzer selbst (einmal mit `all`).
 - Das Spiel-HUD ist weiter DOM-Code in `main.ts`; die Svelte-Umstellung betrifft Menüs und Dialoge.
 - Teile einer Karte jenseits ihres Ausschnitts (z. B. Russland östlich der Europa-Karte) enden an einer geraden Kante.
+
+## Welten (Themes): eine neue Welt hinzufügen
+
+Eine Welt ohne Erde ist Daten plus ein Generator, kein neuer Engine-Code.
+1. **Look:** in `src/render/themes.ts` einen Eintrag in `THEMES` anlegen (und `MapTheme` in `core/maps/types.ts` erweitern): deutsches Label, Weltraumfarbe, Palette mit 9 Farben und 9 deutsche Geländenamen, jeweils in der Reihenfolge der `Terrain`-Ids. Die Palette färbt den Boden (`paintGround`), die Namen erscheinen im Hover.
+2. **Gelände (optional):** ein Generator in `src/core/maps/planets.ts`, eine reine Funktion `(Art, Breite, Höhe, Seed) -> Uint8Array` ohne Math.random und ohne Trigonometrie. Anschluss über `TerrainSource { type: 'planet' }` und den Zweig in `loadTerrain` (`src/osm/terrain.ts`). Ohne Generator geht auch `mask` (PNG).
+3. **Preset:** in `presets.ts` ein `MapPackDefinition` mit `theme`, `terrain`, `FANTASY_BBOX` und Spawns (siehe `planetPreset`). Keine `countries`: `validateMapPack` lehnt sie bei Nicht-Erde-Themen ab.
+Der Host sendet das Gitter separat; `theme` bleibt im Pack der Startnachricht erhalten. `main.ts` (`applyTheme`) blendet für Nicht-Erde-Themen Basiskarte und Grenzen aus und legt den Boden unter die Territorien.

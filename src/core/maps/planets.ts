@@ -6,6 +6,11 @@ import { noise } from './synth';
  * Procedural Mars and Moon terrain on an equirectangular grid (x: lon -180..180, row 0 = lat +90).
  * Pure function of (kind, size, seed); only + - * / and sqrt, no trig, so every client gets the same grid.
  */
+import type { BBox } from './types';
+
+/** Dummy rectangle every non-Earth map is laid onto; at grid width 768 the height is about 495. */
+export const FANTASY_BBOX: BBox = [-90, -50, 90, 50];
+
 export type PlanetKind = 'mars' | 'moon';
 export interface PlanetSite {
   name: string;

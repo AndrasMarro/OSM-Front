@@ -2,6 +2,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import type { GridProjection } from '../core/maps/projection';
 import { drawLine, fillPolygon } from '../core/maps/rasterize';
+import { generatePlanet } from '../core/maps/planets';
 import { synthForest, synthRail } from '../core/maps/synth';
 import type { MapPackDefinition } from '../core/maps/types';
 import { Terrain } from '../core/terrain';
@@ -132,6 +133,7 @@ export async function loadTerrain(
   onProgress: (done: number, total: number) => void = () => {},
 ): Promise<Uint8Array> {
   const source = pack.terrain;
+  if (source.type === 'planet') return generatePlanet(source.planet, proj.width, proj.height, source.seed);
   if (source.type === 'mask') return maskTerrain(source.url, proj.width, proj.height);
   // ponytail: presets are derived from the tiles on every load; baking them into PNG masks would cut the download.
 

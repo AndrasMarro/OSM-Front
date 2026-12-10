@@ -24,6 +24,9 @@ import { buildingIconUrl, unitIconUrl } from './render/icons';
 import { drawLabels, factionIcon, formatTroops } from './render/labels';
 import { drawOverlay, frontOf, type Ghost } from './render/overlay';
 import { factionColor, TerritoryPainter } from './render/territory';
+import { paintGround, themeOf } from './render/themes';
+import { generatePlanet } from './core/maps/planets';
+import { hash } from './core/maps/synth';
 import '@fontsource/oswald/500.css';
 import '@fontsource/oswald/600.css';
 import '@fontsource/oswald/700.css';
@@ -44,7 +47,6 @@ const LAYER = 'territory';
 const VICTORY_SHARE = 0.8;
 /** In multiplayer the world starts moving once everybody has picked a start, or after this long. */
 const SPAWN_WAIT_MS = 30_000;
-const TERRAIN_LABEL = ['Wasser', 'Ebene', 'Stadt', 'Wald', 'Gebirge', 'Autobahn', 'Schiene', 'Eis', 'Außerhalb der Karte'];
 const STATUS_LABEL: Record<DiplomaticStatus, string> = { War: 'Krieg', Neutral: 'Neutral', NonAggressionPact: 'Nichtangriffspakt', Alliance: 'Bündnis' };
 const TREATY_LABEL: Record<Treaty, string> = { NonAggressionPact: 'Nichtangriffspakt', Alliance: 'Bündnis', TradeAgreement: 'Handelsabkommen' };
 /** Why an order was refused. */
@@ -123,7 +125,63 @@ map.touchZoomRotate.disableRotation();
 // series of attack clicks must never zoom the map.
 map.keyboard.disable();
 map.doubleClickZoom.disable();
-const mapReady = new Promise<void>((resolve) => map.once('load', () => resolve()));
+/** Ids of the basemap's own layers, hidden on worlds without an Earth basemap. */
+let baseLayers: string[] = [];
+const mapReady = new Promise<void>((resolve) =>
+  map.once('load', () => {
+    baseLayers = map.getStyle().layers.map((l) => l.id);
+    map.addLayer({ id: 'space', type: 'background', paint: { 'background-color': '#0b0f15' }, layout: { visibility: 'none' } }, baseLayers[0]);
+    resolve();
+  }),
+);
+const terrainNames = () => themeOf(session?.pack).names;
+const themed = (pack: MapPackDefinition | null | undefined) => (pack?.theme ?? 'earth') !== 'earth';
+
+/** Terrain of the planet packs for the menu preview, generated once per pack id. */
+const menuTerrain = new Map<string, Uint8Array>();
+let groundKey = '';
+/**
+ * Earth maps show the OSM basemap; other themes hide it (and the borders) behind a space colour and a
+ * ground picture painted once from the terrain grid. `terrain` is the game's own grid; the menu generates its own.
+ */
+async function applyTheme(pack: MapPackDefinition | null, terrain?: Uint8Array): Promise<void> {
+  await mapReady;
+  const off = themed(pack);
+  for (const id of baseLayers) map.setLayoutProperty(id, 'visibility', off ? 'none' : 'visible');
+  map.setLayoutProperty('space', 'visibility', off ? 'visible' : 'none');
+  if (off) map.setPaintProperty('space', 'background-color', themeOf(pack).space);
+  const key = off ? `${pack!.id}:${terrain ? 'game' : 'menu'}` : '';
+  if (key !== groundKey || terrain) {
+    groundKey = key;
+    if (map.getLayer('ground')) map.removeLayer('ground');
+    if (map.getSource('ground')) map.removeSource('ground');
+  }
+  if (!off || map.getSource('ground')) return;
+  let grid = terrain;
+  if (!grid && pack!.terrain.type === 'planet') {
+    const proj = new GridProjection(pack!.bbox, pack!.grid.width);
+    grid = menuTerrain.get(pack!.id) ?? generatePlanet(pack!.terrain.planet, proj.width, proj.height, pack!.terrain.seed);
+    menuTerrain.set(pack!.id, grid);
+  }
+  if (!grid) return;
+  const proj = new GridProjection(pack!.bbox, pack!.grid.width);
+  const canvas = document.createElement('canvas');
+  paintGround(canvas, grid, proj.width, proj.height, themeOf(pack), hash);
+  const [west, south, east, north] = pack!.bbox;
+  map.addSource('ground', {
+    type: 'canvas',
+    canvas,
+    animate: false,
+    coordinates: [
+      [west, north],
+      [east, north],
+      [east, south],
+      [west, south],
+    ],
+  });
+  const above = map.getLayer(LAYER) ? LAYER : map.getLayer('outside') ? 'outside' : map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+  map.addLayer({ id: 'ground', type: 'raster', source: 'ground', paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } }, above);
+}
 
 /**
  * Real country borders as glowing lines: every border faintly, the outer line of the map's own
@@ -134,6 +192,11 @@ let bordersFor: string | null | undefined;
 let outsideFor: string | undefined;
 async function showBorders(pack: MapPackDefinition | null, subdued: boolean): Promise<void> {
   await mapReady;
+  if (themed(pack)) {
+    for (const id of ['outside', ...BORDER_LAYERS]) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
+    return;
+  }
+  for (const id of ['outside', ...BORDER_LAYERS]) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
   try {
     const key = pack?.countries?.length ? pack.id : null;
     if (!map.getSource('borders')) {
@@ -357,6 +420,7 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   painter.paint(game);
 
   await mapReady;
+  await applyTheme(pack, terrain);
   if (mine !== generation) return;
   const [west, south, east, north] = pack.bbox;
   map.addSource(LAYER, {
@@ -436,6 +500,7 @@ function flyToSelected(): void {
   map.setMinZoom(0);
   map.setMaxZoom(22);
   map.fitBounds([w, s, e, n], { padding: 40, duration: 1500 });
+  void applyTheme(pack);
   void showBorders(pack, false);
 }
 
@@ -1131,7 +1196,7 @@ map.on('mousemove', (e) => {
     const f = game.factions[game.owner[cell]];
     const who = f.id === NEUTRAL ? (isLand(game.terrain[cell]) ? 'Freies Land · ' : '') : `${f.nation ? `${f.nation.ruler} von ${f.name}` : `${factionIcon(f)} ${f.name}`} (${kindLabel(f)}) · ${formatTroops(f.troops)} Truppen · `;
     const b = game.buildingAt.get(cell);
-    hover.textContent = `${who}${TERRAIN_LABEL[game.terrain[cell]]}${b ? ` · ${b.def.icon} ${b.city ? `${b.city.name} (${CITY_TIERS[b.city.tier].label})` : b.def.name} Stufe ${b.level}${b.armedAt > game.tick ? ` (aktiv in ${Math.ceil((b.armedAt - game.tick) / TICKS_PER_SECOND)} s)` : ''}${b.supplier >= 0 ? ' · versorgt' : ''}` : ''}${game.fallout[cell] > game.tick ? ' · verstrahlt' : ''}`;
+    hover.textContent = `${who}${terrainNames()[game.terrain[cell]]}${b ? ` · ${b.def.icon} ${b.city ? `${b.city.name} (${CITY_TIERS[b.city.tier].label})` : b.def.name} Stufe ${b.level}${b.armedAt > game.tick ? ` (aktiv in ${Math.ceil((b.armedAt - game.tick) / TICKS_PER_SECOND)} s)` : ''}${b.supplier >= 0 ? ' · versorgt' : ''}` : ''}${game.fallout[cell] > game.tick ? ' · verstrahlt' : ''}`;
   }
 });
 map.on('mouseout', () => {
@@ -1186,7 +1251,7 @@ function openMenu(cell: number, x: number, y: number): void {
   if (owner === mine.id) {
     spec = {
       title: target ? `${target.def.icon} ${target.def.name} · Stufe ${target.level}` : 'Dein Gebiet',
-      info: () => (target ? describe(target, target.def, target.level).join('\n') : `${TERRAIN_LABEL[game.terrain[cell]]}${game.touchesWater(cell) ? ' · Küste' : ''}`),
+      info: () => (target ? describe(target, target.def, target.level).join('\n') : `${terrainNames()[game.terrain[cell]]}${game.touchesWater(cell) ? ' · Küste' : ''}`),
       items: [
         ...buildingRegistry.list().map((def): RadialItem => {
           const problem = () => canBuild(game, mine.id, def.id, cell);
@@ -1282,7 +1347,7 @@ function openMenu(cell: number, x: number, y: number): void {
       title: water ? 'Gewässer' : owner === NEUTRAL ? 'Freies Land' : f.name,
       image: flagOf(f),
       slider: true,
-      info: () => (owner === NEUTRAL ? TERRAIN_LABEL[game.terrain[cell]] : `${kindLabel(f)}\n${formatTroops(f.troops)} Truppen`),
+      info: () => (owner === NEUTRAL ? terrainNames()[game.terrain[cell]] : `${kindLabel(f)}\n${formatTroops(f.troops)} Truppen`),
       items,
     };
   }

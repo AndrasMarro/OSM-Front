@@ -4,6 +4,7 @@ import { Terrain } from '../terrain';
 import { GridProjection } from './projection';
 import { drawLine, fillPolygon } from './rasterize';
 import { packFromBBox } from './custom';
+import { FANTASY_BBOX, generatePlanet, PLANET_SITES, planetToCell } from './planets';
 import { mapRegistry, MapRegistry, validateMapPack } from './registry';
 
 const REQUIRED = ['World', 'Europe', 'Asia', 'Americas', 'NorthAmerica', 'SouthAmerica', 'Balkans', 'USA', 'China', 'Russia', 'Australia', 'Antarctica'];
@@ -154,3 +155,32 @@ describe('custom maps', () => {
   });
 });
 
+
+describe('planet packs', () => {
+  const mars = mapRegistry.get('Mars')!;
+  it('ships Mars and Mond with a theme, no countries and spawns on land', () => {
+    for (const id of ['Mars', 'Mond']) {
+      const p = mapRegistry.get(id)!;
+      expect(p.theme).toBe(id === 'Mars' ? 'mars' : 'moon');
+      expect(p.countries).toBeUndefined();
+      expect(p.bbox).toEqual(FANTASY_BBOX);
+      const proj = new GridProjection(p.bbox, p.grid.width);
+      const t = p.terrain.type === 'planet' ? generatePlanet(p.terrain.planet, proj.width, proj.height, p.terrain.seed) : new Uint8Array();
+      for (const s of p.spawns) expect(t[proj.cellAt(s.lngLat[0], s.lngLat[1])], `${id}: ${s.name}`).not.toBe(Terrain.WATER);
+    }
+    const proj = new GridProjection(FANTASY_BBOX, 768);
+    expect(planetToCell(PLANET_SITES.mars[0].lon, PLANET_SITES.mars[0].lat, proj.width, proj.height)).toBe(proj.cellAt(mars.spawns[0].lngLat[0], mars.spawns[0].lngLat[1]));
+  });
+  it('validates theme and planet source', () => {
+    expect(validateMapPack({ ...mars, theme: 'venus' as never })).toEqual(['unknown theme']);
+    expect(validateMapPack({ ...mars, terrain: { type: 'planet', planet: 'mars', seed: 1.5 } })).toHaveLength(1);
+    expect(validateMapPack({ ...mars, terrain: { type: 'planet', planet: 'pluto' as never, seed: 1 } })).toHaveLength(1);
+    expect(validateMapPack({ ...mars, countries: ['276'] })).toHaveLength(1);
+    expect(validateMapPack({ ...mapRegistry.get('Europe')!, theme: 'earth' })).toEqual([]);
+  });
+  it('starts a game on the generated grid', () => {
+    const proj = new GridProjection(mars.bbox, mars.grid.width);
+    const g = createGame(mars, proj, generatePlanet('mars', proj.width, proj.height, 1), 7, 'normal');
+    expect(g.factions.length).toBeGreaterThan(10);
+  });
+});

@@ -1,3 +1,5 @@
+import { FANTASY_BBOX, PLANET_SITES, planetToCell, type PlanetKind } from './planets';
+import { GridProjection } from './projection';
 import type { BBox, MapPackDefinition, SpawnKind, SpawnPoint } from './types';
 
 /**
@@ -478,3 +480,15 @@ Object.assign(COUNTRIES, {
   SoutheastAsia: ['104', '764', '418', '116', '704', '458', '702', '360', '608', '096', '626'],
 });
 for (const pack of PRESETS) if (COUNTRIES[pack.id]) pack.countries = COUNTRIES[pack.id];
+
+/** Mars and Moon: generated terrain on the fantasy frame; spawns are the baked sites, put on their cell centres. */
+function planetPreset(id: string, name: string, planet: PlanetKind): MapPackDefinition {
+  const proj = new GridProjection(FANTASY_BBOX, 768);
+  const spawns = PLANET_SITES[planet].map((s): SpawnPoint => {
+    const c = planetToCell(s.lon, s.lat, proj.width, proj.height);
+    return { name: s.name, lngLat: proj.lngLat((c % proj.width) + 0.5, Math.floor(c / proj.width) + 0.5), kind: s.kind };
+  });
+  // 180 degrees across fit a ~1400 px screen at zoom 2.2; Earth maps of that width use 2..8.
+  return preset(id, name, FANTASY_BBOX, [1.5, 7], 768, spawns, 25, { theme: planet, terrain: { type: 'planet', planet, seed: 1 } });
+}
+PRESETS.push(planetPreset('Mars', 'Mars', 'mars'), planetPreset('Mond', 'Mond', 'moon'));

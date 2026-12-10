@@ -19,7 +19,11 @@ export function validateMapPack(p: MapPackDefinition): string[] {
   if (!(p.zoom?.min >= 0 && p.zoom.min <= p.zoom.max && p.zoom.max <= 22)) errors.push('zoom must be 0 <= min <= max <= 22');
   if (p.terrain?.type === 'mask') {
     if (typeof p.terrain.url !== 'string' || !/^(data:image\/|https:\/\/|\.?\/)/.test(p.terrain.url)) errors.push('terrain.url must be a data:, https: or relative image URL');
+  } else if (p.terrain?.type === 'planet') {
+    if (!['mars', 'moon'].includes(p.terrain.planet) || !Number.isInteger(p.terrain.seed)) errors.push('planet terrain needs planet (mars, moon) and an integer seed');
   } else if (p.terrain?.type !== 'osm') errors.push('unknown terrain source');
+  if (p.theme !== undefined && !['earth', 'mars', 'moon', 'plain'].includes(p.theme)) errors.push('unknown theme');
+  else if (p.theme && p.theme !== 'earth' && p.countries !== undefined) errors.push('maps with a theme other than earth cannot list countries');
   if (!Array.isArray(p.spawns) || p.spawns.length > 500) errors.push('spawns must be an array of at most 500 points');
   else if (!p.spawns.every((s) => typeof s?.name === 'string' && s.name.length <= 60 && Array.isArray(s.lngLat) && s.lngLat.slice(0, 2).every(Number.isFinite) && ['nation', 'tribe', 'eliteTribe'].includes(s.kind)))
     errors.push('every spawn needs a name, lngLat and a kind (nation, tribe, eliteTribe)');

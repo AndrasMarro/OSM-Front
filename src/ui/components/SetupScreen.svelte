@@ -23,9 +23,11 @@
   ];
   let step = $state<Step>('map');
 
+  const fantasy = (id: string) => (ui.maps.find((p) => p.id === id)?.theme ?? 'earth') !== 'earth' && presetIds.has(id);
   const CATEGORIES: [string, string, (id: string) => boolean][] = [
     ['Welt & Kontinente', 'public', (id) => CONTINENTS.has(id)],
-    ['Regionen & Länder', 'landscape', (id) => presetIds.has(id) && !CONTINENTS.has(id)],
+    ['Regionen & Länder', 'landscape', (id) => presetIds.has(id) && !CONTINENTS.has(id) && !fantasy(id)],
+    ['Fantasy-Welten', 'rocket_launch', fantasy],
     ['Eigene Karten', 'edit', (id) => !presetIds.has(id)],
   ];
   const CONTINENTS = new Set(['World', 'Europe', 'Asia', 'Africa', 'Americas', 'NorthAmerica', 'SouthAmerica', 'Australia', 'Antarctica']);

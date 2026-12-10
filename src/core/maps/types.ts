@@ -16,7 +16,12 @@ export type TerrainSource =
   /** Generated from OSM vector tiles (plus elevation) for the map's bounding box. */
   | { type: 'osm'; zoom?: number; mountainElevation?: number }
   /** PNG terrain mask, one pixel per cell, red channel = terrain id. Loader lands with the custom-map importer (phase 3). */
-  | { type: 'mask'; url: string };
+  | { type: 'mask'; url: string }
+  /** Procedural Mars or Moon (see planets.ts), laid onto FANTASY_BBOX. */
+  | { type: 'planet'; planet: 'mars' | 'moon'; seed: number };
+
+/** Look of a map: basemap, palette and terrain names. 'plain' is for editor maps. Earth if omitted. */
+export type MapTheme = 'earth' | 'mars' | 'moon' | 'plain';
 
 /**
  * Plain-JSON description of a map. Presets and custom maps use this one
@@ -26,6 +31,8 @@ export interface MapPackDefinition {
   id: string;
   name: string;
   bbox: BBox;
+  /** Default 'earth'. Other themes show no basemap and must not list `countries`. */
+  theme?: MapTheme;
   /** Camera zoom limits. */
   zoom: { min: number; max: number };
   /** Grid width in cells; the height follows from the bounding box (Web Mercator). */
