@@ -1,7 +1,7 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import type { GridProjection } from '../core/maps/projection';
-import { drawLine, fillPolygon } from '../core/maps/rasterize';
+import { drawLine, fillPolygon, restoreIslands, smallHoles } from '../core/maps/rasterize';
 import { generatePlanet } from '../core/maps/planets';
 import { synthForest, synthRail } from '../core/maps/synth';
 import type { MapPackDefinition } from '../core/maps/types';
@@ -22,6 +22,8 @@ const POINT = 1;
 /** Below these tile zooms OpenFreeMap carries no forests / no railways; they are synthesised instead. */
 const FOREST_ZOOM = 7;
 const RAIL_ZOOM = 8;
+/** Water-polygon holes up to this many cells across count as islands to keep (ponytail: islands the tiles drop at low zoom stay lost). */
+const ISLAND_HOLE = 3;
 
 interface Tile {
   z: number;
@@ -167,7 +169,7 @@ export async function loadTerrain(
   ]);
 
   /** Rasterises all features of one layer whose class matches. */
-  const paint = (layerName: string, type: number, classes: (c: unknown) => boolean, value: number) => {
+  const paint = (layerName: string, type: number, classes: (c: unknown) => boolean, value: number, holes?: [number, number][]) => {
     const put = (cell: number) => (terrain[cell] = value);
     for (const { t, layers } of vector) {
       const layer = layers[layerName];
@@ -177,7 +179,10 @@ export async function loadTerrain(
         const feature = layer.feature(i);
         if (feature.type !== type || !classes(feature.properties.class)) continue;
         const parts = feature.loadGeometry().map((ring) => ring.flatMap((p) => [g.ox + p.x * g.kx, g.oy + p.y * g.ky]));
-        if (type === POLYGON) fillPolygon(parts, w, h, put);
+        if (type === POLYGON) {
+          fillPolygon(parts, w, h, put);
+          if (holes) holes.push(...smallHoles(parts, ISLAND_HOLE));
+        }
         else if (type === LINE) for (const line of parts) drawLine(line, w, h, put);
         // A city without mapped land use still gets a small urban core.
         else for (const [x, y] of parts) drawLine([x - 1, y, x + 1, y, x, y, x, y - 1, x, y + 1], w, h, put);
@@ -209,7 +214,10 @@ export async function loadTerrain(
 
   paint('landuse', POLYGON, (c) => URBAN_CLASSES.has(c as string), Terrain.URBAN);
   paint('place', POINT, (c) => c === 'city', Terrain.URBAN);
-  paint('water', POLYGON, () => true, Terrain.WATER);
+  // Islands are holes in the water polygons; one smaller than a cell has no cell centre inside and would vanish.
+  const islands: [number, number][] = [];
+  paint('water', POLYGON, () => true, Terrain.WATER, islands);
+  restoreIslands(terrain, w, h, islands, Terrain.PLAINS);
   paint('transportation', LINE, (c) => c === 'motorway', Terrain.HIGHWAY);
   if (vectorZoom >= RAIL_ZOOM) paint('transportation', LINE, (c) => c === 'rail', Terrain.RAIL);
   else synthRail(terrain, w, h, railHubs(pack, proj, vector, terrain));

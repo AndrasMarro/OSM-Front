@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame } from '../setup';
 import { Terrain } from '../terrain';
 import { GridProjection } from './projection';
-import { drawLine, fillPolygon } from './rasterize';
+import { drawLine, fillPolygon, restoreIslands, smallHoles } from './rasterize';
 import { packFromBBox } from './custom';
 import { FANTASY_BBOX, generatePlanet, PLANET_SITES, planetToCell } from './planets';
 import { mapRegistry, MapRegistry, validateMapPack } from './registry';
@@ -182,5 +182,28 @@ describe('planet packs', () => {
     const proj = new GridProjection(mars.bbox, mars.grid.width);
     const g = createGame(mars, proj, generatePlanet('mars', proj.width, proj.height, 1), 7, 'normal');
     expect(g.factions.length).toBeGreaterThan(10);
+  });
+});
+
+describe('islands smaller than a cell', () => {
+  // A sea square with a hole of 0.4 x 0.4 cells that covers no cell centre, plus a big hole that is a real island.
+  const sea = [0, 0, 10, 0, 10, 10, 0, 10];
+  const tiny = [8.6, 8.6, 8.6, 9.0, 9.0, 9.0, 9.0, 8.6]; // wound the other way round
+  const big = [1, 1, 1, 6, 6, 6, 6, 1];
+  it('puts one land cell back at the hole', () => {
+    const grid = new Uint8Array(100).fill(Terrain.PLAINS);
+    fillPolygon([sea, tiny, big], 10, 10, (c) => (grid[c] = Terrain.WATER));
+    expect(grid[3 * 10 + 3]).not.toBe(Terrain.WATER); // the big island is land
+    expect(grid[8 * 10 + 8]).toBe(Terrain.WATER); // the tiny island has vanished
+    const spots = smallHoles([sea, tiny, big], 3);
+    expect(spots).toEqual([[8.8, 8.8]]); // only the tiny hole; not the sea, not the big island
+  });
+  it('restores only water cells inside the grid', () => {
+    const grid = new Uint8Array(100).fill(Terrain.WATER);
+    grid[2 * 10 + 2] = Terrain.FOREST;
+    const n = restoreIslands(grid, 10, 10, [[4.8, 4.8], [2.5, 2.5], [-1, 3], [30, 3]], Terrain.PLAINS);
+    expect(n).toBe(1);
+    expect(grid[4 * 10 + 4]).toBe(Terrain.PLAINS);
+    expect(grid[2 * 10 + 2]).toBe(Terrain.FOREST);
   });
 });

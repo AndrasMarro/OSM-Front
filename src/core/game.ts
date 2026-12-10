@@ -34,6 +34,8 @@ const RALLY_DEFENSE_PCT = 50;
 const PROTECTED_DEFENSE_PCT = 115;
 /** Events older than this many ticks are dropped. */
 const EVENT_TICKS = 40;
+/** Smallest free land mass a faction can start on. */
+export const MIN_START_CELLS = 4;
 
 /** Something worth showing: explosions, interceptions, landings. No effect on the simulation. */
 export interface GameEvent {
@@ -41,6 +43,10 @@ export interface GameEvent {
   cell: number;
   radius: number;
   tick: number;
+  /** 'repelled' landings: who landed, with how many troops, against how many defenders. */
+  owner?: number;
+  attack?: number;
+  defense?: number;
 }
 
 /** A front flooding from `attacker` into the territory of `target`. */
@@ -258,7 +264,29 @@ export class Game {
   }
 
   emit(type: GameEvent['type'], cell: number, radius: number): void {
-    this.events.push({ type, cell, radius, tick: this.tick });
+    const e: GameEvent = { type, cell, radius, tick: this.tick };
+    // A failed landing leaves its numbers behind for the 'repelled' event the caller emits right after.
+    if (type === 'repelled' && this.repel) Object.assign(e, this.repel);
+    this.repel = null;
+    this.events.push(e);
+  }
+  private repel: { owner: number; attack: number; defense: number } | null = null;
+
+  /** Free land connected to `cell` (4-neighbours), at most `cap` cells; the length tells whether the mass is small. */
+  freeRegion(cell: number, cap: number): number[] {
+    const { width: w, height: h } = this;
+    const seen = new Set<number>([cell]);
+    const out: number[] = [];
+    for (let i = -1, q = [cell]; ++i < q.length && out.length < cap; ) {
+      const c = q[i];
+      if (!this.isFreeLand(c)) continue;
+      out.push(c);
+      const x = c % w;
+      for (const n of [x > 0 ? c - 1 : -1, x < w - 1 ? c + 1 : -1, c >= w ? c - w : -1, c + w < w * h ? c + w : -1]) {
+        if (n >= 0 && !seen.has(n)) (seen.add(n), q.push(n));
+      }
+    }
+    return out;
   }
 
   /**
@@ -273,14 +301,19 @@ export class Game {
     const r = rulesOf(spec).spawnRadius;
     const cx = centre % w;
     const cy = (centre - cx) / w;
-    const claim: number[] = [];
+    let claim: number[] = [];
     for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++) {
       for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) {
         if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r && this.isFreeLand(y * w + x)) claim.push(y * w + x);
       }
     }
-    // A crowded spot (less than about a third of the disc free) is no place to start.
-    if (claim.length < r * r) return null;
+    // A crowded spot (less than about a third of the disc free) is no place to start,
+    // unless it is a whole small island: that is taken as it is (at least MIN_START_CELLS).
+    if (claim.length < r * r) {
+      const island = this.freeRegion(centre, 4 * r * r);
+      if (island.length < MIN_START_CELLS || island.length >= 4 * r * r) return null;
+      claim = island;
+    }
 
     const f = this.blankFaction(this.factions.length, spec, this.terrain[centre]);
     this.factions.push(f);
@@ -332,7 +365,10 @@ export class Game {
       return false;
     }
     const cost = this.cost(cell, target);
-    if (troops < cost) return false;
+    if (troops < cost) {
+      this.repel = { owner: attackerId, attack: Math.floor(troops), defense: Math.ceil(cost) };
+      return false;
+    }
     this.diplo.hostile(this, attackerId, target);
     this.take(cell, attackerId, target);
     this.beachheads.push({ owner: attackerId, cell, until: this.tick + BEACHHEAD_TICKS });

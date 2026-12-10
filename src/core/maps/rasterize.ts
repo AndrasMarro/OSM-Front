@@ -68,3 +68,47 @@ export function drawLine(line: number[], width: number, height: number, put: (ce
     plot(x, y);
   }
 }
+
+const ringArea = (ring: number[]): number => {
+  let a = 0;
+  for (let i = 0; i < ring.length; i += 2) a += ring[i] * ring[(i + 3) % ring.length] - ring[(i + 2) % ring.length] * ring[i + 1];
+  return a;
+};
+
+/**
+ * Centres of the holes of a polygon that fit in `maxSize` x `maxSize` cells. In water polygons these are islands.
+ * A hole winds the other way round than the first ring (the exterior).
+ */
+export function smallHoles(rings: number[][], maxSize: number): [number, number][] {
+  const out: [number, number][] = [];
+  if (rings.length < 2) return out;
+  const outer = ringArea(rings[0]) > 0;
+  for (const ring of rings) {
+    const area = ringArea(ring);
+    if (area === 0 || area > 0 === outer || ring.length < 6) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, sx = 0, sy = 0;
+    for (let i = 0; i < ring.length; i += 2) {
+      x0 = Math.min(x0, ring[i]);
+      x1 = Math.max(x1, ring[i]);
+      y0 = Math.min(y0, ring[i + 1]);
+      y1 = Math.max(y1, ring[i + 1]);
+      sx += ring[i];
+      sy += ring[i + 1];
+    }
+    if (x1 - x0 <= maxSize && y1 - y0 <= maxSize) out.push([sx / (ring.length / 2), sy / (ring.length / 2)]);
+  }
+  return out;
+}
+
+/** Puts `land` back on the cell of every spot that lies in the grid and is water; returns how many. */
+export function restoreIslands(terrain: Uint8Array, width: number, height: number, spots: [number, number][], land: number, water = 0): number {
+  let n = 0;
+  for (const [sx, sy] of spots) {
+    const x = Math.floor(sx);
+    const y = Math.floor(sy);
+    if (x < 0 || y < 0 || x >= width || y >= height || terrain[y * width + x] !== water) continue;
+    terrain[y * width + x] = land;
+    n++;
+  }
+  return n;
+}

@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { CITY_TIERS, MAX_LEVEL, supplyRadius } from '../core/buildings';
 import { NEUTRAL, RALLY_RADIUS, type Attack, type Game, type GameEvent } from '../core/game';
+import { landMasses } from '../core/maps/edit';
 import type { GridProjection } from '../core/maps/projection';
 import { etaTicks, type Unit } from '../core/units';
 import { buildingImage, unitImage } from './icons';
@@ -249,6 +250,39 @@ export function frontOf(game: Game, atk: Attack): { cells: number[]; centre: num
   return { cells, centre };
 }
 
+/** Land masses smaller than this get a ring when a cell is too small to see them. */
+const SMALL_ISLAND = 12;
+const RING_BELOW_CELL_PX = 4;
+interface Isle {
+  x: number;
+  y: number;
+  cell: number;
+  radius: number;
+}
+/** The small islands of a game, found once from the static terrain. */
+const isles = new WeakMap<Game, Isle[]>();
+let strokeGame: Game | null = null;
+const ownerStroke: string[] = [];
+const FREE_STROKE = 'rgb(255 255 255 / 40%)';
+function islesOf(game: Game): Isle[] {
+  let list = isles.get(game);
+  if (!list) {
+    list = landMasses(game.terrain, game.width, game.height)
+      .filter((m) => m.length < SMALL_ISLAND)
+      .map((m) => {
+        let sx = 0;
+        let sy = 0;
+        for (const c of m) {
+          sx += c % game.width;
+          sy += Math.floor(c / game.width);
+        }
+        return { x: sx / m.length, y: sy / m.length, cell: m[0], radius: Math.sqrt(m.length) / 2 };
+      });
+    isles.set(game, list);
+  }
+  return list;
+}
+
 /**
  * Draws everything that moves or stands on the map: building icons, ships,
  * aircraft and missiles with the route ahead of them, contested fronts,
@@ -284,6 +318,25 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     ctx.fillStyle = color;
     ctx.fillText(text, x, y);
   };
+
+  // Islands under a dozen cells vanish when zoomed out: a ring keeps them findable (owner's colour, faint white if free).
+  if (cellPx < RING_BELOW_CELL_PX) {
+    if (strokeGame !== game) {
+      strokeGame = game;
+      ownerStroke.length = 0;
+    }
+    ctx.lineWidth = 1.5;
+    for (const isle of islesOf(game)) {
+      const px = corner.x + (isle.x + 0.5) * kx;
+      const py = corner.y + (isle.y + 0.5) * ky;
+      if (px < -20 || py < -20 || px > clientWidth + 20 || py > clientHeight + 20) continue;
+      const o = game.owner[isle.cell];
+      ctx.strokeStyle = o === NEUTRAL ? FREE_STROKE : (ownerStroke[o] ??= `rgb(${rgb(o)} / 95%)`);
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(4, isle.radius * cellPx + 3), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
 
   // Contested fronts the player is part of: the cells about to fall glow, with the forces at their centre.
   if (me >= 0) {

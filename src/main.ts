@@ -6,7 +6,8 @@ import type { CommandResult } from './core/commands';
 import type { DiplomaticStatus, Treaty } from './core/diplomacy';
 import type { Faction } from './core/faction';
 import { sanitizeNation, type NationProfile } from './core/nation';
-import { DIFFICULTY, NEUTRAL, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
+import { MIN_START_CELLS, DIFFICULTY, NEUTRAL, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
+import { nearestLand } from './core/snap';
 import { GridProjection } from './core/maps/projection';
 import { mapRegistry, validateMapPack } from './core/maps/registry';
 import type { MapPackDefinition } from './core/maps/types';
@@ -246,6 +247,17 @@ let room: string | null = null;
 let generation = 0;
 
 const me = () => session?.lockstep.me ?? null;
+
+/** A click on water next to land counts as a click on the land: within 2 cells or about 12 screen px. */
+function snapToLand(cell: number): number {
+  if (!session || cell < 0) return cell;
+  const { game, proj } = session;
+  const a = map.project(proj.lngLat(0, 0));
+  const b = map.project(proj.lngLat(1, 0));
+  const px = Math.max(0.01, Math.abs(b.x - a.x));
+  const land = nearestLand(game.terrain, game.width, game.height, cell, Math.max(2, Math.ceil(12 / px)));
+  return land < 0 ? cell : land;
+}
 
 // --- sound, help and the end of a game -------------------------------------------
 
@@ -1136,16 +1148,22 @@ map.on('click', (e) => {
   const s = session;
   const { game, proj } = s;
   const { lng, lat } = e.lngLat.wrap();
-  const cell = proj.cellAt(lng, lat);
+  let cell = proj.cellAt(lng, lat);
   if (cell < 0) return;
 
   const mine = me();
+  if (!mine || mode?.kind !== 'target' || mode.unit.carriesTroops) cell = snapToLand(cell); // missiles and warships may aim at water
   if (!mine) {
     if (spawning) return;
     spawning = true;
     order({ type: 'spawn', cell, nation }, (result) => {
       spawning = false;
-      return result === 'ok' ? 'Linksklick auf Nachbarland greift an, Rechtsklick öffnet das Menü.' : 'Hier ist kein freies Land für ein Startgebiet.';
+      if (result === 'ok') return 'Linksklick auf Nachbarland greift an, Rechtsklick öffnet das Menü.';
+      // Free land right here, but too little of it: say so instead of "no land".
+      const free = game.nearest(cell, 2, (c) => game.isFreeLand(c));
+      return free >= 0 && game.freeRegion(free, MIN_START_CELLS).length < MIN_START_CELLS
+        ? `Diese Insel ist zu klein für ein Startgebiet (mindestens ${MIN_START_CELLS} Felder).`
+        : 'Hier ist kein freies Land für ein Startgebiet.';
     });
     return;
   }
@@ -1233,14 +1251,14 @@ function openMenu(cell: number, x: number, y: number): void {
   const percent = () => Number(strength.value);
   const gold = (cost: number) => `${Math.ceil(cost)} Gold`;
 
-  const unitItem = (unit: UnitDefinition): RadialItem => ({
+  const unitItem = (unit: UnitDefinition, aim = unit.carriesTroops ? snapToLand(cell) : cell): RadialItem => ({
     icon: unit.icon,
     art: unitIconUrl(unit.id),
     label: unit.name,
-    hint: () => [gold(unitCost(game, mine.id, unit)), unit.carriesTroops ? `${percent()} % Truppen` : '', launchProblem(game, mine, unit, cell)].filter(Boolean).join(' · '),
-    enabled: () => !launchProblem(game, mine, unit, cell),
+    hint: () => [gold(unitCost(game, mine.id, unit)), unit.carriesTroops ? `${percent()} % Truppen` : '', launchProblem(game, mine, unit, aim)].filter(Boolean).join(' · '),
+    enabled: () => !launchProblem(game, mine, unit, aim),
     run: () =>
-      order({ type: 'launch', unit: unit.id, cell, percent: percent() }, (result) => {
+      order({ type: 'launch', unit: unit.id, cell: aim, percent: percent() }, (result) => {
         if (result === 'range' && unit.trade) return 'Kein fremder Hafen ist über See erreichbar.';
         return result === 'ok' ? `${unit.name}: Befehl erteilt.` : refusal(result);
       }),
@@ -1280,7 +1298,7 @@ function openMenu(cell: number, x: number, y: number): void {
           run: () => order({ type: 'rally', cell }, (result) => (result === 'ok' ? 'Sammelpunkt gesetzt.' : refusal(result))),
         },
         // Units that need no target: they stay at their base or find their own route.
-        ...unitRegistry.list().filter((u) => u.intercept && !u.auto).map(unitItem),
+        ...unitRegistry.list().filter((u) => u.intercept && !u.auto).map((u) => unitItem(u)),
       ],
     };
   } else {
@@ -1645,6 +1663,7 @@ function hearEvents(s: Session): void {
     const inView = p.x >= 0 && p.y >= 0 && p.x <= clientWidth && p.y <= clientHeight;
     // A nuclear blast is heard everywhere.
     play(EVENT_SOUND[e.type], inView ? 1 : e.type === 'nuke' ? 0.6 : 0.15);
+    if (e.type === 'repelled' && e.attack !== undefined && e.owner === me()?.id) toast(`Landung abgewehrt: ${e.attack.toLocaleString('de-DE')} Mann gegen ${e.defense?.toLocaleString('de-DE')} Verteidiger`);
   }
   s.heardTick = game.tick - 1;
 }
