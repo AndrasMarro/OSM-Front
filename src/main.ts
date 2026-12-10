@@ -1823,7 +1823,7 @@ function hearEvents(s: Session): void {
 }
 
 /** The territory canvas is repainted whenever the game moves, but handed to the GPU at most this often. */
-const UPLOAD_MS = 80;
+const UPLOAD_MS = 33;
 /** The HUD texts change slowly; this often is enough. */
 const HUD_MS = 200;
 let uploadPending = false;
@@ -1915,6 +1915,8 @@ function frame(now: number): void {
     dirty = false;
     repaint(session);
   }
+  // Conquered cells appear gradually over the tick instead of in one jump.
+  if (session.painter.advance(session.game)) uploadPending = true;
   // What the throttles held back goes out once its time has come, even if the game has stopped moving.
   if (uploadPending && now - lastUpload >= UPLOAD_MS) upload();
   if (hudPending && now - lastHud >= HUD_MS) {

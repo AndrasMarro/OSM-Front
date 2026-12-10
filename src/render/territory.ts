@@ -41,6 +41,8 @@ const OWNED_SHADE = [1, 1, 1.15, 0.82, 0.66, 1.3, 0.55, 1.4, 1];
 const FREE_TINT = [0, 0, pack(130, 125, 135, 110), pack(46, 120, 60, 95), pack(120, 98, 80, 125), pack(235, 160, 30, 170), pack(70, 70, 80, 170), pack(240, 248, 255, 150), 0];
 /** The whole grid is repainted at least this often, which is what lets expired fallout fade. */
 const FULL_REPAINT_TICKS = 100;
+/** A tick's flips are spread over this long (a bit under the 100 ms tick at 1x). */
+const REVEAL_MS = 90;
 /** Irradiated no-man's-land after a nuclear strike. */
 const FALLOUT_TINT = pack(150, 215, 40, 150);
 /** Free land a missile has burnt: charred, with ash flecks, until somebody takes it. */
@@ -61,6 +63,12 @@ export class TerritoryPainter {
   private dotted = new Uint8Array(0);
   /** Tick of the last repaint of the whole grid. */
   private fullAt = -Infinity;
+  /** The owners as shown on screen; lags `game.owner` by the cells still queued in `pending`. */
+  private shown = new Uint16Array(0);
+  private pending = new Int32Array(1024);
+  private pendingLen = 0;
+  private pendingAt = 0;
+  private revealed = 0;
 
   constructor(width: number, height: number) {
     this.canvas.width = width;
@@ -90,33 +98,113 @@ export class TerritoryPainter {
    * was nothing to do.
    */
   paint(game: Game): boolean {
-    const { owner, terrain, width: w, height: h, factions, fallout, scorched, tick } = game;
+    const { owner, width: w, height: h, factions, tick } = game;
     const box = game.takeChanges();
     let full = tick - this.fullAt >= FULL_REPAINT_TICKS;
-    if (this.border.length !== factions.length) {
+    if (this.border.length !== factions.length || this.shown.length !== owner.length) {
       this.buildPalette(factions);
       full = true;
     }
     if (!full && !box) return false;
-    if (full) this.fullAt = tick;
-    // One cell more on every side: a cell's border depends on its neighbours.
-    const x0 = full ? 0 : Math.max(0, box![0] - 1);
-    const y0 = full ? 0 : Math.max(0, box![1] - 1);
-    const x1 = full ? w - 1 : Math.min(w - 1, box![2] + 1);
-    const y1 = full ? h - 1 : Math.min(h - 1, box![3] + 1);
-    const { pixels, fill, border, dotted } = this;
-    const n = owner.length;
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0, i = y * w + x0; x <= x1; x++, i++) {
-        const o = owner[i];
-        if (o === 0) pixels[i] = fallout[i] > tick ? FALLOUT_TINT : scorched[i] ? ((x * 7 + y * 13) % 5 === 0 ? ASH_TINT : SCORCHED_TINT) : FREE_TINT[terrain[i]];
-        else {
-          const edge = (x > 0 && owner[i - 1] !== o) || (x < w - 1 && owner[i + 1] !== o) || (i >= w && owner[i - w] !== o) || (i < n - w && owner[i + w] !== o);
-          pixels[i] = edge && !(dotted[o] && (x + y) & 1) ? border[o] : fill[o * TERRAIN_COUNT + terrain[i]];
+    if (full) {
+      this.fullAt = tick;
+      this.shown = owner.slice();
+      this.pendingLen = 0;
+      this.pendingAt = 0;
+      this.drawRect(game, 0, 0, w - 1, h - 1);
+      return true;
+    }
+    // Never lag more than one tick behind: what is still pending shows now.
+    this.flush(game);
+    const { shown } = this;
+    for (let y = box![1]; y <= box![3]; y++) {
+      for (let x = box![0], i = y * w + x; x <= box![2]; x++, i++) {
+        if (shown[i] === owner[i]) continue;
+        if (this.pendingLen === this.pending.length) {
+          const bigger = new Int32Array(Math.max(1024, this.pending.length * 2));
+          bigger.set(this.pending);
+          this.pending = bigger;
         }
+        this.pending[this.pendingLen++] = i;
       }
     }
-    this.ctx.putImageData(this.image, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    // Shuffled, so the front creeps forward everywhere at once instead of a wipe running down the box each tick.
+    const p = this.pending;
+    for (let k = this.pendingLen - 1; k > 0; k--) {
+      const j = Math.floor(Math.random() * (k + 1));
+      const t = p[k];
+      p[k] = p[j];
+      p[j] = t;
+    }
+    this.pendingAt = 0;
+    this.revealed = performance.now();
+    // Fallout and the like in the box show at once; owner flips come in over the next frames.
+    this.drawRect(game, Math.max(0, box![0] - 1), Math.max(0, box![1] - 1), Math.min(w - 1, box![2] + 1), Math.min(h - 1, box![3] + 1));
+    this.reveal(game, this.pendingLen > 0 ? Math.ceil(this.pendingLen / 3) : 0);
     return true;
+  }
+
+  /** Called every frame: shows the next share of the pending flips. True if pixels changed. */
+  advance(game: Game): boolean {
+    if (this.pendingAt >= this.pendingLen) return false;
+    const now = performance.now();
+    const total = this.pendingLen;
+    const target = Math.min(total, Math.ceil((total * (now - this.revealed)) / REVEAL_MS));
+    if (target <= this.pendingAt) return false;
+    this.reveal(game, target - this.pendingAt);
+    return true;
+  }
+
+  private flush(game: Game): void {
+    if (this.pendingAt < this.pendingLen) this.reveal(game, this.pendingLen - this.pendingAt);
+    this.pendingLen = 0;
+    this.pendingAt = 0;
+  }
+
+  private reveal(game: Game, count: number): void {
+    if (count <= 0) return;
+    const { owner, width: w, height: h } = game;
+    const end = Math.min(this.pendingLen, this.pendingAt + count);
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let k = this.pendingAt; k < end; k++) {
+      const i = this.pending[k];
+      this.shown[i] = owner[i];
+      const x = i % w, y = (i - x) / w;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    // The cells are scattered over the box: repaint each with its four neighbours (their borders), then copy the box once.
+    for (let k = this.pendingAt; k < end; k++) {
+      const i = this.pending[k];
+      const x = i % w, y = (i - x) / w;
+      this.drawCell(game, i, x, y);
+      if (x > 0) this.drawCell(game, i - 1, x - 1, y);
+      if (x < w - 1) this.drawCell(game, i + 1, x + 1, y);
+      if (y > 0) this.drawCell(game, i - w, x, y - 1);
+      if (y < h - 1) this.drawCell(game, i + w, x, y + 1);
+    }
+    this.pendingAt = end;
+    x0 = Math.max(0, x0 - 1);
+    y0 = Math.max(0, y0 - 1);
+    this.ctx.putImageData(this.image, 0, 0, x0, y0, Math.min(w - 1, x1 + 1) - x0 + 1, Math.min(h - 1, y1 + 1) - y0 + 1);
+  }
+
+  private drawCell(game: Game, i: number, x: number, y: number): void {
+    const { terrain, width: w, fallout, scorched, tick } = game;
+    const owner = this.shown;
+    const o = owner[i];
+    if (o === 0) this.pixels[i] = fallout[i] > tick ? FALLOUT_TINT : scorched[i] ? ((x * 7 + y * 13) % 5 === 0 ? ASH_TINT : SCORCHED_TINT) : FREE_TINT[terrain[i]];
+    else {
+      const edge = (x > 0 && owner[i - 1] !== o) || (x < w - 1 && owner[i + 1] !== o) || (i >= w && owner[i - w] !== o) || (i < owner.length - w && owner[i + w] !== o);
+      this.pixels[i] = edge && !(this.dotted[o] && (x + y) & 1) ? this.border[o] : this.fill[o * TERRAIN_COUNT + terrain[i]];
+    }
+  }
+
+  private drawRect(game: Game, x0: number, y0: number, x1: number, y1: number): void {
+    const w = game.width;
+    for (let y = y0; y <= y1; y++) for (let x = x0, i = y * w + x0; x <= x1; x++, i++) this.drawCell(game, i, x, y);
+    this.ctx.putImageData(this.image, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
   }
 }
