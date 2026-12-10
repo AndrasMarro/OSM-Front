@@ -2,6 +2,30 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.3.0] – 2026-12-10 · Neue Welten
+
+- **Mars und Mond** als spielbare Karten: der Mars mit Ozean im Norden, Hellas-Meer und einem Wasser-Canyon im
+  Valles Marineris, der Mond mit den Maria als Meeren; Krater, Vulkane, Polkappen, Lavaröhren. Eigene Farben und
+  Geländenamen, keine Erdkarte darunter.
+- **Karten-Editor:** eigene Welten malen (Pinsel, Füllen, Startpunkte, Rückgängig), prüfen lassen, speichern, spielen,
+  exportieren und teilen – am Rechner und auf dem Handy.
+- **Landungen halten:** Schiffs- und Fallschirmlandungen auf Feindesland wurden bisher sofort zurückgegeben; jetzt halten
+  sie, und kleine Feindinseln lassen sich erobern.
+- **Kleine Inseln:** Start auf jeder freien Insel ab 4 Feldern, winzige Inseln bleiben spielbar, Klicks rasten auf nahe
+  Inseln ein, Ringe zeigen kleine Inseln beim Herauszoomen.
+- **Seekampf:** Routenvorschau mit Ankunftszeit beim Zielen, Schiffe passieren enge Meerengen, Küstenbunker beschießen
+  feindliche Schiffe, Kriegsschiffe kehren auf Befehl in den Hafen zurück und werden repariert; Geschossspuren,
+  Sinken, Trefferanzeige und Alarme.
+- **Nationen:** 14 antike Reiche (Ägypten bis Goldene Horde) und 26 Mars- und Mond-Kolonien mit eigenen Flaggen;
+  neue Doktrinen Luftmacht, Raketenprogramm und Handelsmacht.
+- **Einstellungen:** Gegnerzahl und Regeln werden gespeichert und lassen sich zurücksetzen; Gäste sehen im Raum die
+  Werte des Hosts; Versorgungslinien „Alle / Nur eigene / Aus“.
+- **Fabrik-Linien** gut lesbar: dunkle Kontur, Pfeile in Flussrichtung, Hervorhebung beim Überfahren.
+- **Mehrspieler:** kurze Verbindungsabbrüche beenden das Spiel nicht mehr; nach einem Neuladen geht es im laufenden
+  Spiel weiter; ein Banner zeigt Verbindungsabbruch und Aufholen.
+- **Leistung:** Karten-Texturen und HUD werden seltener neu gezeichnet; „Leistungsanzeige“ im Menü zeigt FPS und
+  Rechenzeit.
+
 ## [1.2.0] – 2026-11-28 · Großes Update
 
 - **Neues Hauptmenü** im Spiel-Stil und eine **Spiel-Einrichtung in vier Schritten**: Karte, Gegner, Regeln, Start.

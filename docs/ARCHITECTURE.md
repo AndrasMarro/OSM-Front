@@ -325,6 +325,11 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
     ausfallen oder Trystero-Nachrichten ablehnen). Kein TURN: hinter strengen NATs kann es scheitern.
   - `localTransport` – mit `?net=local` ein `BroadcastChannel` zwischen Tabs – für Entwicklung und Browser-Tests.
 - Die Lobby zeigt, wie verbunden wird („über den OSM-Front-Server“ bzw. „Peer-to-Peer, x von y Relays“).
+- **Wiedereinstieg (nur Relay):** Die Peer-Id ist ein Hash aus Browser-Schlüssel und Raum, bleibt also über einen Reload
+  gleich. Der Server wartet 30 s, bevor er ein `leave` meldet, und hebt Start, Gitter und alle Turns des Hosts auf; wer
+  neu verbindet, bekommt sie als `replay` und holt auf („Hole auf … (N Züge)“). Der Client verbindet bis 60 s mit
+  Backoff neu und zeigt den Zustand als Banner. `Lockstep` verwirft doppelte Turns und wartet bei Lücken. Ein Host-Reload
+  oder Host-Wechsel ist nicht vorgesehen (Konzept: `docs/konzept-matchmaking.md`).
 
 **Lobby:** „Raum erstellen“ setzt `#room=<id>`; wer den Link öffnet oder den Code (z. B. `0i6l90`) bzw. den ganzen Link
 ins Feld „Raum-Code“ tippt (`parseRoom()`), tritt bei. Der Raum-Code steht groß im Dialog, mit „Code kopieren“ und
@@ -368,13 +373,13 @@ läuft alles wie bisher aus dem `localStorage`.
 
 | Pfad | Inhalt |
 | --- | --- |
-| `src/core/` | Simulation: `game.ts` (Grid, Ticks, Fluten, Landungen, Hash), `commands.ts`, `diplomacy.ts`, `buildings.ts`, `units.ts`, `nation.ts` (Profil, Doktrinen), `registry.ts`, `ai.ts`, `faction.ts`, `nation-presets.ts` (Staaten und Reiche), `terrain.ts`, `rng.ts`, `setup.ts`, `testkit.ts` (Test-Helfer) |
-| `src/core/maps/` | `MapPackDefinition`, `MapRegistry`, Presets, Projektion, Rasterizer, `synth.ts` (Wald/Schiene), `cities.ts` (Weltstädte), `custom.ts` (Karte aus Bounding-Box) |
+| `src/core/` | Simulation: `game.ts` (Grid, Ticks, Fluten, Landungen, Hash), `commands.ts`, `diplomacy.ts`, `buildings.ts`, `units.ts`, `nation.ts` (Profil, Doktrinen), `registry.ts`, `ai.ts`, `faction.ts`, `nation-presets.ts` (Staaten und Reiche), `terrain.ts`, `rng.ts`, `setup.ts`, `snap.ts` (Klick auf nächstes Land), `testkit.ts` (Test-Helfer) |
+| `src/core/maps/` | `MapPackDefinition`, `MapRegistry`, Presets, Projektion, Rasterizer, `synth.ts` (Wald/Schiene), `cities.ts` (Weltstädte), `custom.ts` (Karte aus Bounding-Box), `planets.ts` (Mars/Mond-Generator), `edit.ts` (Pinsel, Füllen, Insel- und Kartenprüfung des Editors) |
 | `src/net/` | `lockstep.ts` (Host-Tick), `transport.ts` (Relay / trystero / BroadcastChannel), `lobby.ts` (Raum, Host, Namen, `parseRoom`), `account.ts` (Supabase: Anmeldung, Profil, Karten, Spiele, Rangliste, Freunde) |
 | `supabase/` | `schema.sql`: Tabellen, Sicht `leaderboard`, Zugriffsregeln – einmal im SQL-Editor von Supabase ausführen |
 | `src/osm/` | Terrain-Ableitung aus OSM-Kacheln und aus PNG-Masken; `countries.ts` (Ländermaske, Grenzlinien) |
-| `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost) |
-| `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, Dialog), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (Web-Audio-Effekte), `tutorial.ts` (Zustandsautomat des Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
+| `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `themes.ts` (Welten: Palette, Geländenamen, Boden), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost) |
+| `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, Dialog, Karten-Editor), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (Web-Audio-Effekte), `tutorial.ts` (Zustandsautomat des Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
 | `src/main.ts` | Karte, Start-Bildschirm, Lobby, HUD, Maus- und Tastensteuerung, Radialmenü, Tutorial-Führung, Alarme, Angebote, Spielschleife |
 | `.claude/commands/` | Projekt-Skills: `/verify` (Tests, Build, Browser, Doku, Commit) und `/add-content` (neue Gebäude/Einheiten/Karten) |
 
@@ -668,6 +673,33 @@ Bekannte Grenzen nach Version 1.2:
   startet deshalb der Besitzer selbst (einmal mit `all`).
 - Das Spiel-HUD ist weiter DOM-Code in `main.ts`; die Svelte-Umstellung betrifft Menüs und Dialoge.
 - Teile einer Karte jenseits ihres Ausschnitts (z. B. Russland östlich der Europa-Karte) enden an einer geraden Kante.
+
+### Version 1.3 – Neue Welten: Mars, Mond, Karten-Editor, Landungen, Inseln, Seekrieg, Wiedereinstieg (abgeschlossen)
+
+- [x] **Landungen** von See und aus der Luft halten (`smooth()` überspringt Brückenköpfe); drei Regressionstests.
+- [x] **Einstellungen:** Gegnerzahl gespeichert, „Zurücksetzen“, Gäste sehen die Werte des Hosts (`settings`-Nachricht),
+      Profil-Abgleich; Versorgungslinien „Alle/Nur eigene/Aus“ mit Kontur, Richtungspfeilen und Hover.
+- [x] **Mars und Mond** prozedural (`planets.ts`) mit Wasser, eigene Paletten und Geländenamen (`themes.ts`).
+- [x] **Karten-Editor:** Pinsel, Füllen, Spawns, Prüfung (Landmassen, Mini-Inseln), Vorlagen, Export als Maske.
+- [x] **Inseln:** freie Inseln ab 4 Zellen bekommen Stämme, Mini-Inseln bleiben beim Rastern erhalten, Klicks rasten auf
+      das nächste Land, abgewehrte Landungen melden Angriff gegen Verteidigung.
+- [x] **Seekrieg:** 8er-Nachbarschaft für Seewege, Küstensuche, Vorschau (`planLaunch`) mit Route und Landering,
+      Rückruf (`recall`), Küstenbatterie im Bunker (Reichweite 7, alle 10 Ticks), Reparatur im Hafen, Treffer und
+      Versenkung mit Effekt und Ton; Hotkeys `T` (Transport) und `K` (Kriegsschiff).
+- [x] **Nationen:** 14 antike Reiche, 26 Fantasy-Nationen, Doktrinen Luftmacht, Raketen, Handel.
+- [x] **Netz und Leistung:** Wiedereinstieg über das Relay (siehe Abschnitt 8), Textur-Uploads gedrosselt (~80 ms), HUD
+      ~5/s, „Leistungsanzeige“ im ☰-Menü.
+- [x] Geprüft mit 201 Vitest-Tests und im Browser: zwei Tabs über `?net=local` (Balkan, 3/5 Gegner) mit gleichem Hash
+      bei Tick 77; Mars allein mit Spawn, Leistungsanzeige (60 FPS, Sim 0,3–0,4 ms), 0 Konsolenfehler. Der
+      Wiedereinstieg wurde gegen ein lokales Relay (`wrangler dev`) geprüft: 5 s offline, danach gleicher Hash; Reload
+      und Rückkehr in den Raum.
+
+Bekannte Grenzen nach Version 1.3:
+
+- Beim Reload hing der Relay-Beitritt in 2 von 5 lokalen Läufen 30–40 s und fiel auf P2P zurück; Ursache unklar.
+- KI-Fraktionen haben weiterhin keine Doktrin.
+- Leistung nur unter SwiftShader (ohne GPU) gemessen; Touch mit zwei Fingern im Editor ungeprüft.
+- Das neue Relay muss neu ausgerollt werden; das alte bleibt kompatibel, kann aber keinen Wiedereinstieg.
 
 ## Welten (Themes): eine neue Welt hinzufügen
 

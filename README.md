@@ -55,8 +55,11 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 
 ## Was drin ist
 
-- **22 Karten** von der Welt über Afrika und den Nahen Osten bis Italien und Japan, dazu eigene Karten für jeden
+- **24 Karten** von der Welt über Afrika und den Nahen Osten bis Italien und Japan, dazu eigene Karten für jeden
   Ausschnitt der Erde.
+- **Mars und Mond:** zwei Fantasy-Welten mit Meeren, Kratern, Vulkanen und Polkappen – der Mars mit Ozean im Norden,
+  der Mond mit den Maria als Meeren.
+- **Karten-Editor:** eigene Welten malen, Startpunkte setzen, prüfen lassen, speichern, spielen und als Datei teilen.
   Gelände kommt aus OSM: Wasser, Städte, Wälder, Gebirge, Autobahnen, Schienen, Eis.
 - **Eigene Nation:** Name, Herrscher, Farben, Flagge aus dem Designer und eine Doktrin mit kleinem Bonus.
 - **Gegner:** KI-Nationen, die Wirtschaft, Marine, Luftwaffe und Raketen einsetzen und verhandeln; dazu
@@ -91,6 +94,7 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 | Ziehen (links oder Mitteltaste) | Karte verschieben |
 | `1`–`7` | Gebäude wählen – die Vorschau zeigt Reichweite und ob der Platz taugt; Linksklick baut, auf ein eigenes Gebäude derselben Art baut er es aus |
 | `8`, `9` | Bomber und Rakete zielen; Linksklick feuert |
+| `T`, `K` | Truppentransporter und Kriegsschiff zielen – die Vorschau zeigt Seeweg, Landepunkt und Ankunftszeit |
 | `Esc`, Rechtsklick | Bau- oder Zielmodus verlassen, Menü schließen |
 | `M`, `H` | Ton aus/an, Hilfe |
 
