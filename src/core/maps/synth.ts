@@ -7,14 +7,14 @@ import { Terrain } from '../terrain';
  */
 
 /** Integer hash of a lattice point to [0, 1). */
-function hash(x: number, y: number): number {
+export function hash(x: number, y: number): number {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 /** Smooth value noise in [0, 1). */
-function noise(x: number, y: number): number {
+export function noise(x: number, y: number): number {
   const xi = Math.floor(x);
   const yi = Math.floor(y);
   const sx = (x - xi) * (x - xi) * (3 - 2 * (x - xi));
