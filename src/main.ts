@@ -150,7 +150,7 @@ async function applyTheme(pack: MapPackDefinition | null, terrain?: Uint8Array):
   for (const id of baseLayers) map.setLayoutProperty(id, 'visibility', off ? 'none' : 'visible');
   map.setLayoutProperty('space', 'visibility', off ? 'visible' : 'none');
   if (off) map.setPaintProperty('space', 'background-color', themeOf(pack).space);
-  const key = off ? `${pack!.id}:${terrain ? 'game' : 'menu'}` : '';
+  const key = off ? `${pack!.id}:${terrain ? 'game' : 'menu'}:${pack!.terrain.type === 'mask' ? pack!.terrain.url.length : ''}` : '';
   if (key !== groundKey || terrain) {
     groundKey = key;
     if (map.getLayer('ground')) map.removeLayer('ground');
@@ -162,6 +162,13 @@ async function applyTheme(pack: MapPackDefinition | null, terrain?: Uint8Array):
     const proj = new GridProjection(pack!.bbox, pack!.grid.width);
     grid = menuTerrain.get(pack!.id) ?? generatePlanet(pack!.terrain.planet, proj.width, proj.height, pack!.terrain.seed);
     menuTerrain.set(pack!.id, grid);
+  }
+  if (!grid && pack!.terrain.type === 'mask') {
+    // An edited map keeps its id, so the cache is keyed by the mask too.
+    const cacheKey = key;
+    grid = menuTerrain.get(cacheKey) ?? (await loadTerrain(pack!, new GridProjection(pack!.bbox, pack!.grid.width)).catch(() => undefined));
+    if (grid) menuTerrain.set(cacheKey, grid);
+    if (groundKey !== key || map.getSource('ground')) return; // another map was picked meanwhile
   }
   if (!grid) return;
   const proj = new GridProjection(pack!.bbox, pack!.grid.width);

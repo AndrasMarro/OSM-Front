@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import type { MapPackDefinition } from '../../core/maps/types';
+  import { GridProjection } from '../../core/maps/projection';
   import { generatePlanet } from '../../core/maps/planets';
   import { hash } from '../../core/maps/synth';
   import { silhouette } from '../../osm/countries';
@@ -26,10 +27,42 @@
     return url;
   }
 
+  /** Editor maps: the mask decoded small, in the theme's palette. */
+  async function maskThumbnail(p: MapPackDefinition): Promise<string> {
+    if (p.terrain.type !== 'mask') return '';
+    const key = `${p.id}:${p.terrain.url.length}`;
+    let url = thumbs.get(key);
+    if (url) return url;
+    const img = new Image();
+    img.src = p.terrain.url;
+    await img.decode();
+    const gw = p.grid.width;
+    const gh = new GridProjection(p.bbox, gw).height;
+    const w = Math.min(192, gw);
+    const h = Math.max(1, Math.round((w * gh) / gw));
+    const read = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true })!;
+    read.imageSmoothingEnabled = false;
+    read.drawImage(img, 0, 0, w, h);
+    const px = read.getImageData(0, 0, w, h).data;
+    const grid = new Uint8Array(w * h);
+    for (let i = 0; i < grid.length; i++) grid[i] = px[i * 4];
+    const canvas = document.createElement('canvas');
+    paintGround(canvas, grid, w, h, themeOf(p), hash, false);
+    url = canvas.toDataURL();
+    thumbs.set(key, url);
+    return url;
+  }
+
   let { pack, selected, disabled, onselect }: { pack: MapPackDefinition; selected: boolean; disabled: boolean; onselect: () => void } = $props();
   // The outline needs the country data (loaded once for the whole menu); until then the tile shows its box.
   const outline = $derived(silhouette(pack));
-  const thumb = $derived(pack.terrain.type === 'planet' ? thumbnail(pack) : '');
+  let maskThumb = $state('');
+  $effect(() => {
+    const p = pack;
+    maskThumb = '';
+    if (p.terrain.type === 'mask' && (p.theme ?? 'earth') !== 'earth') void maskThumbnail(p).then((u) => p === pack && (maskThumb = u)).catch(() => {});
+  });
+  const thumb = $derived(pack.terrain.type === 'planet' ? thumbnail(pack) : maskThumb);
   const opts = $derived(optionsFor(pack));
 </script>
 

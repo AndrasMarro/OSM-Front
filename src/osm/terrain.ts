@@ -71,7 +71,7 @@ async function elevationPixels(t: Tile): Promise<Uint8ClampedArray> {
 }
 
 /** Terrain from a picture: one pixel per cell (scaled to the grid if it is not), red channel = terrain id. */
-async function maskTerrain(url: string, w: number, h: number): Promise<Uint8Array> {
+export async function maskTerrain(url: string, w: number, h: number): Promise<Uint8Array> {
   const bitmap = await createImageBitmap(await (await get(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
   ctx.imageSmoothingEnabled = false;

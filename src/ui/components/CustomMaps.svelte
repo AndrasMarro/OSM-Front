@@ -2,9 +2,10 @@
   import { packFromBBox } from '../../core/maps/custom';
   import type { BBox } from '../../core/maps/types';
   import { MAX_FILE_BYTES } from '../custom-maps';
-  import { actions, picker, ui } from '../store.svelte';
+  import { actions, locked, picker, ui } from '../store.svelte';
   import Icon from './Icon.svelte';
 
+  const editable = $derived(ui.mapId.startsWith('custom-edit-') && ui.maps.some((p) => p.id === ui.mapId));
   let name = $state('Meine Karte');
   let box = $state<BBox>([5, 45, 17, 55]);
   let width = $state(768);
@@ -33,6 +34,10 @@
   };
 </script>
 
+<div class="editor-row">
+  <button type="button" class="primary" disabled={locked()} onclick={() => (ui.editor = '')}><Icon name="brush" /> Karte erstellen</button>
+  {#if editable}<button type="button" disabled={locked()} onclick={() => (ui.editor = ui.mapId)}><Icon name="edit" /> Bearbeiten</button>{/if}
+</div>
 <details class="custom">
   <summary><Icon name="add" /> Neue Karte anlegen oder importieren</summary>
   <form onsubmit={create}>
@@ -61,6 +66,12 @@
 </details>
 
 <style>
+  .editor-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+  }
   .custom {
     margin-top: 8px;
     border: 1px dashed var(--line);

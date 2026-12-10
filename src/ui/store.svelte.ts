@@ -135,6 +135,8 @@ export const ui = $state({
   /** Which menu screen: the title with the main choices, or the setup of a new game. */
   screen: 'title' as Screen,
   picking: false,
+  /** The map editor overlay: null = closed, id = editing that map, '' = a new map. */
+  editor: null as string | null,
   rules: loadRules(),
   status: '',
   /** Terrain download: undefined = not loading, null = starting, 0..1 = progress. */
@@ -173,7 +175,7 @@ export const actions = {
   acceptOffer: (_offer: OfferView) => {},
   /** The current view of the background map, for a custom map's box. */
   viewBox: (): BBox => [0, 0, 0, 0],
-  addMap: (_pack: MapPackDefinition) => {},
+  addMap: (_pack: MapPackDefinition): boolean => true,
   clearMaps: () => {},
 };
 

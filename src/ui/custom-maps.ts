@@ -23,8 +23,8 @@ export function store(packs: MapPackDefinition[]): void {
   }
 }
 
-/** The pack as a file the player can keep, share and import again. The terrain travels inside it as a PNG mask. */
-export function exportPack(pack: MapPackDefinition, terrain: Uint8Array, width: number, height: number): void {
+/** Terrain as a PNG data URL, one pixel per cell, red channel = terrain id (what the 'mask' terrain source reads). */
+export function encodeMask(terrain: Uint8Array, width: number, height: number): string {
   const canvas = Object.assign(document.createElement('canvas'), { width, height });
   const ctx = canvas.getContext('2d')!;
   const image = ctx.createImageData(width, height);
@@ -33,7 +33,12 @@ export function exportPack(pack: MapPackDefinition, terrain: Uint8Array, width: 
     image.data[i * 4 + 3] = 255;
   }
   ctx.putImageData(image, 0, 0);
-  const full: MapPackDefinition = { ...pack, grid: { width }, terrain: { type: 'mask', url: canvas.toDataURL('image/png') } };
+  return canvas.toDataURL('image/png');
+}
+
+/** The pack as a file the player can keep, share and import again. The terrain travels inside it as a PNG mask. */
+export function exportPack(pack: MapPackDefinition, terrain: Uint8Array, width: number, height: number): void {
+  const full: MapPackDefinition = { ...pack, grid: { width }, terrain: { type: 'mask', url: encodeMask(terrain, width, height) } };
   const link = Object.assign(document.createElement('a'), {
     href: URL.createObjectURL(new Blob([JSON.stringify(full)], { type: 'application/json' })),
     download: `${pack.id}.osmfront.json`,

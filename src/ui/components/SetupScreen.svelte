@@ -1,6 +1,7 @@
 <script lang="ts">
   import { buildingRegistry } from '../../core/buildings';
   import type { Difficulty } from '../../core/game';
+  import { PRESETS } from '../../core/maps/presets';
   import { unitRegistry } from '../../core/units';
   import { buildingIconUrl, unitIconUrl } from '../../render/icons';
   import { actions, customRules, defaultRules, locked, maxOptions, optionsFor, playersFor, storeOptions, storeRules, ui } from '../store.svelte';
@@ -31,7 +32,7 @@
     ['Eigene Karten', 'edit', (id) => !presetIds.has(id)],
   ];
   const CONTINENTS = new Set(['World', 'Europe', 'Asia', 'Africa', 'Americas', 'NorthAmerica', 'SouthAmerica', 'Australia', 'Antarctica']);
-  const presetIds = new Set(ui.maps.map((p) => p.id));
+  const presetIds = new Set(PRESETS.map((p) => p.id));
   // svelte-ignore state_referenced_locally
   let category = $state(Math.max(0, CATEGORIES.findIndex(([, , has]) => has(ui.mapId))));
   const shown = $derived(ui.maps.filter((p) => CATEGORIES[category][2](p.id)));

@@ -2,6 +2,7 @@
   import AccountDialog from './components/AccountDialog.svelte';
   import LobbyDialog from './components/LobbyDialog.svelte';
   import NationDialog from './components/NationDialog.svelte';
+  import MapEditor from './components/MapEditor.svelte';
   import Icon from './components/Icon.svelte';
   import Offers from './components/Offers.svelte';
   import SetupScreen from './components/SetupScreen.svelte';
@@ -21,6 +22,7 @@
   <button type="button" class="primary take" onclick={takeView}><Icon name="check" /> Diesen Ausschnitt übernehmen</button>
 {/if}
 {#if !ui.menu}<Offers />{/if}
+{#if ui.editor !== null}<MapEditor />{/if}
 <NationDialog />
 <LobbyDialog />
 <AccountDialog />
