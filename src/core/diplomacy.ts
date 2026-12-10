@@ -14,6 +14,8 @@ export const TRAITOR_DEFENSE_PCT = 70;
 export const OFFER_TICKS = 300;
 /** Gold per tick each side earns from a trade agreement; a tribe pays a nation 1.5 times that as tribute. */
 export const TRADE_INCOME = 0.2;
+/** What a faction earns from `base` gold of trade or tribute: a trading doctrine adds its percent. */
+export const tradeGold = (f: { bonus: { tradeIncomePct: number } }, base: number): number => (base * (100 + f.bonus.tradeIncomePct)) / 100;
 
 /** A treaty offered to a player, who has to accept it; AIs answer at once. */
 export interface Offer {

@@ -49,8 +49,8 @@ describe('nation profiles', () => {
 });
 
 describe('doctrines', () => {
-  it('offers the four backgrounds, and none of them to AI factions', () => {
-    expect(doctrineRegistry.list().map((d) => d.id)).toEqual(['industry', 'navy', 'fortress', 'expansion']);
+  it('offers the seven backgrounds, and none of them to AI factions', () => {
+    expect(doctrineRegistry.list().map((d) => d.id)).toEqual(['industry', 'navy', 'fortress', 'expansion', 'airpower', 'missile', 'trade']);
     const g = world(60, 30);
     const ai = g.addFaction({ name: 'KI', type: 'AI_NATION' }, at(g, 30, 15))!;
     expect(ai.nation).toBeNull();

@@ -100,6 +100,100 @@ const historic: Record<string, string> = {
   ),
 };
 
+// --- ancient states: standards and emblem colours, drawn here ---------------
+const ring = (cx: number, cy: number, r: number, stroke: string, w = 1) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${stroke}" stroke-width="${w}"/>`;
+const rect = (x: number, y: number, w: number, h: number, fill: string) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
+const ankh = (cx: number, cy: number, s: number, fill: string) => `${ring(cx, cy - 4 * s, 3.2 * s, fill, 1.8 * s)}${rect(cx - 0.9 * s, cy - 1 * s, 1.8 * s, 11 * s, fill)}${rect(cx - 4.5 * s, cy + 2 * s, 9 * s, 1.8 * s, fill)}`;
+/** A sun disc between two spread wings. */
+const wingedDisc = (cx: number, cy: number, s: number, wing: string, disc: string) =>
+  `<g fill="${wing}"><path d="M${cx - 3 * s} ${cy}l${-14 * s} ${-3 * s}l${2 * s} ${3 * s}l${-3 * s} ${2 * s}l${3 * s} ${1 * s}l${-1 * s} ${3 * s}l${13 * s} ${-3 * s}z"/><path d="M${cx + 3 * s} ${cy}l${14 * s} ${-3 * s}l${-2 * s} ${3 * s}l${3 * s} ${2 * s}l${-3 * s} ${1 * s}l${1 * s} ${3 * s}l${-13 * s} ${-3 * s}z"/></g><circle cx="${cx}" cy="${cy}" r="${3.4 * s}" fill="${disc}"/>`;
+const wiphala = ['#d62828', '#f77f00', '#fcbf49', '#ffffff', '#4caf50', '#1d6fd1', '#7b2d9b'];
+
+Object.assign(historic, {
+  'h-egypt': svg(`<rect width="60" height="40" fill="#1e4fa0"/>${rect(0, 0, 60, 3, GOLD)}${rect(0, 37, 60, 3, GOLD)}${wingedDisc(30, 11, 0.8, GOLD, '#c8102e')}${ankh(30, 20, 1.15, GOLD)}`),
+  'h-assyria': svg(`<rect width="60" height="40" fill="#7a1f2b"/>${rect(0, 33, 60, 2, GOLD)}${wingedDisc(30, 17, 1.35, GOLD, '#fff3c4')}${ring(30, 17, 6, GOLD, 0.8)}<path d="M26 24l4 9l4-9z" fill="${GOLD}"/>`),
+  'h-hittites': svg(`<rect width="60" height="40" fill="#8c2f1b"/>${rays(30, 20, 20, 8, 17, GOLD)}${ring(30, 20, 7.5, GOLD, 1.6)}<circle cx="30" cy="20" r="3.8" fill="${GOLD}"/>`),
+  'h-achaemenid': svg(`<rect width="60" height="40" fill="#1b2f6b"/>${ring(30, 20, 16, GOLD, 0.9)}${eagle(30, 21, 11, GOLD)}`),
+  'h-han': svg(`<rect width="60" height="40" fill="#c4161c"/>${rect(0, 0, 60, 4, '#1a1a1a')}${rect(0, 36, 60, 4, '#1a1a1a')}<circle cx="30" cy="20" r="9" fill="${GOLD}"/><circle cx="30" cy="20" r="4" fill="#c4161c"/>${rays(30, 20, 12, 10, 14, '#1a1a1a')}`),
+  'h-maurya': svg(`<rect width="60" height="40" fill="#d9731a"/>${ring(30, 20, 11, '#1a237e', 1.4)}<circle cx="30" cy="20" r="2" fill="#1a237e"/>${Array.from({ length: 24 }, (_, i) => `<line x1="30" y1="20" x2="${(30 + Math.cos((i * Math.PI) / 12) * 10.5).toFixed(2)}" y2="${(20 + Math.sin((i * Math.PI) / 12) * 10.5).toFixed(2)}" stroke="#1a237e" stroke-width=".5"/>`).join('')}`),
+  // The wiphala: seven colours in diagonal bands.
+  'h-inca': svg(`<defs><clipPath id="w"><rect width="60" height="40"/></clipPath></defs><g clip-path="url(#w)"><g transform="rotate(-30 30 20)">${wiphala.map((c, i) => rect(-30, -20 + i * 11.5, 120, 11.6, c)).join('')}</g></g>`),
+  'h-aztec': svg(`<rect width="60" height="40" fill="#1f9e9a"/><circle cx="30" cy="20" r="13" fill="${GOLD}"/>${rays(30, 20, 16, 13, 18, '#c8102e')}${eagle(30, 21, 10, '#8b2500')}`),
+  'h-maya': svg(`<rect width="60" height="40" fill="#2e7d32"/><circle cx="30" cy="9" r="4.5" fill="${GOLD}"/>${[0, 1, 2, 3].map((i) => rect(14 + i * 3, 33 - i * 5, 32 - i * 6, 5, i % 2 ? '#e8d9a8' : GOLD)).join('')}${rect(27, 13, 6, 3, '#c8102e')}`),
+  // Mud-brick towers of the Sahel mosques on gold.
+  'h-mali': svg(`<rect width="60" height="40" fill="#d9a400"/>${[
+    [16, 14],
+    [30, 6],
+    [44, 14],
+  ]
+    .map(([x, y]) => `<path d="M${x - 5} 36V${y + 6}l5-${6}l5 6V36z" fill="#7a3b12"/><path d="M${x - 5} ${y + 12}h10M${x - 5} ${y + 20}h10" stroke="#d9a400" stroke-width=".8"/>`)
+    .join('')}${rect(0, 36, 60, 4, '#7a3b12')}`),
+  'h-aksum': svg(`<rect width="60" height="40" fill="#8b1a1a"/>${rect(26, 8, 8, 28, GOLD)}${rect(24, 34, 12, 3, GOLD)}${rect(28, 12, 4, 3, '#8b1a1a')}${rect(28, 19, 4, 3, '#8b1a1a')}${rect(28, 26, 4, 3, '#8b1a1a')}<circle cx="13" cy="11" r="4" fill="${GOLD}"/><path d="M47 7a5 5 0 1 0 0 8a4 4 0 0 1 0-8z" fill="${GOLD}"/>`),
+  // The winged lion of St Mark with the Gospel, on the red of the Serenissima.
+  'h-venice': svg(
+    `<rect width="60" height="40" fill="#c8102e"/><g fill="${GOLD}"><path d="M14 33V25q0-5 5-6l3-6q2-4 6-3q5 0 6 5l3 2h8q3 0 3 3v14h-4v-8h-4v8h-4v-8h-9v8h-4v-8h-5v8z"/><path d="M26 16q-6-11-14-10q6 2 8 10zM28 15q-2-11-8-12q8 0 11 11z"/><circle cx="29" cy="12" r="5.5" fill="none" stroke="${GOLD}" stroke-width=".7"/></g>${rect(10, 29, 9, 6, '#fff')}${rect(10, 31.5, 9, 0.8, '#c8102e')}`,
+  ),
+  'h-hanse': svg(bands('#d4181f', '#ffffff')),
+  // The tamga of the Jochids on gold.
+  'h-golden-horde': svg(`<rect width="60" height="40" fill="#d4a017"/>${ring(30, 14, 6, '#a31515', 2.2)}${rect(28.9, 20, 2.2, 14, '#a31515')}<path d="M20 22q10 6 20 0" fill="none" stroke="#a31515" stroke-width="2.2"/>${rect(19, 8, 2.2, 14, '#a31515')}${rect(38.8, 8, 2.2, 14, '#a31515')}`),
+});
+
+// --- fantasy colonies: Mars and Moon ---------------------------------------
+const gear = (cx: number, cy: number, r: number, fill: string, hole: string) =>
+  `${Array.from({ length: 8 }, (_, i) => `<rect x="${cx - r * 0.18}" y="${cy - r}" width="${r * 0.36}" height="${r * 0.55}" fill="${fill}" transform="rotate(${i * 45} ${cx} ${cy})"/>`).join('')}<circle cx="${cx}" cy="${cy}" r="${r * 0.75}" fill="${fill}"/><circle cx="${cx}" cy="${cy}" r="${r * 0.32}" fill="${hole}"/>`;
+const volcano = (cx: number, cy: number, r: number, fill: string, lava: string) =>
+  `<path d="M${cx - r} ${cy + r * 0.7}L${cx - r * 0.25} ${cy - r * 0.5}h${r * 0.5}L${cx + r} ${cy + r * 0.7}z" fill="${fill}"/><path d="M${cx - r * 0.25} ${cy - r * 0.5}q${r * 0.25} ${r * 0.3} ${r * 0.5} 0q${r * 0.1} ${-r * 0.5} ${-r * 0.25} ${-r * 0.9}q${-r * 0.35} ${r * 0.4} ${-r * 0.25} ${r * 0.9}z" fill="${lava}"/>`;
+const crescent = (cx: number, cy: number, r: number, fill: string, bg: string) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"/><circle cx="${cx + r * 0.4}" cy="${cy - r * 0.1}" r="${r * 0.85}" fill="${bg}"/>`;
+const crater = (cx: number, cy: number, r: number, fill: string, _bg: string) => `${ring(cx, cy, r, fill, r * 0.2)}<circle cx="${cx - r * 0.2}" cy="${cy + r * 0.15}" r="${r * 0.4}" fill="${fill}"/><circle cx="${cx + r * 0.3}" cy="${cy - r * 0.3}" r="${r * 0.22}" fill="${fill}"/>`;
+type Emblem = 'gear' | 'star' | 'volcano' | 'crescent' | 'crater';
+/** layout: 0 centre band, 1 vertical thirds, 2 diagonal, 3 canton, 4 border. */
+const colony = (layout: number, a: string, b: string, c: string, emblem: Emblem) => {
+  const [x, y, r] = layout === 3 ? [15, 11, 7.5] : [30, 20, layout === 0 ? 7 : 9];
+  // In a canton the emblem sits on colour b, so it takes the field's colour to stay readable.
+  if (layout === 3) c = a;
+  const mark = { gear: gear(x, y, r, c, layout === 0 ? b : a), star: star(x, y, r * 1.05, c), volcano: volcano(x, y, r, c, '#ff6a2b'), crescent: crescent(x, y, r, c, layout === 0 ? b : layout === 3 ? b : a), crater: crater(x, y, r, c, a) }[emblem];
+  const field = [
+    `${rect(0, 0, 60, 40, a)}${rect(0, 13, 60, 14, b)}`,
+    `${rect(0, 0, 60, 40, a)}${rect(20, 0, 20, 40, b)}`,
+    `${rect(0, 0, 60, 40, a)}<path d="M0 40L60 0V40z" fill="${b}"/>`,
+    `${rect(0, 0, 60, 40, a)}${rect(0, 0, 30, 22, b)}`,
+    `${rect(0, 0, 60, 40, b)}${rect(4, 4, 52, 32, a)}`,
+  ][layout];
+  return svg(field + mark);
+};
+const MARS = { rust: '#b7410e', ochre: '#cc7722', sand: '#e8c39e', white: '#ffffff', dark: '#6b2d0e' };
+const MOON = { grey: '#8a8f98', silver: '#c9ced6', navy: '#14213d', blue: '#1d3557', white: '#e8ecf1' };
+const { rust, ochre, sand, white, dark } = MARS;
+const { grey, silver, navy, blue } = MOON;
+Object.assign(historic, {
+  'f-tharsis': colony(2, rust, sand, dark, 'volcano'),
+  'f-elysium': colony(0, ochre, white, rust, 'volcano'),
+  'f-arabia': colony(1, '#d9a066', sand, dark, 'crescent'),
+  'f-noachis': colony(4, '#8c3b17', sand, white, 'crater'),
+  'f-syrtis-major': colony(0, '#5a2a14', ochre, white, 'gear'),
+  'f-terra-cimmeria': colony(3, '#a0522d', white, rust, 'star'),
+  'f-terra-sirenum': colony(2, '#c1440e', sand, white, 'star'),
+  'f-meridiani': colony(1, ochre, dark, white, 'star'),
+  'f-chryse': colony(4, '#e0a050', '#8c3b17', white, 'gear'),
+  'f-amazonis': colony(3, '#9c3d1b', sand, white, 'star'),
+  'f-promethei': colony(0, '#e8d5c0', rust, white, 'crater'),
+  'f-aeolis': colony(1, rust, ochre, white, 'volcano'),
+  'f-tempe': colony(2, '#d08a4a', white, dark, 'gear'),
+  'f-hesperia': colony(4, '#7a3414', sand, ochre, 'gear'),
+  'f-tycho': colony(0, grey, navy, silver, 'crater'),
+  'f-kopernikus': colony(1, silver, blue, white, 'crescent'),
+  'f-kepler': colony(2, navy, silver, white, 'star'),
+  'f-aristarchus': colony(4, '#e8ecf1', navy, navy, 'crater'),
+  'f-plato': colony(3, '#4a5568', silver, navy, 'crescent'),
+  'f-clavius': colony(0, blue, grey, white, 'crater'),
+  'f-fra-mauro': colony(1, grey, white, navy, 'star'),
+  'f-descartes': colony(2, silver, navy, white, 'crescent'),
+  'f-grimaldi': colony(4, '#2d3748', '#e2e8f0', silver, 'crater'),
+  'f-langrenus': colony(3, navy, grey, white, 'crescent'),
+  'f-petavius': colony(0, '#a0a7b3', blue, white, 'gear'),
+  'f-taurus-littrow': colony(1, blue, silver, white, 'star'),
+});
+
 if (verginaSun?.includes('<svg')) {
   const inner = verginaSun.replace(/<\?xml[^>]*>/, '').replace(/<svg\b/, '<svg x="12" y="2" width="36" height="36"');
   historic['h-macedon'] = svg(`<rect width="60" height="40" fill="#1f3f8f"/>${inner}`);

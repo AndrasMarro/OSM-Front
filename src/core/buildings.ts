@@ -1,4 +1,4 @@
-import { TRADE_INCOME } from './diplomacy';
+import { tradeGold, TRADE_INCOME } from './diplomacy';
 import { rulesOf } from './faction';
 import type { Game, RealCity } from './game';
 import { Registry } from './registry';
@@ -21,6 +21,8 @@ export interface BuildingDefinition {
   hp: number;
   /** Must stand next to WATER. */
   coastal?: boolean;
+  /** Which doctrine discount applies besides `coastal` (naval): airfields are 'air', silos 'missile'. */
+  arm?: 'air' | 'missile';
   /** Extra troop capacity and growth in percent (City). */
   capacity?: number;
   growthPct?: number;
@@ -80,9 +82,9 @@ buildingRegistry.register({ id: 'City', name: 'Stadt', icon: '⌂', cost: 600, h
 buildingRegistry.register({ id: 'Factory', name: 'Fabrik', icon: '⚙', cost: 500, hp: 4, income: 1, linkBonusPct: 50, supply: { radius: 14, pct: 25 } });
 buildingRegistry.register({ id: 'Bunker', name: 'Bunker', icon: '♜', cost: 400, hp: 6, fort: { radius: 8, defensePct: 200, slow: 4 } });
 buildingRegistry.register({ id: 'Port', name: 'Hafen', icon: '⚓', cost: 450, hp: 4, coastal: true });
-buildingRegistry.register({ id: 'Airfield', name: 'Fliegerhorst', icon: '✈', cost: 900, hp: 4 });
+buildingRegistry.register({ id: 'Airfield', name: 'Fliegerhorst', icon: '✈', cost: 900, hp: 4, arm: 'air' });
 // The silo is cheaper than the battery that stops its missiles.
-buildingRegistry.register({ id: 'MissileSilo', name: 'Raketensilo', icon: '☢', cost: 1000, hp: 5, magazine: { reload: 300 } });
+buildingRegistry.register({ id: 'MissileSilo', name: 'Raketensilo', icon: '☢', cost: 1000, hp: 5, arm: 'missile', magazine: { reload: 300 } });
 buildingRegistry.register({
   id: 'SAMSite',
   name: 'SAM-Stellung',
@@ -151,7 +153,8 @@ const LINK_SEARCH = 3000;
 export function price(g: Game, factionId: number, def: BuildingDefinition): number {
   let owned = 0;
   for (const b of g.buildings) if (b.owner === factionId && b.def === def) owned++;
-  const discount = def.coastal ? (g.factions[factionId]?.bonus.navalDiscountPct ?? 0) : 0;
+  const b = g.factions[factionId]?.bonus;
+  const discount = def.coastal ? (b?.navalDiscountPct ?? 0) : def.arm === 'air' ? (b?.airDiscountPct ?? 0) : def.arm === 'missile' ? (b?.missileDiscountPct ?? 0) : 0;
   return (def.cost * (2 + owned) * (100 - discount)) / 200;
 }
 
@@ -310,8 +313,8 @@ export function refreshEconomy(g: Game): void {
     if (!fa.alive || !fb.alive) continue;
     // Nation and tribe: the tribe pays tribute and is protected in return.
     const tribute = (payer: typeof fa, taker: typeof fa) => payer.type === 'AI_TRIBE' && taker.type !== 'AI_TRIBE';
-    fa.income += tribute(fb, fa) ? TRADE_INCOME * 1.5 : tribute(fa, fb) ? TRADE_INCOME / 2 : TRADE_INCOME;
-    fb.income += tribute(fa, fb) ? TRADE_INCOME * 1.5 : tribute(fb, fa) ? TRADE_INCOME / 2 : TRADE_INCOME;
+    fa.income += tradeGold(fa, tribute(fb, fa) ? TRADE_INCOME * 1.5 : tribute(fa, fb) ? TRADE_INCOME / 2 : TRADE_INCOME);
+    fb.income += tradeGold(fb, tribute(fa, fb) ? TRADE_INCOME * 1.5 : tribute(fb, fa) ? TRADE_INCOME / 2 : TRADE_INCOME);
     fa.protected ||= tribute(fa, fb);
     fb.protected ||= tribute(fb, fa);
   }

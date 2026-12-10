@@ -198,7 +198,8 @@ const chebyshev = (g: Game, a: number, b: number) =>
 
 /** What one unit of this type costs the faction: a naval doctrine makes ships cheaper. */
 export function unitCost(g: Game, factionId: number, def: UnitDefinition): number {
-  const discount = def.domain === 'sea' ? (g.factions[factionId]?.bonus.navalDiscountPct ?? 0) : 0;
+  const b = g.factions[factionId]?.bonus;
+  const discount = def.domain === 'sea' ? (b?.navalDiscountPct ?? 0) : def.domain === 'air' ? (b?.airDiscountPct ?? 0) : (b?.missileDiscountPct ?? 0);
   return (def.cost * (100 - discount)) / 100;
 }
 

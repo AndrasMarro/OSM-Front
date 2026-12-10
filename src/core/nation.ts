@@ -13,6 +13,12 @@ export interface DoctrineDefinition {
   factoryIncomePct?: number;
   /** Discount in percent on coastal buildings and ships. */
   navalDiscountPct?: number;
+  /** Discount in percent on airfields and air units. */
+  airDiscountPct?: number;
+  /** Discount in percent on missile silos and missiles. */
+  missileDiscountPct?: number;
+  /** Extra gold in percent from trade agreements and tribute. */
+  tradeIncomePct?: number;
   /** Extra strength in percent of the faction's forts. */
   fortDefensePct?: number;
   /** Extra population growth in percent. */
@@ -24,13 +30,16 @@ doctrineRegistry.register({ id: 'industry', name: 'Industriemacht', text: '+15 %
 doctrineRegistry.register({ id: 'navy', name: 'Seemacht', text: 'Häfen und Schiffe 20 % günstiger', navalDiscountPct: 20 });
 doctrineRegistry.register({ id: 'fortress', name: 'Festungsdoktrin', text: 'Bunker verteidigen 20 % stärker', fortDefensePct: 20 });
 doctrineRegistry.register({ id: 'expansion', name: 'Expansionsdrang', text: '+10 % Bevölkerungswachstum', growthPct: 10 });
+doctrineRegistry.register({ id: 'airpower', name: 'Luftmacht', text: 'Fliegerhorste und Flugzeuge 20 % günstiger', airDiscountPct: 20 });
+doctrineRegistry.register({ id: 'missile', name: 'Raketenprogramm', text: 'Silos und Raketen 15 % günstiger', missileDiscountPct: 15 });
+doctrineRegistry.register({ id: 'trade', name: 'Handelsmacht', text: '+30 % Gold aus Handel und Tribut', tradeIncomePct: 30 });
 
 /** The bonuses of a faction, with every field present. Factions without a doctrine have none. */
 export type Bonus = Required<Omit<DoctrineDefinition, 'id' | 'name' | 'text'>>;
-export const NO_BONUS: Bonus = { factoryIncomePct: 0, navalDiscountPct: 0, fortDefensePct: 0, growthPct: 0 };
+export const NO_BONUS: Bonus = { factoryIncomePct: 0, navalDiscountPct: 0, airDiscountPct: 0, missileDiscountPct: 0, tradeIncomePct: 0, fortDefensePct: 0, growthPct: 0 };
 export function bonusOf(doctrine: string | undefined): Bonus {
   const d = doctrineRegistry.get(doctrine ?? '');
-  return { factoryIncomePct: d?.factoryIncomePct ?? 0, navalDiscountPct: d?.navalDiscountPct ?? 0, fortDefensePct: d?.fortDefensePct ?? 0, growthPct: d?.growthPct ?? 0 };
+  return { factoryIncomePct: d?.factoryIncomePct ?? 0, navalDiscountPct: d?.navalDiscountPct ?? 0, airDiscountPct: d?.airDiscountPct ?? 0, missileDiscountPct: d?.missileDiscountPct ?? 0, tradeIncomePct: d?.tradeIncomePct ?? 0, fortDefensePct: d?.fortDefensePct ?? 0, growthPct: d?.growthPct ?? 0 };
 }
 
 /** The field: how the cloth is divided between the three colours. */
@@ -76,7 +85,7 @@ export const DEFAULT_NATION: NationProfile = {
 };
 
 /** Shape of a library flag id: an ISO code or `h-` plus a name. An id nobody knows shows the self-made design. */
-const FLAG_ID = /^([a-z]{2}|h-[a-z-]{2,24})$/;
+const FLAG_ID = /^([a-z]{2}|(h|f)-[a-z-]{2,24})$/;
 const MAX_NAME = 20;
 const text = (v: unknown, fallback: string) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME).trim() : '') || fallback;
 const color = (v: unknown, fallback: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : fallback);

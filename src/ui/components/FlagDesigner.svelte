@@ -28,11 +28,16 @@
     colors[i] = c;
     set({ colors });
   };
-  const presets = $derived(NATION_PRESETS.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase())));
-  const groups = $derived([
-    ['Historische Reiche', presets.filter((p) => p.category === 'historic')],
-    ['Heutige Staaten', presets.filter((p) => p.category === 'modern')],
-  ] as const);
+  const CATEGORIES = [
+    ['modern', 'Heute'],
+    ['historic', 'Historisch'],
+    ['ancient', 'Antike'],
+    ['fantasy', 'Fantasy'],
+  ] as const;
+  let category = $state<NationPreset['category']>(flag.preset?.startsWith('f-') ? 'fantasy' : flag.preset?.startsWith('h-') ? 'historic' : 'modern');
+  // A search looks through every category; without one the chosen category is shown.
+  const presets = $derived(NATION_PRESETS.filter((p) => (query.trim() ? p.name.toLowerCase().includes(query.trim().toLowerCase()) : p.category === category)));
+  const groups = $derived(CATEGORIES.map(([id, label]) => [label, presets.filter((p) => p.category === id)] as const));
 </script>
 
 <div class="designer">
@@ -42,7 +47,14 @@
   </div>
 
   {#if tab === 'library'}
-    <input class="search" type="search" placeholder="Staat oder Reich suchen …" bind:value={query} aria-label="Vorlage suchen" />
+    <input class="search" type="search" placeholder="Staat, Reich oder Kolonie suchen …" bind:value={query} aria-label="Vorlage suchen" />
+    {#if !query.trim()}
+      <div class="cats" role="tablist" aria-label="Kategorie">
+        {#each CATEGORIES as [id, label] (id)}
+          <button type="button" role="tab" class:on={category === id} aria-selected={category === id} onclick={() => (category = id)}>{label}</button>
+        {/each}
+      </div>
+    {/if}
     <div class="library">
       {#each groups as [label, list] (label)}
         {#if list.length}
@@ -121,6 +133,23 @@
 </div>
 
 <style>
+  .cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .cats button {
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .cats button.on {
+    border-color: var(--accent);
+    color: var(--text);
+  }
   .designer {
     display: grid;
     gap: 10px;
