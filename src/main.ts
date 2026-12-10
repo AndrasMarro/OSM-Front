@@ -33,7 +33,7 @@ import { mount } from 'svelte';
 import App from './ui/App.svelte';
 import { icon } from './ui/icons';
 import { exportPack, store as storeMaps, stored as storedMaps } from './ui/custom-maps';
-import { actions, optionsFor, storeNation, ui, withOptions, type OfferView } from './ui/store.svelte';
+import { actions, checkedSettings, mergeOptions, optionsFor, storeNation, storeOptions, storeRules, ui, withOptions, type OfferView } from './ui/store.svelte';
 import { Radial, type RadialItem, type RadialSpec } from './ui/radial';
 import { getVolume, play, played, setVolume, type Sound } from './ui/sound';
 import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
@@ -198,6 +198,39 @@ volumeSlider.addEventListener('input', () => {
   play('click');
 });
 showVolume();
+
+/** Which supply lines the map draws; a display preference of this player, so it is not part of a room's settings. */
+type SupplyMode = 'all' | 'own' | 'off';
+const SUPPLY_KEY = 'osm-front:supply-lines';
+const DEFAULT_VOLUME = 0.6;
+let supplyMode: SupplyMode = 'all';
+try {
+  const stored = localStorage.getItem(SUPPLY_KEY);
+  if (stored === 'all' || stored === 'own' || stored === 'off') supplyMode = stored;
+} catch {
+  // Storage disabled: the default.
+}
+function setSupplyMode(mode: SupplyMode, save = true): void {
+  supplyMode = mode;
+  for (const b of document.querySelectorAll<HTMLElement>('#supply-mode button')) b.setAttribute('aria-pressed', `${b.dataset.mode === mode}`);
+  if (!save) return;
+  dirty = true;
+  try {
+    localStorage.setItem(SUPPLY_KEY, mode);
+  } catch {
+    // Storage full: the choice holds for this visit.
+  }
+  saveSettings();
+}
+for (const b of document.querySelectorAll<HTMLElement>('#supply-mode button')) b.addEventListener('click', () => setSupplyMode(b.dataset.mode as SupplyMode));
+setSupplyMode(supplyMode, false);
+$('settings-reset').addEventListener('click', () => {
+  setVolume(DEFAULT_VOLUME);
+  unmuted = DEFAULT_VOLUME;
+  showVolume();
+  setSupplyMode('all');
+  play('click');
+});
 
 const help = $<HTMLDialogElement>('help');
 $('help-open').addEventListener('click', () => help.showModal());
@@ -411,6 +444,7 @@ function selectMap(id: string): void {
   ui.mapId = id;
   localStorage.setItem('osm-front:map', id);
   saveSettings();
+  publishSettings();
   flyToSelected();
 }
 
@@ -468,6 +502,7 @@ Object.assign(actions, {
     ui.difficulty = level;
     localStorage.setItem('osm-front:difficulty', level);
     saveSettings();
+    publishSettings();
   },
   setNation,
   createRoom: () => {
@@ -590,6 +625,8 @@ async function enterRoom(id: string): Promise<void> {
   }
   lobby = new Lobby(net, sessionStorage.getItem(hostKey(id)) === '1', nation);
   lobby.onChange = renderLobby;
+  lobby.onSettings = applyHostSettings;
+  publishSettings();
   // The host's game arrives as the map and the seed, followed by its terrain grid.
   let announced: { pack: MapPackDefinition; seed: number; difficulty: Difficulty } | null = null;
   net.on('start', (data, from) => {
@@ -631,10 +668,49 @@ setInterval(() => {
 
 // --- account: sign-in, synced profile, statistics, leaderboard, friends -----------
 
-/** Difficulty, last map and volume go with the account. */
+/** A guest shows the host's choices; they are not theirs to save. */
+const isGuest = () => ui.room !== null && !ui.lobby?.isHost;
+
+/** Difficulty, last map, volume, supply lines, house rules and the opponents per map go with the account. */
 function saveSettings(): void {
-  if (account.currentProfile()) account.saveProfile({ settings: { difficulty: ui.difficulty, map: ui.mapId, volume: getVolume() } });
+  if (!account.currentProfile() || isGuest()) return;
+  const rules = { startGold: ui.rules.startGold, incomePct: ui.rules.incomePct, growthPct: ui.rules.growthPct, disabled: [...ui.rules.disabled] };
+  account.saveProfile({ settings: { difficulty: ui.difficulty, map: ui.mapId, volume: getVolume(), supplyLines: supplyMode, rules, opponents: JSON.parse(JSON.stringify(ui.options)) } });
 }
+
+/** What the host decided, as the room sees it: plain data for the wire. */
+function publishSettings(): void {
+  if (!lobby?.isHost) return;
+  const o = selectedPack() ? ui.options[ui.mapId] : undefined;
+  lobby.publish({
+    map: ui.mapId,
+    difficulty: ui.difficulty,
+    rules: { startGold: ui.rules.startGold, incomePct: ui.rules.incomePct, growthPct: ui.rules.growthPct, disabled: [...ui.rules.disabled] },
+    opponents: o ? { nations: o.nations, tribes: o.tribes } : null,
+  });
+}
+
+/** The host's settings arrived: show them, in memory only - a guest's own saved choices stay untouched. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- untrusted; every field is checked below
+function applyHostSettings(data: any): void {
+  if (typeof data !== 'object' || data === null) return;
+  const pack = typeof data.map === 'string' ? mapRegistry.get(data.map) : undefined;
+  if (!pack) return;
+  const checked = checkedSettings({ rules: data.rules, opponents: data.opponents ?? undefined });
+  if (data.rules && !checked.rules) return;
+  if (data.opponents && !checked.opponents) return;
+  ui.mapId = pack.id;
+  if (data.difficulty in DIFFICULTY) ui.difficulty = data.difficulty;
+  if (checked.rules) ui.rules = checked.rules;
+  if (checked.opponents) ui.options[pack.id] = checked.opponents;
+  else delete ui.options[pack.id];
+  flyToSelected();
+}
+
+actions.settingsChanged = () => {
+  saveSettings();
+  publishSettings();
+};
 
 /** The account the profile was last merged with, so each sign-in merges once. */
 let synced: string | null = null;
@@ -648,7 +724,7 @@ function onAccount(p: account.Profile | null): void {
     if (p.nation) setNation(sanitizeNation(p.nation));
     else account.saveProfile({ nation });
     const settings = p.settings ?? {};
-    if (settings.difficulty && settings.difficulty in DIFFICULTY) {
+    if (settings.difficulty && settings.difficulty in DIFFICULTY && !isGuest()) {
       ui.difficulty = settings.difficulty;
       localStorage.setItem('osm-front:difficulty', ui.difficulty);
     }
@@ -656,11 +732,23 @@ function onAccount(p: account.Profile | null): void {
       setVolume(settings.volume);
       showVolume();
     }
+    if (settings.supplyLines === 'all' || settings.supplyLines === 'own' || settings.supplyLines === 'off') setSupplyMode(settings.supplyLines);
+    if (!isGuest()) {
+      const checked = checkedSettings({ rules: settings.rules });
+      if (checked.rules) {
+        ui.rules = checked.rules;
+        storeRules(checked.rules);
+      }
+      if (settings.opponents && typeof settings.opponents === 'object') {
+        for (const [id, o] of Object.entries(settings.opponents)) mergeOptions(ui.options, id, o);
+        storeOptions(JSON.parse(JSON.stringify(ui.options)));
+      }
+    }
     void account.loadMaps().then((packs) => {
       const online = new Set(packs.map((pack) => pack.id));
       for (const pack of packs) if (!mapRegistry.get(pack.id)) addMap(pack, false);
       for (const pack of mapRegistry.list()) if (!PRESET_IDS.has(pack.id) && !online.has(pack.id)) void account.saveMap(pack);
-      if (settings.map && mapRegistry.get(settings.map) && !session) selectMap(settings.map);
+      if (settings.map && mapRegistry.get(settings.map) && !session && !isGuest()) selectMap(settings.map);
       else saveSettings();
     });
     if (room) void account.announceRoom(room);
@@ -1545,7 +1633,7 @@ function frame(now: number): void {
     repaint(session);
   }
   drawLabels(labels, map, session.game, session.proj);
-  drawOverlay(labels, map, session.game, session.proj, { me: me()?.id ?? -1, selected: session.selected, ghost, hint: tutorialHint, cities: cityMarks }, now);
+  drawOverlay(labels, map, session.game, session.proj, { me: me()?.id ?? -1, selected: session.selected, ghost, hint: tutorialHint, cities: cityMarks, hover: hoverCell, supply: supplyMode }, now);
 }
 requestAnimationFrame(frame);
 

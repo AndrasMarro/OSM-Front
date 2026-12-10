@@ -1,6 +1,7 @@
 import type { Treaty } from '../core/diplomacy';
 import { DEFAULT_RULES, DIFFICULTY, type Difficulty, type Rules } from '../core/game';
 import { GridProjection } from '../core/maps/projection';
+import { mapRegistry, validateMapPack } from '../core/maps/registry';
 import type { BBox, MapPackDefinition } from '../core/maps/types';
 import { DEFAULT_NATION, sanitizeNation, type Flag, type NationProfile } from '../core/nation';
 import type { Profile } from '../net/account';
@@ -66,11 +67,26 @@ export function storeNation(nation: NationProfile): void {
 
 const storedLevel = localStorage.getItem('osm-front:difficulty') as Difficulty | null;
 
+/**
+ * Rules and opponents from storage, a peer or the account: untrusted, so they pass the map pack's own checks.
+ * Returns only the parts that are valid, cleaned to the known fields.
+ */
+export function checkedSettings(raw: { rules?: unknown; opponents?: unknown }): { rules?: Rules; opponents?: MapOptions } {
+  const probe = mapRegistry.list()[0];
+  const ok = (patch: object) => validateMapPack({ ...probe, ...patch } as MapPackDefinition).length === 0;
+  const out: { rules?: Rules; opponents?: MapOptions } = {};
+  const r = raw.rules as Rules | undefined;
+  if (r && ok({ rules: r })) out.rules = { ...DEFAULT_RULES, startGold: r.startGold, incomePct: r.incomePct, growthPct: r.growthPct, disabled: [...r.disabled] };
+  const o = raw.opponents as MapOptions | undefined;
+  if (o && ok({ opponents: o })) out.opponents = { nations: o.nations, tribes: o.tribes };
+  return out;
+}
+
 /** The house rules last used in this browser. */
 function loadRules(): Rules {
   try {
-    const r = JSON.parse(localStorage.getItem('osm-front:rules') ?? 'null');
-    if (r && typeof r === 'object') return { ...DEFAULT_RULES, ...r, disabled: Array.isArray(r.disabled) ? r.disabled.filter((id: unknown) => typeof id === 'string') : [] };
+    const r = checkedSettings({ rules: JSON.parse(localStorage.getItem('osm-front:rules') ?? 'null') }).rules;
+    if (r) return r;
   } catch {
     // Unreadable: the defaults.
   }
@@ -81,6 +97,34 @@ export function storeRules(rules: Rules): void {
     localStorage.setItem('osm-front:rules', JSON.stringify(rules));
   } catch {
     // Storage full or disabled: the rules hold for this visit.
+  }
+}
+export const defaultRules = (): Rules => ({ ...DEFAULT_RULES, disabled: [] });
+/** Do the rules differ from the defaults? Then the game is not a standard one. */
+export const customRules = (r: Rules): boolean => r.startGold !== 0 || r.incomePct !== 100 || r.growthPct !== 100 || r.disabled.length > 0;
+
+/** The opponents picked per map, as saved in this browser. */
+function loadOptions(): Record<string, MapOptions> {
+  const out: Record<string, MapOptions> = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null');
+    if (raw && typeof raw === 'object') for (const [id, o] of Object.entries(raw)) mergeOptions(out, id, o);
+  } catch {
+    // Unreadable: every map starts with its own numbers.
+  }
+  return out;
+}
+/** Adds one map's opponents if they are valid. */
+export function mergeOptions(into: Record<string, MapOptions>, id: string, o: unknown): void {
+  const checked = checkedSettings({ opponents: o }).opponents;
+  if (checked && id.length <= 100) into[id] = checked;
+}
+const OPTIONS_KEY = 'osm-front:opponents';
+export function storeOptions(options: Record<string, MapOptions>): void {
+  try {
+    localStorage.setItem(OPTIONS_KEY, JSON.stringify(options));
+  } catch {
+    // Storage full or disabled: the choice holds for this visit.
   }
 }
 export type Screen = 'title' | 'setup';
@@ -100,7 +144,7 @@ export const ui = $state({
   difficulty: storedLevel && storedLevel in DIFFICULTY ? storedLevel : ('normal' as Difficulty),
   mapId: localStorage.getItem('osm-front:map') ?? 'Europe',
   maps: [] as MapPackDefinition[],
-  options: {} as Record<string, MapOptions>,
+  options: loadOptions(),
   room: null as string | null,
   lobby: null as LobbyView | null,
   accounts: false,
@@ -122,6 +166,8 @@ export const actions = {
   selectMap: (_id: string) => {},
   setDifficulty: (_level: Difficulty) => {},
   setNation: (_nation: NationProfile) => {},
+  /** The host changed rules or opponents: save them, tell the account and the room. */
+  settingsChanged: () => {},
   createRoom: () => {},
   leaveRoom: () => {},
   acceptOffer: (_offer: OfferView) => {},
@@ -151,7 +197,7 @@ export const maxOptions = (pack: MapPackDefinition): MapOptions => {
 /** The pack with the chosen number of opponents (`createGame` counts them). The host sends it, so every peer plays the same. */
 export function withOptions(pack: MapPackDefinition, o: MapOptions): MapPackDefinition {
   const r = ui.rules;
-  const custom = r.startGold !== 0 || r.incomePct !== 100 || r.growthPct !== 100 || r.disabled.length > 0;
+  const custom = customRules(r);
   return {
     ...pack,
     ...(ui.options[pack.id] ? { opponents: { nations: o.nations, tribes: o.tribes } } : {}),

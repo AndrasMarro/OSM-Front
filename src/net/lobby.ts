@@ -19,6 +19,9 @@ export class Lobby {
   nation: NationProfile;
   /** Called whenever somebody joins, leaves or changes. */
   onChange: () => void = () => {};
+  /** The host's map, level, rules and opponents arrived. Untrusted: the receiver validates. */
+  onSettings: (data: unknown) => void = () => {};
+  private settings: unknown = null;
   private readonly claimsHost: boolean;
 
   constructor(net: Transport, claimsHost: boolean, nation: NationProfile) {
@@ -30,7 +33,13 @@ export class Lobby {
       this.roster.set(from, { nation: sanitizeNation(data?.nation), host: data?.host === true });
       this.onChange();
     });
-    net.onJoin = (peer) => this.hello(peer);
+    net.on('settings', (data, from) => {
+      if (from === this.hostId && !this.isHost) this.onSettings(data);
+    });
+    net.onJoin = (peer) => {
+      this.hello(peer);
+      if (this.isHost && this.settings) void this.net.send('settings', this.settings, peer);
+    };
     net.onLeave = (peer) => {
       if (this.roster.delete(peer)) this.onChange();
     };
@@ -53,6 +62,12 @@ export class Lobby {
     this.nation = nation;
     this.hello();
     this.onChange();
+  }
+
+  /** The host picked something: everybody else shows it. Newcomers get the latest on arrival. */
+  publish(settings: unknown): void {
+    this.settings = settings;
+    if (this.isHost) void this.net.send('settings', settings);
   }
 
   private hello(to?: string): void {

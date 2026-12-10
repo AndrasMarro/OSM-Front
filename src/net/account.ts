@@ -24,6 +24,9 @@ export interface Settings {
   difficulty?: Difficulty;
   map?: string;
   volume?: number;
+  supplyLines?: 'all' | 'own' | 'off';
+  rules?: { startGold: number; incomePct: number; growthPct: number; disabled: string[] };
+  opponents?: Record<string, { nations: number; tribes: number }>;
 }
 export interface GameRecord {
   map: string;

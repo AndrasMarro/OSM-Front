@@ -135,7 +135,7 @@ body {
 }
 #troops {
   position: absolute;
-  bottom: 84px;
+  bottom: 98px;
   left: 50%;
   display: grid;
   gap: 2px;
@@ -470,6 +470,27 @@ body {
 #game-menu button {
   text-align: left;
 }
+#game-menu .label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+#game-menu .seg {
+  display: flex;
+  gap: 4px;
+}
+#game-menu .seg button {
+  flex: 1;
+  padding: 6px 4px;
+  text-align: center;
+  white-space: nowrap;
+}
+#game-menu .seg button[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 20%, var(--panel-2));
+  color: var(--gold);
+}
 #banner,
 #toast {
   /* Messages must never swallow a click meant for the map underneath. */
@@ -481,12 +502,12 @@ body {
   text-align: center;
 }
 #banner {
-  bottom: 190px;
+  bottom: 204px;
   font-size: 1.15em;
   font-weight: 600;
 }
 #toast {
-  bottom: 146px;
+  bottom: 162px;
 }
 /* While the menu is open the map behind it drifts slowly. */
 body:has(.start) #map {
@@ -560,13 +581,25 @@ kbd {
   }
 }
 /* Small screens: the HUD gives the map its room back. */
+/* The map's credits sit above the hotbar instead of under it. */
+body:has(#hotbar:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) {
+  bottom: 84px;
+}
 @media (max-width: 720px) {
+  /* Stats and leaderboard sit side by side below the speed bar, not on top of it. */
   #hud {
-    width: 190px;
+    top: 56px;
+    width: 150px;
     font-size: 12px;
   }
+  body:has(#hotbar:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) {
+    bottom: 154px;
+  }
   #ranking {
-    width: 230px;
+    top: 56px;
+    right: 8px;
+    width: calc(100vw - 190px);
+    max-width: 230px;
   }
   #leaderboard button {
     grid-template-columns: 1.3em 1.6em minmax(0, 1fr) 4.2em;

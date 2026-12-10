@@ -51,6 +51,86 @@ export interface View {
   cities?: { cell: number; label: string }[];
   /** A place the tutorial points at: a pulsing circle of this many cells. */
   hint?: { cell: number; radius: number } | null;
+  /** Cell under the mouse, or -1: hovering a factory or a supplied building highlights its lines. */
+  hover?: number;
+  /** Which supply lines to draw; all by default. */
+  supply?: 'all' | 'own' | 'off';
+}
+
+/** The factory whose lines to highlight for a cell: the building there (or next to it) if it is a factory or is supplied by one; else -1. */
+function focusFactory(game: Game, cell: number): number {
+  if (cell < 0) return -1;
+  const w = game.width;
+  for (let d = 0; d < 10; d++) {
+    // The cell itself first, then its neighbours: a badge is bigger than one cell.
+    const c = d === 0 ? cell : cell + ((d - 1) % 3) - 1 + (Math.floor((d - 1) / 3) - 1) * w;
+    if (c < 0 || (d && Math.abs((c % w) - (cell % w)) > 1)) continue;
+    const b = game.buildingAt.get(c);
+    if (b) return b.def.supply ? b.cell : b.supplier;
+  }
+  return -1;
+}
+
+/** Supply line looks by class: foreign, own, highlighted. Casing under a bright core reads on light and dark ground. */
+const SUPPLY_STYLE = [
+  { casing: 'rgb(10 12 16 / 55%)', core: 'rgb(235 238 245 / 70%)', cw: 3, w: 1.4, gap: 18, size: 3 },
+  { casing: 'rgb(20 12 0 / 90%)', core: '#ffd45e', cw: 5, w: 2.6, gap: 16, size: 4 },
+  { casing: 'rgb(0 0 0 / 95%)', core: '#ffe58a', cw: 7.5, w: 4, gap: 18, size: 5 },
+] as const;
+
+/**
+ * One batched path per class (a line and its flow chevrons per building), stroked twice: casing, then core.
+ * No allocations: positions are computed inline from the grid's corner and cell size.
+ */
+function drawSupplyLines(ctx: CanvasRenderingContext2D, game: Game, me: number, onlyOwn: boolean, focus: number, ox: number, oy: number, kx: number, ky: number, now: number, vw: number, vh: number): void {
+  const w = game.width;
+  const margin = 300;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let cls = onlyOwn ? 1 : 0; cls < 3; cls++) {
+    const st = SUPPLY_STYLE[cls];
+    let any = false;
+    ctx.beginPath();
+    for (const b of game.buildings) {
+      if (b.supplier < 0) continue;
+      const klass = focus >= 0 && b.supplier === focus ? 2 : b.owner === me ? 1 : 0;
+      if (klass !== cls || (onlyOwn && b.owner !== me)) continue;
+      // From the factory (supplier) to the building it serves.
+      const x0 = ox + ((b.supplier % w) + 0.5) * kx;
+      const y0 = oy + (Math.floor(b.supplier / w) + 0.5) * ky;
+      const x1 = ox + ((b.cell % w) + 0.5) * kx;
+      const y1 = oy + (Math.floor(b.cell / w) + 0.5) * ky;
+      if (!((x0 > -margin && y0 > -margin && x0 < vw + margin && y0 < vh + margin) || (x1 > -margin && y1 > -margin && x1 < vw + margin && y1 < vh + margin))) continue;
+      any = true;
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      if (len < st.gap) continue;
+      const gap = Math.max(st.gap, len / 120);
+      const ux = (x1 - x0) / len;
+      const uy = (y1 - y0) / len;
+      const nx = -uy * st.size * 0.9;
+      const ny = ux * st.size * 0.9;
+      for (let c = ((now / 45) % gap) + st.size; c < len - st.size; c += gap) {
+        const tx = x0 + ux * c;
+        const ty = y0 + uy * c;
+        ctx.moveTo(tx - ux * st.size + nx, ty - uy * st.size + ny);
+        ctx.lineTo(tx, ty);
+        ctx.lineTo(tx - ux * st.size - nx, ty - uy * st.size - ny);
+      }
+    }
+    if (!any) continue;
+    // With a highlight, everything else steps back.
+    ctx.globalAlpha = focus >= 0 && cls !== 2 ? 0.25 : 1;
+    ctx.strokeStyle = st.casing;
+    ctx.lineWidth = st.cw;
+    ctx.stroke();
+    ctx.strokeStyle = st.core;
+    ctx.lineWidth = st.w;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** Below this many pixels per cell the map is seen from so far away that buildings shrink to dots. */
@@ -271,23 +351,10 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Supply lines: each factory to the buildings it serves - bright for the player's own, faint for others.
-  if (cellPx >= DOT_BELOW_CELL_PX) {
-    ctx.setLineDash([3, 4]);
-    ctx.lineDashOffset = -(now / 80) % 7;
-    for (const b of game.buildings) {
-      if (b.supplier < 0) continue;
-      const p = ofCell(b.cell);
-      const q = ofCell(b.supplier);
-      if (!visible(p, 300) && !visible(q, 300)) continue;
-      ctx.beginPath();
-      ctx.moveTo(q.x, q.y);
-      ctx.lineTo(p.x, p.y);
-      ctx.lineWidth = b.owner === me ? 2 : 1;
-      ctx.strokeStyle = b.owner === me ? 'rgb(255 212 94 / 80%)' : 'rgb(255 255 255 / 25%)';
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
+  // Supply lines: each factory to the buildings it serves, flowing from the factory.
+  if (cellPx >= DOT_BELOW_CELL_PX && view.supply !== 'off') {
+    const focusCell = view.selected >= 0 ? view.selected : (view.hover ?? -1);
+    drawSupplyLines(ctx, game, me, view.supply === 'own', focusFactory(game, focusCell), corner.x, corner.y, kx, ky, now, clientWidth, clientHeight);
   }
 
   // Buildings: a badge in the owner's colour - or, seen from far away where badges would only

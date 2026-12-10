@@ -50,7 +50,7 @@
   .offers {
     position: absolute;
     right: 12px;
-    bottom: 140px;
+    bottom: 164px;
     z-index: 5;
     display: grid;
     gap: 6px;

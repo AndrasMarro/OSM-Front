@@ -28,6 +28,13 @@
           <div class="drop">
             <label for="volume"><span data-icon="volume_up"></span> Lautstärke <output id="volume-value" for="volume"></output></label>
             <input id="volume" type="range" min="0" max="100" step="5" />
+            <span class="label"><span data-icon="hub"></span> Versorgungslinien</span>
+            <div id="supply-mode" class="seg" role="group" aria-label="Versorgungslinien">
+              <button type="button" data-mode="all">Alle</button>
+              <button type="button" data-mode="own">Nur eigene</button>
+              <button type="button" data-mode="off">Aus</button>
+            </div>
+            <button id="settings-reset" type="button"><span data-icon="restart_alt"></span> Zurücksetzen</button>
             <button id="help-open" type="button"><span data-icon="help"></span> Hilfe <kbd>H</kbd></button>
             <button id="export-map" type="button"><span data-icon="download"></span> Karte exportieren</button>
             <button id="to-menu" type="button"><span data-icon="home"></span> Zum Hauptmenü</button>

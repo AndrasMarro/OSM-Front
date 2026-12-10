@@ -3,7 +3,7 @@
   import type { Difficulty } from '../../core/game';
   import { unitRegistry } from '../../core/units';
   import { buildingIconUrl, unitIconUrl } from '../../render/icons';
-  import { actions, locked, maxOptions, optionsFor, playersFor, storeRules, ui } from '../store.svelte';
+  import { actions, customRules, defaultRules, locked, maxOptions, optionsFor, playersFor, storeOptions, storeRules, ui } from '../store.svelte';
   import CustomMaps from './CustomMaps.svelte';
   import DifficultyIcon from './DifficultyIcon.svelte';
   import Icon from './Icon.svelte';
@@ -53,12 +53,18 @@
   const max = $derived(pack ? maxOptions(pack) : null);
   const isLocked = $derived(locked());
   const setOpt = (key: 'nations' | 'tribes', value: number) => {
-    if (pack && opts) ui.options[pack.id] = { ...opts, [key]: value };
+    if (!pack || !opts) return;
+    ui.options[pack.id] = { ...opts, [key]: value };
+    storeOptions($state.snapshot(ui.options));
+    actions.settingsChanged();
   };
   const setRule = (patch: Partial<typeof ui.rules>) => {
     ui.rules = { ...ui.rules, ...patch };
     storeRules($state.snapshot(ui.rules));
+    actions.settingsChanged();
   };
+  const custom = $derived(customRules(ui.rules));
+  const guest = $derived(ui.room !== null && !ui.lobby?.isHost);
   const toggle = (id: string) => setRule({ disabled: ui.rules.disabled.includes(id) ? ui.rules.disabled.filter((d) => d !== id) : [...ui.rules.disabled, id] });
   const index = $derived(STEPS.findIndex(([s]) => s === step));
   const playLabel = $derived(ui.room === null ? 'Spiel starten' : ui.lobby?.isHost ? 'Spiel für alle starten' : 'Warte auf den Host');
@@ -82,7 +88,7 @@
       {/each}
     </nav>
 
-    {#if isLocked && ui.room !== null}<p class="note"><Icon name="info" /> Karte, Gegner und Regeln wählt der Host des Raums.</p>{/if}
+    {#if guest}<p class="note"><Icon name="info" /> Vom Host festgelegt: Karte, Schwierigkeit, Gegner und Regeln.</p>{/if}
 
     <div class="content">
       {#if step === 'map'}
@@ -146,8 +152,10 @@
             <Toggle on={!ui.rules.disabled.includes(s.id)} art={s.art} label={s.label} disabled={isLocked} ontoggle={() => toggle(s.id)} />
           {/each}
         </div>
+        <button type="button" class="reset" disabled={isLocked || !custom} onclick={() => setRule(defaultRules())}><Icon name="restart_alt" /> Standard wiederherstellen</button>
       {:else}
         <h2>Bereit?</h2>
+        {#if custom}<p class="custom"><Icon name="tune" /> Eigene Regeln aktiv</p>{/if}
         <dl class="summary">
           <dt><Icon name="map" /> Karte</dt>
           <dd>{pack?.name ?? '–'}</dd>
@@ -187,8 +195,8 @@
     pointer-events: none;
   }
   .panel {
-    display: grid;
-    grid-template-rows: auto auto auto 1fr auto;
+    display: flex;
+    flex-direction: column;
     width: min(100%, 600px);
     height: 100%;
     box-sizing: border-box;
@@ -249,6 +257,7 @@
     color: var(--gold);
   }
   .content {
+    flex: 1;
     min-height: 0;
     padding-right: 4px;
     overflow-y: auto;
@@ -415,6 +424,20 @@
   }
   .muted {
     color: var(--muted);
+  }
+  .reset {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .custom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 12px;
+    color: var(--gold);
+    font-weight: 600;
   }
   @media (max-width: 640px) {
     .levels {
