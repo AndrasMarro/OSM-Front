@@ -17,6 +17,9 @@ export interface Transport {
   leave(): void;
   /** How many of the relays that introduce peers to each other are reachable, if the transport uses any. */
   relays?(): { open: number; total: number };
+  /** Relay only: whether the connection is up, being re-established (nobody is reported gone meanwhile) or given up. */
+  status?: 'connected' | 'reconnecting' | 'lost';
+  onStatus?: (status: 'connected' | 'reconnecting' | 'lost') => void;
   /** How the players are connected, for the lobby: through the relay server or peer to peer. */
   readonly kind: 'server' | 'p2p' | 'local';
 }
@@ -116,26 +119,53 @@ function fromBase64(text: string): Uint8Array {
   return bytes;
 }
 
+/** Reconnect backoff in ms: 0.5, 1, 2, 4, then 8 s; and how long the transport keeps trying before it gives up. */
+const BACKOFF_MS = [500, 1000, 2000, 4000, 8000];
+const RECONNECT_GIVE_UP_MS = 60_000;
+
+export type NetStatus = 'connected' | 'reconnecting' | 'lost';
+
+/** A random secret per room and tab (sessionStorage survives a reload): the relay derives the peer id from it. */
+function roomKey(roomId: string): string {
+  const name = `osm-front:key:${roomId}`;
+  try {
+    const known = sessionStorage.getItem(name);
+    if (known) return known;
+    const fresh = crypto.randomUUID();
+    sessionStorage.setItem(name, fresh);
+    return fresh;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
 /**
  * Through our relay server (`relay/worker.js`, a Cloudflare Worker): one WebSocket per player,
  * the server forwards every message to the others. Works on any network that allows HTTPS,
  * where peer-to-peer WebRTC can fail behind strict routers. Rejects if the server does not answer.
+ * If the socket drops later it reconnects with the same key (same peer id); the relay replays the game log.
+ * Nobody is reported as gone (`onLeave`) until the transport gives up after RECONNECT_GIVE_UP_MS.
  */
 export function relayTransport(baseUrl: string, roomId: string): Promise<Transport> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`${baseUrl.replace(/^http/, 'ws').replace(/\/$/, '')}/room/${encodeURIComponent(roomId)}`);
+    const url = `${baseUrl.replace(/^http/, 'ws').replace(/\/$/, '')}/room/${encodeURIComponent(roomId)}?key=${encodeURIComponent(roomKey(roomId))}`;
     const handlers = new Map<string, Handler>();
     const known = new Set<string>();
     /** Binary messages in transit: the chunks received so far, per sender and message. */
     const partial = new Map<string, string[]>();
+    let ws: WebSocket;
     let selfId = '';
     let next = 0;
-    const timer = setTimeout(() => {
-      ws.close();
-      reject(new Error('relay did not answer'));
-    }, RELAY_TIMEOUT_MS);
-    const transport: Transport = {
+    let resolved = false;
+    let closed = false;
+    let attempt = 0;
+    let downSince = 0;
+    /** The newest game number seen; a replay of the same game only needs its turns again (Lockstep drops repeats). */
+    let gen = 0;
+    const transport: Transport & { status: NetStatus; onStatus: (status: NetStatus) => void } = {
       kind: 'server',
+      status: 'connected',
+      onStatus: () => {},
       get selfId() {
         return selfId;
       },
@@ -152,27 +182,29 @@ export function relayTransport(baseUrl: string, roomId: string): Promise<Transpo
       on: (type, handler) => void handlers.set(type, handler),
       onJoin: () => {},
       onLeave: () => {},
-      leave: () => ws.close(1000, 'bye'),
+      leave: () => {
+        closed = true;
+        ws.close(1000, 'bye');
+      },
       relays: () => ({ open: ws.readyState === WebSocket.OPEN ? 1 : 0, total: 1 }),
     };
-    ws.onmessage = ({ data }) => {
-      let m;
-      try {
-        m = JSON.parse(data);
-      } catch {
-        return;
-      }
-      if (m.t === 'welcome') {
-        clearTimeout(timer);
-        selfId = m.id;
-        for (const peer of m.peers) known.add(peer);
-        resolve(transport);
-        for (const peer of m.peers) transport.onJoin(peer);
-        return;
-      }
+    const setStatus = (status: NetStatus) => {
+      if (transport.status === status) return;
+      transport.status = status;
+      transport.onStatus(status);
+    };
+    const giveUp = () => {
+      if (!closed) setStatus('lost'); // a deliberate leave() is not a loss
+      for (const peer of known) transport.onLeave(peer);
+      known.clear();
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- relay messages are untrusted; checked below
+    const dispatch = (m: any) => {
       if (m.t === 'join') {
-        known.add(m.id);
-        transport.onJoin(m.id);
+        if (typeof m.id === 'string' && !known.has(m.id)) {
+          known.add(m.id);
+          transport.onJoin(m.id);
+        }
         return;
       }
       if (m.t === 'leave') {
@@ -197,13 +229,88 @@ export function relayTransport(baseUrl: string, roomId: string): Promise<Transpo
         handlers.get(m.type)?.(whole, m.from, m.meta);
       } else handlers.get(m.type)?.(m.data, m.from, m.meta);
     };
-    ws.onerror = () => {
-      clearTimeout(timer);
-      reject(new Error('relay unreachable'));
+    const connect = () => {
+      const socket = (ws = new WebSocket(url));
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      if (!resolved)
+        timer = setTimeout(() => {
+          socket.close();
+          reject(new Error('relay did not answer'));
+        }, RELAY_TIMEOUT_MS);
+      socket.onmessage = ({ data }) => {
+        if (socket !== ws) return;
+        let m;
+        try {
+          m = JSON.parse(data);
+        } catch {
+          return;
+        }
+        if (m.t === 'welcome') {
+          clearTimeout(timer);
+          if (!Array.isArray(m.peers)) return;
+          if (!resolved) {
+            selfId = m.id;
+            for (const peer of m.peers) known.add(peer);
+            resolved = true;
+            resolve(transport);
+            for (const peer of m.peers) transport.onJoin(peer);
+            return;
+          }
+          // A reconnect: an id that changed (relay without keys) means the old identity is gone for good.
+          if (m.id !== selfId) {
+            giveUp();
+            closed = true;
+            socket.close();
+            return;
+          }
+          attempt = 0;
+          downSince = 0;
+          setStatus('connected');
+          const now = new Set<string>(m.peers);
+          for (const peer of [...known]) if (!now.has(peer)) (known.delete(peer), transport.onLeave(peer));
+          for (const peer of now) if (!known.has(peer)) (known.add(peer), transport.onJoin(peer));
+          return;
+        }
+        if (m.t === 'replay') {
+          if (!Array.isArray(m.messages)) return;
+          for (const sub of m.messages) {
+            if (typeof sub !== 'object' || sub === null) continue;
+            // The same game again: start and grid are already here, only turns may have been missed.
+            if (typeof sub.gen === 'number') {
+              if (sub.gen < gen || (sub.gen === gen && sub.type !== 'turn')) continue;
+              gen = sub.gen;
+            }
+            dispatch(sub);
+          }
+          return;
+        }
+        if (typeof m.gen === 'number' && m.gen > gen) gen = m.gen;
+        dispatch(m);
+      };
+      socket.onerror = () => {
+        if (!resolved) {
+          clearTimeout(timer);
+          reject(new Error('relay unreachable'));
+        }
+      };
+      socket.onclose = () => {
+        clearTimeout(timer);
+        if (socket !== ws || !resolved) return;
+        if (closed) {
+          giveUp();
+          return;
+        }
+        if (!downSince) downSince = Date.now();
+        setStatus('reconnecting');
+        retry();
+      };
     };
-    ws.onclose = () => {
-      for (const peer of known) transport.onLeave(peer);
-      known.clear();
+    const retry = () => {
+      if (closed) return;
+      const wait = BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)];
+      if (Date.now() - downSince + wait > RECONNECT_GIVE_UP_MS) return giveUp();
+      setTimeout(connect, wait);
     };
+    connect();
   });
 }

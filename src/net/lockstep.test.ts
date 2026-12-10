@@ -197,14 +197,60 @@ describe('lockstep', () => {
     expect(bob.game.hash()).toBe(host.game.hash());
   });
 
-  it('notices a lost turn', () => {
+  it('waits for a missing turn instead of playing on', () => {
     const { net, host, bob, play } = room();
     play(3);
     net.host.send('turn', { n: 7, steps: 1, cmds: [] }, 'bob');
     bob.pump();
-    expect(bob.desynced).toBe(true);
+    expect(bob.desynced).toBe(false);
     expect(bob.game.tick).toBe(3);
+    expect(bob.behind).toBe(1);
     expect(host.desynced).toBe(false);
+  });
+
+  it('drops turns it already played when the relay replays the log', () => {
+    const { net, host, bob } = room();
+    const log: unknown[] = [];
+    const real = net.host.send;
+    net.host.send = (type, data, to, meta) => (type === 'turn' && log.push(structuredClone(data)), real(type, data, to, meta));
+    for (let i = 0; i < 20; i++) host.turn(1);
+    bob.pump();
+    expect(bob.game.tick).toBe(20);
+    for (const t of [...log]) real('turn', t, 'bob'); // the whole log again
+    for (let i = 0; i < 5; i++) host.turn(1);
+    bob.pump();
+    expect(bob.desynced).toBe(false);
+    expect(bob.game.tick).toBe(25);
+    expect(bob.game.hash()).toBe(host.game.hash());
+  });
+
+  it('puts turns that arrive out of order into order, and a fresh client plays the whole log', () => {
+    const { net, host, bob } = room();
+    const log: unknown[] = [];
+    const real = net.host.send;
+    net.host.send = (type, data, to, meta) => (type === 'turn' && log.push(structuredClone(data)), real(type, data, to, meta));
+    for (let i = 0; i < 30; i++) host.turn(1);
+    const late = new Lockstep(newGame(), net.bob, 'host'); // a reloaded page: same peer, no game yet
+    for (const t of [...log].reverse()) net.host.send('turn', t, 'bob');
+    for (const t of log.slice(0, 5)) net.host.send('turn', t, 'bob'); // and some twice
+    late.pump();
+    expect(late.desynced).toBe(false);
+    expect(late.game.tick).toBe(30);
+    expect(late.game.hash()).toBe(host.game.hash());
+    expect(bob.game.tick).toBe(0);
+  });
+
+  it('plays catch-up turns within a time budget per frame', () => {
+    const { host, bob } = room();
+    for (let i = 0; i < 3000; i++) host.turn(1);
+    expect(bob.behind).toBe(3000);
+    expect(bob.pump(0)).toBe(true);
+    expect(bob.game.tick).toBe(1); // at least one turn per call
+    let frames = 1;
+    while (bob.behind > 0) (bob.pump(1), frames++);
+    expect(frames).toBeGreaterThan(1);
+    expect(bob.game.tick).toBe(3000);
+    expect(bob.game.hash()).toBe(host.game.hash());
   });
 
   it('runs a game without a network the same way', () => {

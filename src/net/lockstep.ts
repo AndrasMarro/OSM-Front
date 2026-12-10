@@ -32,6 +32,10 @@ const MAX_STEPS = 10;
 const HASH_EVERY = 50;
 /** Commands the host takes from one peer per turn; more than that is a flood. */
 const MAX_COMMANDS = 50;
+/** Turns a client keeps waiting; a replay of a long game arrives in a burst. */
+const MAX_INBOX = 200_000;
+/** Milliseconds per frame a client may spend playing catch-up turns. */
+const PUMP_BUDGET_MS = 8;
 
 /**
  * Host-tick lockstep. Every peer runs the same deterministic game. Players
@@ -72,7 +76,7 @@ export class Lockstep {
       });
     } else {
       net!.on('turn', (turn, from) => {
-        if (from === hostId) this.inbox.push(turn);
+        if (from === hostId && this.inbox.length < MAX_INBOX && turn && typeof turn.n === 'number') this.inbox.push(turn);
       });
     }
   }
@@ -127,13 +131,35 @@ export class Lockstep {
     return true;
   }
 
-  /** Client: plays every turn that has arrived. Returns whether the game moved. */
-  pump(): boolean {
+  /** Turns received but not yet played (a client that is catching up). */
+  get behind(): number {
+    return this.inbox.length;
+  }
+
+  /**
+   * Client: plays the turns that have arrived, in order, for at most `budgetMs` (the rest waits for the next frame).
+   * Repeats (a replayed log) are dropped; a turn that arrives early waits until the ones before it are here.
+   * Returns whether the game moved.
+   */
+  pump(budgetMs = PUMP_BUDGET_MS): boolean {
     if (this.inbox.length === 0 || this.desynced) return false;
-    const turns = this.inbox;
-    this.inbox = [];
-    for (const turn of turns) if (!this.desynced) this.apply(turn);
-    return true;
+    const start = performance.now();
+    this.inbox.sort((a, b) => a.n - b.n);
+    let i = 0;
+    let moved = false;
+    for (; i < this.inbox.length && !this.desynced; i++) {
+      const turn = this.inbox[i];
+      if (turn.n < this.next) continue;
+      if (turn.n > this.next) break; // a gap: wait for the missing turn
+      this.apply(turn);
+      moved = true;
+      if (performance.now() - start > budgetMs) {
+        i++;
+        break;
+      }
+    }
+    this.inbox = this.inbox.slice(i);
+    return moved || this.desynced;
   }
 
   private apply(turn: Turn): void {
