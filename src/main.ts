@@ -13,7 +13,7 @@ import { mapRegistry, validateMapPack } from './core/maps/registry';
 import type { MapPackDefinition } from './core/maps/types';
 import { createGame } from './core/setup';
 import { isLand, Terrain } from './core/terrain';
-import { etaTicks, unitCost, unitRegistry, type UnitDefinition } from './core/units';
+import { etaTicks, planLaunch, unitCost, unitRegistry, type LaunchPlan, type UnitDefinition } from './core/units';
 import * as account from './net/account';
 import { Lobby } from './net/lobby';
 import { Lockstep, SPEEDS, type PlayerCommand } from './net/lockstep';
@@ -23,7 +23,7 @@ import { loadTerrain } from './osm/terrain';
 import { factionFlag, flagElement, flagImage } from './render/flag';
 import { buildingIconUrl, unitIconUrl } from './render/icons';
 import { drawLabels, factionIcon, formatTroops } from './render/labels';
-import { drawOverlay, frontOf, type Ghost } from './render/overlay';
+import { addShot, addSink, drawOverlay, frontOf, type Ghost } from './render/overlay';
 import { factionColor, TerritoryPainter } from './render/territory';
 import { paintGround, themeOf } from './render/themes';
 import { generatePlanet } from './core/maps/planets';
@@ -71,6 +71,8 @@ const BUILD_HINT: Partial<Record<OrderResult, string>> = { place: 'Nicht dein Ge
 const GOLD_GIFT = 100;
 /** Units that get a key of their own (after the buildings) to aim them straight at the map. */
 const TARGET_HOTKEYS: [unit: string, key: string][] = [
+  ['TransportShip', 't'],
+  ['Warship', 'k'],
   ['Bomber', '8'],
   ['Missile', '9'],
   ['Nuke', '0'],
@@ -404,6 +406,7 @@ function showMenu(): void {
   $<HTMLDetailsElement>('game-menu').open = false;
   $('alarms').replaceChildren();
   alarmButtons.clear();
+  underFire.clear();
   radial.close();
   setMode(null);
   labels.canvas.width = 0; // clears the labels; drawLabels resizes it again
@@ -869,6 +872,20 @@ function launchProblem(game: Game, mine: Faction, unit: UnitDefinition, cell: nu
   return mine.gold < unitCost(game, mine.id, unit) ? 'Zu wenig Gold' : '';
 }
 
+/** The last route preview; the sea search runs once per cell, unit, troop share and second, not once per frame. */
+let planKey = '';
+let planGame: Game | null = null;
+let planResult: ReturnType<typeof planLaunch> = 'target';
+function seaPlan(game: Game, unit: UnitDefinition, cell: number): LaunchPlan | Exclude<ReturnType<typeof planLaunch>, object> {
+  const key = `${cell}:${unit.id}:${strength.value}:${Math.floor(game.tick / TICKS_PER_SECOND)}`;
+  if (key !== planKey || game !== planGame) {
+    planKey = key;
+    planGame = game;
+    planResult = planLaunch(game, me()!.id, unit.id, cell, Number(strength.value));
+  }
+  return planResult;
+}
+
 /** The preview that follows the mouse in build or target mode: what, how far it reaches, and whether it works here. */
 /** The player's building on or right next to a cell: badges are bigger than one cell. */
 function buildingNear(game: Game, owner: number, cell: number): Building | undefined {
@@ -898,8 +915,21 @@ function updateGhost(): void {
   if (!session || !mine?.alive || !mode || hoverCell < 0) return;
   const { game } = session;
   if (mode.kind === 'target') {
-    const hint = launchProblem(game, mine, mode.unit, hoverCell);
-    ghost = { cell: hoverCell, icon: mode.unit.icon, ok: !hint, hint, rings: mode.unit.blast ? [{ radius: mode.unit.blast.radius, label: 'Wirkungsradius' }] : [], links: [] };
+    const unit = mode.unit;
+    let hint = launchProblem(game, mine, unit, hoverCell);
+    let route: Ghost['route'];
+    if (unit.domain === 'sea' && !hint) {
+      const plan = seaPlan(game, unit, hoverCell);
+      if (typeof plan === 'string') hint = REFUSAL[plan];
+      else {
+        route = { path: plan.path, landing: plan.landing };
+        // Ticks to real seconds at the speed the host runs the game at.
+        const seconds = Math.ceil(plan.eta / TICKS_PER_SECOND / (session.lockstep.speed || 1));
+        hint = [`ETA ${seconds} s`, plan.troops > 0 ? `${plan.troops.toLocaleString('de-DE')} Mann` : ''].filter(Boolean).join(' · ');
+      }
+    }
+    const rings = unit.blast ? [{ radius: unit.blast.radius, label: 'Wirkungsradius' }] : unit.guns ? [{ radius: unit.guns.radius, label: 'Geschützreichweite' }] : [];
+    ghost = { cell: hoverCell, icon: unit.icon, ok: !hint || !!route, hint, rings, links: [], route };
     return;
   }
   const def = mode.def;
@@ -1366,6 +1396,20 @@ function openMenu(cell: number, x: number, y: number): void {
         },
       });
     }
+    // One of the player's warships under the pointer can be sent home.
+    if (water) {
+      const cx = cell % game.width;
+      const cy = Math.floor(cell / game.width);
+      const ship = game.units.find((u) => u.owner === mine.id && u.def.guns && u.path && u.hp > 0 && Math.abs(u.x - cx) <= 2 && Math.abs(u.y - cy) <= 2);
+      if (ship)
+        items.push({
+          icon: 'anchor',
+          label: 'Zum Hafen zurück',
+          hint: () => 'Kurs auf den nächsten eigenen Hafen, dort wird repariert',
+          enabled: () => game.units.some((u) => u.id === ship.id && u.hp > 0),
+          run: () => order({ type: 'recall', unit: ship.id }, (result) => (result === 'ok' ? 'Kriegsschiff läuft zum Hafen zurück.' : refusal(result))),
+        });
+    }
     // Open water is a destination for ships only: a patrol, or an invasion of the nearest shore.
     for (const unit of unitRegistry.list()) if (!unit.intercept && !unit.auto && !unit.child && (!water || unit.domain === 'sea')) items.push(unitItem(unit));
     if (owner !== NEUTRAL) items.push({ icon: 'mail', label: 'Diplomatie', hint: () => 'Handel, Bündnis, Hilfe', stays: true, run: () => radial.open(x, y, diplomacy()) });
@@ -1504,6 +1548,13 @@ function renderAlarms(game: Game, mine: Faction): void {
         : 'KRIEGSSCHIFF';
     threats.push({ key: `unit${u.id}`, cell: u.to, icon: unitIconUrl(u.def.id, '#ff8a7a'), title, from: name(u.owner), troops: u.troops, eta: Math.ceil(etaTicks(u) / TICKS_PER_SECOND) });
   }
+  // One of the player's ships being shot at.
+  for (const u of mine.alive ? game.units : []) {
+    const at = underFire.get(u.id);
+    if (u.owner !== mine.id || at === undefined) continue;
+    if (game.tick - at > FIRE_ALARM_TICKS || u.hp <= 0) underFire.delete(u.id);
+    else threats.push({ key: `fire${u.id}`, cell: Math.floor(u.y) * game.width + Math.floor(u.x), icon: unitIconUrl(u.def.id, '#ff8a7a'), title: 'SCHIFF UNTER BESCHUSS', from: '', troops: u.troops, eta: -1 });
+  }
   // The most urgent first.
   threats.sort((a, b) => (a.eta < 0 ? 0 : a.eta) - (b.eta < 0 ? 0 : b.eta));
   threats.length = Math.min(threats.length, MAX_ALARMS);
@@ -1535,7 +1586,7 @@ function renderAlarms(game: Game, mine: Faction): void {
     const inView = p.x >= 0 && p.y >= 0 && p.x <= clientWidth && p.y <= clientHeight;
     const [, eta, what, arrow] = button.children;
     set(eta, t.eta < 0 ? 'JETZT' : `${t.eta} s`);
-    set(what, `${t.title} von ${t.from}${t.troops > 0 ? ` · ${Math.round(t.troops).toLocaleString('de-DE')} Mann` : ''}`);
+    set(what, `${t.title}${t.from ? ` von ${t.from}` : ''}${t.troops > 0 ? ` · ${Math.round(t.troops).toLocaleString('de-DE')} Mann` : ''}`);
     set(arrow, inView ? '◎' : ARROWS[(Math.round(Math.atan2(p.y - clientHeight / 2, p.x - clientWidth / 2) / (Math.PI / 4)) + 8) % 8]);
     button.classList.toggle('soon', t.eta >= 0 && t.eta <= 10);
     button.dataset.cell = `${t.cell}`;
@@ -1654,17 +1705,44 @@ $('leaderboard').addEventListener('click', (e) => {
   map.flyTo({ center: proj.lngLat(f.sumX / f.cells + 0.5, f.sumY / f.cells + 0.5), zoom, duration: 1200 });
 });
 
+/** When each of the player's ships last came under fire. */
+const underFire = new Map<number, number>();
+const FIRE_ALARM_TICKS = 50;
+
 /** Plays what happened in the world since the last look: loud if it is on screen, faint if it is not. */
 function hearEvents(s: Session): void {
   const { game, proj } = s;
   const { clientWidth, clientHeight } = map.getContainer();
+  const mineId = me()?.id ?? -1;
+  const onScreen = (cell: number) => {
+    const p = map.project(proj.lngLat((cell % game.width) + 0.5, Math.floor(cell / game.width) + 0.5));
+    return p.x >= 0 && p.y >= 0 && p.x <= clientWidth && p.y <= clientHeight;
+  };
   for (const e of game.events) {
     if (e.tick <= s.heardTick) continue;
-    const p = map.project(proj.lngLat((e.cell % game.width) + 0.5, Math.floor(e.cell / game.width) + 0.5));
-    const inView = p.x >= 0 && p.y >= 0 && p.x <= clientWidth && p.y <= clientHeight;
+    const inView = onScreen(e.cell);
+    const aborted = e.type === 'repelled' && e.aborted;
     // A nuclear blast is heard everywhere.
-    play(EVENT_SOUND[e.type], inView ? 1 : e.type === 'nuke' ? 0.6 : 0.15);
-    if (e.type === 'repelled' && e.attack !== undefined && e.owner === me()?.id) toast(`Landung abgewehrt: ${e.attack.toLocaleString('de-DE')} Mann gegen ${e.defense?.toLocaleString('de-DE')} Verteidiger`);
+    if (!aborted) play(EVENT_SOUND[e.type], inView ? 1 : e.type === 'nuke' ? 0.6 : 0.15);
+    if ((e.type === 'hit' || e.type === 'sunk') && e.from !== undefined) {
+      addShot(e.from, e.cell);
+      if (inView || onScreen(e.from)) play('salvo');
+    }
+    if (e.type === 'sunk') addSink(e.cell);
+    if ((e.type === 'hit' || e.type === 'sunk') && mineId >= 0) {
+      const near = (x: number, y: number) => Math.abs(x - (e.cell % game.width)) <= 2 && Math.abs(y - Math.floor(e.cell / game.width)) <= 2;
+      for (const u of game.units) if (u.owner === mineId && u.hp > 0 && u.def.domain === 'sea' && near(u.x, u.y)) underFire.set(u.id, game.tick);
+      if (e.type === 'sunk' && e.troops !== undefined && e.owner === mineId) {
+        toast(`Truppentransporter versenkt – ${e.troops.toLocaleString('de-DE')} Mann verloren`);
+      }
+    }
+    if (e.type === 'repelled' && e.owner === mineId) {
+      if (aborted) {
+        const holder = game.factions[game.owner[e.cell]];
+        const pact = game.diplo.status(game, mineId, holder.id) === 'Alliance' ? 'Bündnis' : 'Pakt';
+        toast(`Landung abgebrochen: Küste gehört jetzt ${holder.name} (${pact}) – Truppen kehren zurück`);
+      } else if (e.attack !== undefined) toast(`Landung abgewehrt: ${e.attack.toLocaleString('de-DE')} Mann gegen ${e.defense?.toLocaleString('de-DE')} Verteidiger`);
+    }
   }
   s.heardTick = game.tick - 1;
 }

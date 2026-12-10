@@ -3,6 +3,7 @@ import { CITY_TIERS, MAX_LEVEL, supplyRadius } from '../core/buildings';
 import { NEUTRAL, RALLY_RADIUS, type Attack, type Game, type GameEvent } from '../core/game';
 import { landMasses } from '../core/maps/edit';
 import type { GridProjection } from '../core/maps/projection';
+import { Terrain } from '../core/terrain';
 import { etaTicks, type Unit } from '../core/units';
 import { buildingImage, unitImage } from './icons';
 import { formatTroops } from './labels';
@@ -40,7 +41,37 @@ export interface Ghost {
   rings: { radius: number; label: string }[];
   /** Cells a connection runs to: the city a factory would be linked with. */
   links: number[];
+  /** Sea route preview of a ship order: the water cells to sail and the shore cell the troops land on (-1: none). */
+  route?: { path: number[] | null; landing: number };
 }
+
+/**
+ * Short-lived effects in a fixed ring: shell trails and sinking ships. Nothing is allocated while playing;
+ * the oldest slot is simply overwritten.
+ */
+const FX_SLOTS = 48;
+const SHOT_MS = 400;
+const SINK_MS = 1000;
+const fx = Array.from({ length: FX_SLOTS }, () => ({ t: 0, kind: 0, a: -1, b: -1 }));
+let fxNext = 0;
+/** A shell flying from cell `from` to cell `to`. */
+export function addShot(from: number, to: number): void {
+  const f = fx[fxNext++ % FX_SLOTS];
+  f.t = performance.now();
+  f.kind = 1;
+  f.a = from;
+  f.b = to;
+}
+/** A ship going down at `cell`. */
+export function addSink(cell: number): void {
+  const f = fx[fxNext++ % FX_SLOTS];
+  f.t = performance.now();
+  f.kind = 2;
+  f.a = cell;
+  f.b = -1;
+}
+/** Hull points a ship can have: its type's, plus what a warship earned with its levels. */
+const maxHp = (u: Unit) => u.def.hp + (u.def.guns ? (u.level - 1) * u.def.guns.hpPerLevel : 0);
 
 export interface View {
   /** The local player's faction id, or -1. */
@@ -471,6 +502,44 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     if (cellPx >= 2) caption(c.label, p.x, p.y - 13, '#ffd45e', 10);
   }
 
+  // Guns on show: hovering or selecting a warship or a coastal battery draws how far it shoots.
+  for (const cell of view.selected === (view.hover ?? -1) ? [view.selected] : [view.selected, view.hover ?? -1]) {
+    if (cell < 0) continue;
+    const cx = cell % w;
+    const cy = Math.floor(cell / w);
+    let centre: { x: number; y: number } | null = null;
+    let radius = 0;
+    let owner = 0;
+    for (const u of game.units) {
+      if (!u.def.guns || Math.abs(u.x - cx) > 2 || Math.abs(u.y - cy) > 2) continue;
+      centre = at(u.x, u.y);
+      radius = u.def.guns.radius;
+      owner = u.owner;
+      break;
+    }
+    if (!centre) {
+      for (let dy = -1; dy <= 1 && !centre; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const b = game.buildingAt.get(cell + dy * w + dx);
+          if (!b?.def.battery) continue;
+          centre = ofCell(b.cell);
+          radius = b.def.battery.radius;
+          owner = b.owner;
+          break;
+        }
+      }
+    }
+    if (!centre) continue;
+    ring(centre, radius * cellPx);
+    ctx.fillStyle = `rgb(${rgb(owner)} / 6%)`;
+    ctx.fill();
+    ctx.setLineDash([3, 5]);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = `rgb(${rgb(owner)} / 55%)`;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
   // Units: the route ahead as marching dashes, then the marker turned into its heading.
   for (const u of game.units) {
     const p = at(u.x, u.y);
@@ -542,10 +611,22 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     }
     ctx.restore();
     // A veteran warship wears its rank: one chevron per level above the first.
-    if (u.level > 1) caption('^'.repeat(u.level - 1), p.x, p.y - 12 - u.level * 2, u.level >= 4 ? '#ffd45e' : '#fff', 12);
+    // A damaged ship shows its hull as pips above it: one per hit point, red when one is left.
+    const hull = u.def.domain === 'sea' && !quiet ? maxHp(u) : 0;
+    const hurt = hull > 0 && u.hp < hull;
+    if (hurt) {
+      const pip = 4;
+      const x0 = p.x - (hull * (pip + 1) - 1) / 2;
+      for (let i = 0; i < hull; i++) {
+        ctx.fillStyle = i < u.hp ? (u.hp <= 1 ? '#ff5a4a' : '#7be28a') : 'rgb(0 0 0 / 55%)';
+        ctx.fillRect(x0 + i * (pip + 1), p.y - 15, pip, 3);
+      }
+    }
+    const lift = hurt ? 6 : 0;
+    if (u.level > 1) caption('^'.repeat(u.level - 1), p.x, p.y - 12 - u.level * 2 - lift, u.level >= 4 ? '#ffd45e' : '#fff', 12);
     // Troops on board, and for anything coming at the player the time left.
     const label = [u.troops > 0 ? `${formatTroops(u.troops)} Mann` : '', incoming ? `${Math.ceil(etaTicks(u) / 10)} s` : ''].filter(Boolean).join(' · ');
-    if (label) caption(label, p.x, p.y - 20, incoming ? '#ff8a7a' : '#fff', incoming ? 13 : 11);
+    if (label) caption(label, p.x, p.y - 20 - lift, incoming ? '#ff8a7a' : '#fff', incoming ? 13 : 11);
   }
 
   // Effects: a ring that grows and fades; a cross where something was shot down or thrown back.
@@ -569,6 +650,65 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ctx.moveTo(p.x + 6, p.y - 6);
       ctx.lineTo(p.x - 6, p.y + 6);
       ctx.stroke();
+    }
+  }
+
+  // Shell trails and sinking ships (see addShot / addSink).
+  for (const f of fx) {
+    if (!f.kind) continue;
+    const age = Math.max(0, now - f.t);
+    if (age > (f.kind === 1 ? SHOT_MS : SINK_MS)) {
+      f.kind = 0;
+      continue;
+    }
+    if (f.kind === 1) {
+      const a = ofCell(f.a);
+      const b = ofCell(f.b);
+      if (!visible(a, 300) && !visible(b, 300)) continue;
+      // The head flies out in 200 ms; the tail follows and catches it up at 400 ms.
+      const head = Math.min(1, age / 200);
+      const tail = Math.min(1, Math.max(0, (age - 100) / 300));
+      const hx = a.x + (b.x - a.x) * head;
+      const hy = a.y + (b.y - a.y) * head;
+      ctx.beginPath();
+      ctx.moveTo(a.x + (b.x - a.x) * tail, a.y + (b.y - a.y) * tail);
+      ctx.lineTo(hx, hy);
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgb(0 0 0 / 35%)';
+      ctx.stroke();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = `rgb(255 226 160 / ${1 - 0.6 * (age / SHOT_MS)})`;
+      ctx.stroke();
+      // The splash where it lands on water.
+      if (age > 180 && game.terrain[f.b] === Terrain.WATER) {
+        const k = (age - 180) / (SHOT_MS - 180);
+        ring(b, 3 + 9 * k);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = `rgb(220 240 255 / ${1 - k})`;
+        ctx.stroke();
+      }
+    } else {
+      const p = ofCell(f.a);
+      if (!visible(p, 60)) continue;
+      const k = age / SINK_MS;
+      for (const lag of [0, 0.3]) {
+        const q = Math.max(0, k - lag);
+        ring(p, 6 + q * 24);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = `rgb(200 230 255 / ${0.8 * (1 - q)})`;
+        ctx.stroke();
+      }
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(k * 0.7);
+      ctx.scale(1 - 0.7 * k, 1 - 0.7 * k);
+      ctx.globalAlpha = 1 - k;
+      ctx.beginPath();
+      for (let i = 0; i < SHAPES.sea.length; i += 2) ctx.lineTo(SHAPES.sea[i] * 1.4, SHAPES.sea[i + 1] * 1.4);
+      ctx.closePath();
+      ctx.fillStyle = '#c9d2db';
+      ctx.fill();
+      ctx.restore();
     }
   }
 
@@ -612,6 +752,38 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ring(q, 5);
       ctx.fillStyle = `rgb(${tone})`;
       ctx.fill();
+    }
+    if (ghost.route) {
+      const { path, landing } = ghost.route;
+      const color = `rgb(${rgb(me)})`;
+      if (path && path.length > 1) {
+        ctx.beginPath();
+        const first = ofCell(path[0]);
+        ctx.moveTo(first.x, first.y);
+        for (let i = 3; i < path.length; i += 3) {
+          const q = ofCell(path[i]);
+          ctx.lineTo(q.x, q.y);
+        }
+        const last = ofCell(path[path.length - 1]);
+        ctx.lineTo(last.x, last.y);
+        ctx.setLineDash([6, 5]);
+        ctx.lineDashOffset = -(now / 45) % 11;
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = 'rgb(0 0 0 / 55%)';
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      const end = ofCell(landing >= 0 ? landing : (path?.[path.length - 1] ?? ghost.cell));
+      ring(end, 7 + 2 * pulse);
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgb(0 0 0 / 55%)';
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = color;
+      ctx.stroke();
     }
     for (const { radius, label } of ghost.rings) {
       const r = radius * cellPx;

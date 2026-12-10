@@ -515,7 +515,7 @@ function hitShip(g: Game, ship: Unit, from: number, dmg: number): boolean {
   ship.hp -= dmg;
   const at = Math.floor(ship.y) * g.width + Math.floor(ship.x);
   const sunk = ship.hp <= 0;
-  g.emit(sunk ? 'sunk' : 'hit', at, 2, sunk && ship.def.carriesTroops ? { from, troops: ship.troops } : { from });
+  g.emit(sunk ? 'sunk' : 'hit', at, 2, sunk && ship.def.carriesTroops ? { from, owner: ship.owner, troops: ship.troops } : { from, owner: ship.owner });
   return sunk;
 }
 

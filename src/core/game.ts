@@ -43,7 +43,7 @@ export interface GameEvent {
   cell: number;
   radius: number;
   tick: number;
-  /** 'repelled' landings: who landed, with how many troops, against how many defenders. */
+  /** 'repelled' landings: who landed, with how many troops, against how many defenders. 'hit'/'sunk': whose ship it was. */
   owner?: number;
   attack?: number;
   defense?: number;
@@ -269,7 +269,7 @@ export class Game {
     return c[2] < 0 ? null : c;
   }
 
-  emit(type: GameEvent['type'], cell: number, radius: number, extra?: { from?: number; troops?: number }): void {
+  emit(type: GameEvent['type'], cell: number, radius: number, extra?: { from?: number; owner?: number; troops?: number }): void {
     const e: GameEvent = { type, cell, radius, tick: this.tick };
     if (extra) Object.assign(e, extra);
     // A failed landing leaves its numbers behind for the 'repelled' event the caller emits right after.

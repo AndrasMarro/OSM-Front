@@ -2,11 +2,13 @@
  * Sound effects, synthesised with the Web Audio API: no audio files to load.
  * Every effect is a few oscillators or a burst of filtered noise.
  */
-export type Sound = 'click' | 'order' | 'refuse' | 'build' | 'attack' | 'explosion' | 'hit' | 'nuke' | 'intercept' | 'landing' | 'alarm' | 'offer' | 'victory' | 'defeat';
+export type Sound = 'click' | 'order' | 'refuse' | 'build' | 'attack' | 'explosion' | 'hit' | 'nuke' | 'intercept' | 'landing' | 'salvo' | 'alarm' | 'offer' | 'victory' | 'defeat';
 
 const STORAGE_KEY = 'osm-front:volume';
 /** The same effect is not started again within this many milliseconds: twenty explosions in one tick are one bang. */
 const MIN_GAP_MS = 70;
+/** Effects that repeat quickly (a fleet firing) get a longer gap. */
+const GAPS: Partial<Record<Sound, number>> = { salvo: 300 };
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -127,6 +129,12 @@ const RECIPES: Record<Sound, (t: number) => void> = {
     noise(t + 0.14, 0.09, 500, 150, 0.6);
     noise(t + 0.28, 0.16, 700, 120, 0.7);
   },
+  salvo: (t) => {
+    // A flat gun report and a whistle of the shell.
+    noise(t, 0.18, 2200, 150, 0.7);
+    tone(t, 140, 60, 0.15, 'sine', 0.4);
+    tone(t + 0.05, 1500, 600, 0.25, 'sine', 0.05);
+  },
   alarm: (t) => {
     for (let i = 0; i < 3; i++) {
       tone(t + i * 0.32, 880, 880, 0.15, 'square', 0.13);
@@ -144,7 +152,7 @@ const RECIPES: Record<Sound, (t: number) => void> = {
 /** Plays an effect, `loudness` 0 to 1 of the master volume. Silent until the user has interacted with the page. */
 export function play(name: Sound, loudness = 1): void {
   const now = performance.now();
-  if (now - (lastPlayed.get(name) ?? -Infinity) < MIN_GAP_MS) return;
+  if (now - (lastPlayed.get(name) ?? -Infinity) < (GAPS[name] ?? MIN_GAP_MS)) return;
   lastPlayed.set(name, now);
   played.push(name);
   if (played.length > 50) played.shift();
