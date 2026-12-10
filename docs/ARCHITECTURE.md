@@ -701,6 +701,30 @@ Bekannte Grenzen nach Version 1.3:
 - Leistung nur unter SwiftShader (ohne GPU) gemessen; Touch mit zwei Fingern im Editor ungeprüft.
 - Das neue Relay muss neu ausgerollt werden; das alte bleibt kompatibel, kann aber keinen Wiedereinstieg.
 
+### Version 1.4 – Flüssige Eroberung, ruhigeres HUD, Bahnlinien, echte Flaggen (abgeschlossen)
+
+- [x] **Eroberung:** `TerritoryPainter` merkt sich, was er zeigt (`shown`), und deckt die Wechsel eines Ticks in
+      zufälliger Reihenfolge über ~90 ms auf (`advance()` je Frame, je Zelle samt vier Nachbarn neu gezeichnet).
+      Ein neuer Tick zeigt zuerst den Rest. Textur-Upload höchstens alle 33 ms. Rein Darstellung, `src/core` unberührt.
+- [x] **Angebote** unter der Rangliste (`--rank-bottom` per `ResizeObserver`), 320 px, beschriftete Knöpfe; Handy: eines.
+- [x] **HUD:** Angriffsregler in der Hotbar, kleinere Kacheln, Rangliste mit fünf Plätzen plus alle Menschen.
+- [x] **Versorgung als Bahn** (`drawSupplyLines`): Schotterbett, Holzschwellen, zwei Schienen zwischen den Plaketten,
+      Züge alle 6–12 s je Linie (Zeit und Hash der Endpunkte, höchstens 40 je Frame).
+- [x] **Truppentransporter** als Frachter (Rumpf, Luken, Brücke, Schornstein).
+- [x] **Langsamere Flieger und Raketen:** Bomber/Fallschirmjäger 1,2, Rakete 3, Wasserstoffbombe/MIRV/Sprengkopf 2.
+      Eine Batterie (Radius 18, Nachladen 80 Ticks) schießt pro Überflug weiter genau einmal.
+- [x] **Nur echte Flaggen:** `flagUrl` kennt nur Dateien (`src/assets/flags/*.{svg,webp,png}`) und `flag-icons`;
+      der Designer zeigt nur Vorlagen mit Bild. Fehlende Flaggen: `docs/konzept-flaggen.md`.
+- [x] Geprüft mit 203 Vitest-Tests und im Browser (Balkan): Fabrik mit fünf versorgten Städten – Gleise und fahrende
+      Züge sichtbar, Hover hebt die Linien hervor; fünf Transporter gestartet, Schiff in Fahrt fotografiert; Angebote bei
+      1280, 1920 und 390 px ohne Überdeckung, Annehmen und Ablehnen geklickt; 0 Konsolenfehler.
+
+Bekannte Grenzen nach Version 1.4:
+
+- Ob die Eroberung flüssig wirkt, ist nur am Zeitverhalten geprüft, nicht mit eigenen Augen (Headless ohne GPU);
+  FPS-Messungen unter SwiftShader schwanken zu stark für einen Vergleich. Bei Rucklern `UPLOAD_MS` in `main.ts` auf 50.
+- Antike Staaten und Mars-/Mond-Kolonien haben bis zu ihren Flaggendateien keine Vorlage im Designer.
+
 ## Welten (Themes): eine neue Welt hinzufügen
 
 Eine Welt ohne Erde ist Daten plus ein Generator, kein neuer Engine-Code.

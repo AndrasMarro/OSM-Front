@@ -2,6 +2,23 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.4.0] – 2026-12-11 · Ruhiger und schwerer
+
+- **Flüssigere Eroberung:** neu eingenommenes Land erscheint über den Tick verteilt statt in einem Sprung; die Karte
+  wird bis zu 30-mal pro Sekunde aktualisiert statt 10-mal.
+- **Angebote nicht mehr zu übersehen:** große Karten direkt unter der Rangliste mit Flagge, Restzeit und den Knöpfen
+  „Annehmen“ und „Ablehnen“; neue Angebote gleiten herein und leuchten kurz auf. Auf dem Handy ist eines sichtbar.
+- **Ruhigeres HUD:** eine Leiste unten (Angriffsstärke links, kleinere Bau- und Waffen-Kacheln), Rangliste mit den
+  ersten fünf und dir, ohne Gold-Spalte; die Zeile zu Bündnissen erscheint nur, wenn es welche gibt.
+- **Versorgung als Bahn:** Fabriken sind mit ihren Gebäuden über zwei schmale Schienen mit Schwellen in der
+  Besitzerfarbe verbunden; ab und zu fährt ein kleiner Zug von der Fabrik zum Gebäude. Keine Pfeile mehr.
+- **Truppentransporter** im Stil eines Frachters aus dem Zweiten Weltkrieg: Rumpf mit Bug, Ladeluken, Brücke und
+  Schornstein statt einer Kiste mit Punkten.
+- **Flugzeuge und Raketen fliegen langsamer:** Bomber und Fallschirmjäger 40 % langsamer, Raketen, Wasserstoffbomben
+  und MIRV etwa ein Drittel langsamer. Die Abwehr bekommt pro Überflug weiterhin nur einen Schuss.
+- **Nur noch echte Flaggen:** selbst gezeichnete Flaggen sind entfernt. Antike Staaten und Mars-/Mond-Kolonien erscheinen
+  wieder, sobald es ihre Flagge als Bild gibt (`docs/konzept-flaggen.md` beschreibt, wie man sie lokal erzeugt).
+
 ## [1.3.0] – 2026-12-10 · Neue Welten
 
 - **Mars und Mond** als spielbare Karten: der Mars mit Ozean im Norden, Hellas-Meer und einem Wasser-Canyon im
