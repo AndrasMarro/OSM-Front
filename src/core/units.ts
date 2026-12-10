@@ -151,35 +151,54 @@ interface Scratch {
   mark: Uint32Array;
   queue: Int32Array;
   gen: number;
+  tail: number;
 }
 const scratch = new WeakMap<Game, Scratch>();
 
+function push(g: Game, s: Scratch, cell: number, via: number): void {
+  if (s.mark[cell] === s.gen || g.terrain[cell] !== Terrain.WATER) return;
+  s.mark[cell] = s.gen;
+  s.prev[cell] = via;
+  s.queue[s.tail++] = cell;
+}
+
+/** Queues the water among the 8 neighbours of `cell` (straight ones first); corner-touching channels are passable. */
+function expand(g: Game, s: Scratch, cell: number, via: number): void {
+  const w = g.width;
+  const l = cell % w > 0;
+  const r = cell % w < w - 1;
+  const up = cell >= w;
+  const down = cell < g.owner.length - w;
+  if (l) push(g, s, cell - 1, via);
+  if (r) push(g, s, cell + 1, via);
+  if (up) push(g, s, cell - w, via);
+  if (down) push(g, s, cell + w, via);
+  if (up && l) push(g, s, cell - w - 1, via);
+  if (up && r) push(g, s, cell - w + 1, via);
+  if (down && l) push(g, s, cell + w - 1, via);
+  if (down && r) push(g, s, cell + w + 1, via);
+}
+
 /**
- * Shortest route over water from the shore cell `from`, at most `maxSteps`
- * long, to the first water cell that `goal` accepts. Null if there is none.
+ * Shortest route over water (8 neighbours, every step costs 1) from the shore - or water - cell `from`, at most
+ * `maxSteps` long, to the first water cell that `goal` accepts. Null if there is none. Pure apart from the shared
+ * scratch buffers.
  */
 export function seaRoute(g: Game, from: number, maxSteps: number, goal: (water: number) => boolean): number[] | null {
   let s = scratch.get(g);
-  if (!s) scratch.set(g, (s = { prev: new Int32Array(g.owner.length), mark: new Uint32Array(g.owner.length), queue: new Int32Array(g.owner.length), gen: 0 }));
-  const { prev, mark, queue } = s;
-  const gen = ++s.gen;
-  let tail = 0;
-  const push = (cell: number, via: number) => {
-    if (mark[cell] === gen || g.terrain[cell] !== Terrain.WATER) return;
-    mark[cell] = gen;
-    prev[cell] = via;
-    queue[tail++] = cell;
-  };
-  g.eachNeighbor(from, (n) => push(n, -1));
-  for (let head = 0, steps = 0; head < tail && steps <= maxSteps; steps++) {
-    for (const levelEnd = tail; head < levelEnd; head++) {
-      const cell = queue[head];
+  if (!s) scratch.set(g, (s = { prev: new Int32Array(g.owner.length), mark: new Uint32Array(g.owner.length), queue: new Int32Array(g.owner.length), gen: 0, tail: 0 }));
+  s.gen++;
+  s.tail = 0;
+  expand(g, s, from, -1);
+  for (let head = 0, steps = 0; head < s.tail && steps <= maxSteps; steps++) {
+    for (const levelEnd = s.tail; head < levelEnd; head++) {
+      const cell = s.queue[head];
       if (goal(cell)) {
         const path: number[] = [];
-        for (let c = cell; c >= 0; c = prev[c]) path.push(c);
+        for (let c = cell; c >= 0; c = s.prev[c]) path.push(c);
         return path.reverse();
       }
-      g.eachNeighbor(cell, (n) => push(n, cell));
+      expand(g, s, cell, cell);
     }
   }
   return null;
@@ -203,12 +222,40 @@ export function unitCost(g: Game, factionId: number, def: UnitDefinition): numbe
   return (def.cost * (100 - discount)) / 100;
 }
 
+/** Why an order cannot be carried out. 'shore': a troop carrier finds no landing shore within 25 cells of the target. */
+export type LaunchProblem = Exclude<OrderResult, 'ok'>;
+
+/** What `launch` would do. Everything the preview needs; nothing has been bought or changed. */
+export interface LaunchPlan {
+  def: UnitDefinition;
+  /** The base it starts from. */
+  base: Building;
+  /** Sea route (first to last water cell); null for flying units and stationed interceptors. */
+  path: number[] | null;
+  /** Destination: the landing cell for troop carriers, the last water cell for other ships, the target in the air. */
+  to: number;
+  /** Ticks until arrival. */
+  eta: number;
+  /** Troops taken along (0 if none). */
+  troops: number;
+  /** Troop carriers: the shore cell they put the troops ashore on (may differ from the clicked cell); else -1. */
+  landing: number;
+  /** Gold it costs after discounts. */
+  cost: number;
+  /** Faction the mission is aimed at (0 = nobody). */
+  targetOwner: number;
+}
+
+/** How far from the target a troop carrier looks for a shore, and how far for one of the target owner's. */
+const SHORE_SEARCH = 25;
+const OWNER_SHORE_SEARCH = 6;
+
 /**
- * Buys one unit of type `unitId` and sends it at `target` from the nearest of
- * the faction's bases that can reach it. `percent` is the share of the
- * faction's troops a troop carrier takes along.
+ * Works out what ordering one unit of type `unitId` at `target` would do, from the nearest of the faction's
+ * bases that can reach it. `percent` is the share of the faction's troops a troop carrier takes along.
+ * Side-effect free (apart from the shared route scratch buffers): safe to call on every mouse move.
  */
-export function launch(g: Game, factionId: number, unitId: string, target: number, percent = 0): OrderResult {
+export function planLaunch(g: Game, factionId: number, unitId: string, target: number, percent = 0): LaunchPlan | LaunchProblem {
   const def = unitRegistry.get(unitId);
   const f = g.factions[factionId];
   // Units that sail on their own are not for sale.
@@ -224,26 +271,23 @@ export function launch(g: Game, factionId: number, unitId: string, target: numbe
   const bases = all.filter((b) => !b.def.magazine || b.charges > 0).sort((a, b) => chebyshev(g, a.cell, target) - chebyshev(g, b.cell, target) || a.id - b.id);
   if (bases.length === 0) return 'reload';
 
-  if (def.intercept) {
-    // Stationed at the base; several of them shorten its reload.
-    bases[0].intercept = def.intercept;
-    bases[0].interceptors++;
-    f.gold -= cost;
-    return 'ok';
-  }
+  // Stationed at the base; several of them shorten its reload.
+  if (def.intercept) return { def, base: bases[0], path: null, to: bases[0].cell, eta: 0, troops: 0, landing: -1, cost, targetOwner: 0 };
 
   const water = g.terrain[target] === Terrain.WATER;
   let base: Building | undefined;
   let path: number[] | null = null;
   let to = target;
+  let eta = 0;
   if (def.domain === 'sea') {
     let goal: (cell: number) => boolean;
     if (def.carriesTroops) {
       // Troops need a foreign or free shore: the clicked cell, or the nearest one - of the same owner, if there is one.
+      if (!water && g.owner[target] === factionId) return 'target';
       const shore = (c: number) => isLand(g.terrain[c]) && g.owner[c] !== factionId && g.touchesWater(c);
-      to = water ? -1 : g.nearest(target, 6, (c) => g.owner[c] === g.owner[target] && shore(c));
-      if (to < 0) to = g.nearest(target, 6, shore);
-      if (to < 0) return 'target';
+      to = water ? -1 : g.nearest(target, OWNER_SHORE_SEARCH, (c) => g.owner[c] === g.owner[target] && shore(c));
+      if (to < 0) to = g.nearest(target, SHORE_SEARCH, shore);
+      if (to < 0) return 'shore';
       goal = (cell) => touchesCell(g, cell, to);
     } else {
       const station = water ? target : g.nearest(target, 6, (c) => g.terrain[c] === Terrain.WATER);
@@ -256,28 +300,44 @@ export function launch(g: Game, factionId: number, unitId: string, target: numbe
       break;
     }
     if (!path) return 'range';
+    eta = Math.ceil((path.length - 1) / def.speed);
   } else {
     if (water || g.owner[target] === factionId) return 'target';
     base = bases.find((b) => chebyshev(g, b.cell, target) <= def.range);
     if (!base) return 'range';
+    eta = Math.max(1, Math.ceil(chebyshev(g, base.cell, to) / def.speed));
   }
 
   let troops = 0;
   if (def.carriesTroops) {
     troops = Math.floor((f.troops * Math.min(100, Math.max(1, percent))) / 100);
     if (troops < 1) return 'troops';
-    f.troops -= troops;
-  }
-  f.gold -= cost;
-  if (base!.def.magazine) {
-    // The reload starts with the first shot of a full magazine.
-    if (base!.charges === base!.level) base!.readyAt = g.tick + pace(base!, base!.def.magazine.reload);
-    base!.charges--;
   }
   // A patrol in open water or a trade run threatens nobody; everything else aimed at a faction does.
   const targetOwner = def.trade ? 0 : g.owner[def.guns ? target : to];
+  return { def, base: base!, path, to, eta, troops, landing: def.carriesTroops ? to : -1, cost, targetOwner };
+}
+
+/** Buys one unit of type `unitId` and sends it at `target`, as `planLaunch` worked it out. */
+export function launch(g: Game, factionId: number, unitId: string, target: number, percent = 0): OrderResult {
+  const plan = planLaunch(g, factionId, unitId, target, percent);
+  if (typeof plan === 'string') return plan;
+  const { def, base, path, to, eta, troops, cost, targetOwner } = plan;
+  const f = g.factions[factionId];
+  f.gold -= cost;
+  if (def.intercept) {
+    base.intercept = def.intercept;
+    base.interceptors++;
+    return 'ok';
+  }
+  f.troops -= troops;
+  if (base.def.magazine) {
+    // The reload starts with the first shot of a full magazine.
+    if (base.charges === base.level) base.readyAt = g.tick + pace(base, base.def.magazine.reload);
+    base.charges--;
+  }
   if (targetOwner && targetOwner !== factionId) g.diplo.hostile(g, factionId, targetOwner);
-  const start = path ? path[0] : base!.cell;
+  const start = path ? path[0] : base.cell;
   g.units.push({
     id: g.nextId++,
     def,
@@ -285,16 +345,43 @@ export function launch(g: Game, factionId: number, unitId: string, target: numbe
     hp: def.hp,
     troops,
     targetOwner,
-    from: base!.cell,
+    from: base.cell,
     to,
     path,
     progress: 0,
-    steps: path ? 0 : Math.max(1, Math.ceil(chebyshev(g, base!.cell, to) / def.speed)),
+    steps: path ? 0 : eta,
     x: start % g.width,
     y: Math.floor(start / g.width),
     readyAt: 0,
     level: 1,
   });
+  return 'ok';
+}
+
+/**
+ * Sends one of the faction's warships back along the shortest sea route to its nearest own port (the base of the
+ * unit type). 'target': not a warship of the faction; 'base': no port; 'range': no route within its range.
+ */
+export function recall(g: Game, factionId: number, unitId: number): OrderResult {
+  const u = g.units.find((o) => o.id === unitId);
+  if (!u || u.owner !== factionId || u.hp <= 0 || !u.def.guns || !u.path) return 'target';
+  const cur = Math.floor(u.y) * g.width + Math.floor(u.x);
+  const own = (n: number) => {
+    const b = g.buildingAt.get(n);
+    return b !== undefined && b.owner === factionId && b.def.id === u.def.base;
+  };
+  if (!g.buildings.some((b) => own(b.cell))) return 'base';
+  const home = (water: number) => {
+    let hit = false;
+    g.eachNeighbor(water, (n) => (hit ||= own(n)));
+    return hit;
+  };
+  const route = home(cur) ? [] : seaRoute(g, cur, u.def.range, home);
+  if (!route) return 'range';
+  u.path = [cur, ...route];
+  u.progress = 0;
+  u.to = u.path[u.path.length - 1];
+  u.targetOwner = 0;
   return 'ok';
 }
 
@@ -335,6 +422,7 @@ const cargo = (u: Unit) => u.def.trade!.gold + u.def.trade!.perCell * (u.path!.l
 export function stepUnits(g: Game): void {
   if (g.buildings.length > 0) dispatch(g);
   if (g.units.length === 0) return;
+  coastalFire(g);
   for (const u of g.units) {
     if (u.hp <= 0) continue; // sunk earlier this tick
     if (!g.factions[u.owner].alive) u.hp = 0;
@@ -353,6 +441,7 @@ function sail(g: Game, u: Unit): void {
     u.x = cell % g.width;
     u.y = Math.floor(cell / g.width);
   }
+  if (u.def.guns) repair(g, u);
   if (u.def.guns && g.tick >= u.readyAt) fire(g, u, u.progress >= end);
   if (u.progress < end) return;
 
@@ -401,8 +490,7 @@ function fire(g: Game, u: Unit, onStation: boolean): void {
       u.readyAt = g.tick + guns.captureCooldown;
       return;
     }
-    ship.hp--;
-    g.emit(ship.hp <= 0 ? 'sunk' : 'hit', at, 2);
+    hitShip(g, ship, Math.floor(u.y) * g.width + Math.floor(u.x), 1);
     // A warship that sinks another one gains a level and with it a thicker hull.
     if (ship.hp <= 0 && ship.def.guns && u.level < guns.maxLevel) {
       u.level++;
@@ -418,8 +506,53 @@ function fire(g: Game, u: Unit, onStation: boolean): void {
   victim.troops -= Math.min(victim.troops, guns.troops);
   const b = g.buildingAt.get(shore);
   if (b) damage(g, b, 1);
-  g.emit('hit', shore, 2);
+  g.emit('hit', shore, 2, { from: Math.floor(u.y) * g.width + Math.floor(u.x) });
   u.readyAt = g.tick + guns.cooldown;
+}
+
+/** One hit on a ship from the cell `from`: 'hit', or 'sunk' (with the troops lost, for a transport). True if it sank. */
+function hitShip(g: Game, ship: Unit, from: number, dmg: number): boolean {
+  ship.hp -= dmg;
+  const at = Math.floor(ship.y) * g.width + Math.floor(ship.x);
+  const sunk = ship.hp <= 0;
+  g.emit(sunk ? 'sunk' : 'hit', at, 2, sunk && ship.def.carriesTroops ? { from, troops: ship.troops } : { from });
+  return sunk;
+}
+
+/** Forts with a `battery` shoot at the nearest ship of anyone their owner is at war with, in reach. */
+function coastalFire(g: Game): void {
+  for (const b of g.buildings) {
+    const spec = b.def.battery;
+    if (!spec || b.readyAt > g.tick || g.tick < b.armedAt) continue;
+    const r = reach(b, spec.radius);
+    const bx = b.cell % g.width;
+    const by = Math.floor(b.cell / g.width);
+    let ship: Unit | undefined;
+    let best = r * r + 1;
+    for (const o of g.units) {
+      if (!o.path || o.hp <= 0 || o.owner === b.owner || g.diplo.status(g, b.owner, o.owner) !== 'War') continue;
+      const d = (o.x - bx) * (o.x - bx) + (o.y - by) * (o.y - by);
+      if (d < best) {
+        best = d;
+        ship = o;
+      }
+    }
+    if (!ship) continue;
+    hitShip(g, ship, b.cell, spec.damage);
+    b.readyAt = g.tick + pace(b, spec.cooldown);
+  }
+}
+
+/** Ticks between the repairs a warship gets in port, and how near (in cells) it has to lie. */
+const REPAIR_EVERY = 100;
+const REPAIR_RANGE = 2;
+
+/** A warship next to an own port mends 1 hit point every REPAIR_EVERY ticks, up to its hull with levels. */
+function repair(g: Game, u: Unit): void {
+  const max = u.def.hp + (u.level - 1) * u.def.guns!.hpPerLevel;
+  if (u.hp >= max || (g.tick + u.id) % REPAIR_EVERY !== 0) return;
+  const cur = Math.floor(u.y) * g.width + Math.floor(u.x);
+  if (g.buildings.some((b) => b.owner === u.owner && b.def.id === u.def.base && chebyshev(g, b.cell, cur) <= REPAIR_RANGE)) u.hp++;
 }
 
 function fly(g: Game, u: Unit): void {

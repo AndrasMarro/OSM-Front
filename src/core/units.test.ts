@@ -63,7 +63,7 @@ describe('navy', () => {
     expect(launch(g, a.id, 'TransportShip', at(g, 50, 15), 50)).toBe('gold');
     a.gold = 1000;
     expect(launch(g, a.id, 'TransportShip', at(g, 20, 15), 50)).toBe('target'); // our own land
-    expect(launch(g, a.id, 'TransportShip', at(g, 79, 15), 50)).toBe('target'); // no shore near there
+    expect(launch(g, a.id, 'TransportShip', at(g, 79, 15), 50)).toBe('shore'); // no shore near there
     a.troops = 0;
     expect(launch(g, a.id, 'TransportShip', at(g, 50, 15), 50)).toBe('troops');
     expect(a.gold).toBe(1000);

@@ -33,6 +33,8 @@ export interface BuildingDefinition {
   linkBonusPct?: number;
   /** Cells within `radius` cost attackers `defensePct` more and fall `slow` ticks later (Bunker). */
   fort?: { radius: number; defensePct: number; slow: number };
+  /** Shoots at ships of enemies within `radius` (grows with level) every `cooldown` ticks for `damage` (Bunker on a coast). */
+  battery?: { radius: number; cooldown: number; damage: number };
   /** Shoots down flying units nearby (SAMSite). Its radius grows with the building's level. */
   intercept?: InterceptSpec;
   /** Ticks after it is put up before it works (SAMSite: the battery has to be set up). */
@@ -72,7 +74,7 @@ export interface Building {
   boost: number;
 }
 
-export type OrderResult = 'ok' | 'gold' | 'place' | 'spacing' | 'coast' | 'base' | 'range' | 'target' | 'troops' | 'reload' | 'level' | 'disabled';
+export type OrderResult = 'ok' | 'gold' | 'place' | 'spacing' | 'coast' | 'base' | 'range' | 'target' | 'troops' | 'reload' | 'level' | 'disabled' | 'shore';
 
 export type BuildingRegistry = Registry<BuildingDefinition>;
 export const buildingRegistry: BuildingRegistry = new Registry<BuildingDefinition>();
@@ -80,7 +82,8 @@ export const buildingRegistry: BuildingRegistry = new Registry<BuildingDefinitio
 // Few, expensive buildings that each matter: about two and a half times the old price and effect.
 buildingRegistry.register({ id: 'City', name: 'Stadt', icon: '⌂', cost: 600, hp: 5, capacity: 6000, growthPct: 30, settles: true });
 buildingRegistry.register({ id: 'Factory', name: 'Fabrik', icon: '⚙', cost: 500, hp: 4, income: 1, linkBonusPct: 50, supply: { radius: 14, pct: 25 } });
-buildingRegistry.register({ id: 'Bunker', name: 'Bunker', icon: '♜', cost: 400, hp: 6, fort: { radius: 8, defensePct: 200, slow: 4 } });
+// Coastal battery: the same reach as a warship's guns (7), so a fleet cannot shell a fortified shore unanswered.
+buildingRegistry.register({ id: 'Bunker', name: 'Bunker', icon: '♜', cost: 400, hp: 6, fort: { radius: 8, defensePct: 200, slow: 4 }, battery: { radius: 7, cooldown: 10, damage: 1 } });
 buildingRegistry.register({ id: 'Port', name: 'Hafen', icon: '⚓', cost: 450, hp: 4, coastal: true });
 buildingRegistry.register({ id: 'Airfield', name: 'Fliegerhorst', icon: '✈', cost: 900, hp: 4, arm: 'air' });
 // The silo is cheaper than the battery that stops its missiles.

@@ -47,13 +47,13 @@ describe.each(kinds)('%s', (kind) => {
   });
 
   it('uses only valid terrain ids', () => {
-    for (const v of g) expect([0, 1, 2, 3, 4, 6, 7]).toContain(v);
+    expect([...new Set(g)].filter((v) => ![0, 1, 2, 3, 4, 6, 7].includes(v))).toEqual([]);
   });
 
   it('generates fast', () => {
     const t0 = performance.now();
     generatePlanet(kind, W, H, 3);
-    expect(performance.now() - t0).toBeLessThan(400);
+    expect(performance.now() - t0).toBeLessThan(1000); // ~130 ms warm; slack for a busy machine
   });
 
   it('puts every site on land and keeps nations apart, for several seeds', () => {

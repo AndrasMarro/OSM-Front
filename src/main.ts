@@ -59,6 +59,7 @@ const REFUSAL: Record<Exclude<OrderResult, 'ok'>, string> = {
   base: 'Dafür fehlt das passende Gebäude.',
   range: 'Außer Reichweite, oder es gibt keinen Seeweg dorthin.',
   target: 'Das ist kein gültiges Ziel.',
+  shore: 'Kein erreichbares Ufer in der Nähe des Ziels.',
   troops: 'Dafür hast du keine Truppen übrig.',
   reload: 'Das Raketensilo lädt nach.',
   level: 'Das Gebäude hat schon die höchste Stufe.',

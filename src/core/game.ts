@@ -47,6 +47,12 @@ export interface GameEvent {
   owner?: number;
   attack?: number;
   defense?: number;
+  /** 'hit'/'sunk' from a warship or fort: the cell the shot came from (for shell trails). */
+  from?: number;
+  /** 'sunk' transport: the troops lost with it. 'repelled' with `aborted`: the troops that turned back. */
+  troops?: number;
+  /** 'repelled' only: the landing was called off because the shore now belongs to a treaty partner; `owner` is the lander. */
+  aborted?: boolean;
 }
 
 /** A front flooding from `attacker` into the territory of `target`. */
@@ -263,14 +269,15 @@ export class Game {
     return c[2] < 0 ? null : c;
   }
 
-  emit(type: GameEvent['type'], cell: number, radius: number): void {
+  emit(type: GameEvent['type'], cell: number, radius: number, extra?: { from?: number; troops?: number }): void {
     const e: GameEvent = { type, cell, radius, tick: this.tick };
+    if (extra) Object.assign(e, extra);
     // A failed landing leaves its numbers behind for the 'repelled' event the caller emits right after.
     if (type === 'repelled' && this.repel) Object.assign(e, this.repel);
     this.repel = null;
     this.events.push(e);
   }
-  private repel: { owner: number; attack: number; defense: number } | null = null;
+  private repel: { owner: number; attack?: number; defense?: number; troops?: number; aborted?: boolean } | null = null;
 
   /** Free land connected to `cell` (4-neighbours), at most `cap` cells; the length tells whether the mass is small. */
   freeRegion(cell: number, cap: number): number[] {
@@ -362,6 +369,7 @@ export class Game {
     const treaty = target === NEUTRAL ? 'War' : this.diplo.status(this, attackerId, target);
     if (treaty === 'NonAggressionPact' || treaty === 'Alliance') {
       att.troops += troops;
+      this.repel = { owner: attackerId, troops, aborted: true };
       return false;
     }
     const cost = this.cost(cell, target);

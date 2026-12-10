@@ -1,7 +1,7 @@
 import { build, upgrade, type OrderResult } from './buildings';
 import type { Treaty } from './diplomacy';
 import type { Game } from './game';
-import { launch } from './units';
+import { launch, recall } from './units';
 
 /**
  * Everything a player can order, as plain JSON. In multiplayer these travel
@@ -14,6 +14,8 @@ export type Command =
   /** Raises the faction's building on this cell one level. */
   | { type: 'upgrade'; cell: number }
   | { type: 'launch'; unit: string; cell: number; percent: number }
+  /** Sends one of the faction's warships (unit id) back along a sea route to its nearest own port. */
+  | { type: 'recall'; unit: number }
   | { type: 'propose'; to: number; treaty: Treaty }
   | { type: 'accept'; from: number; treaty: Treaty }
   | { type: 'aid'; to: number; gold: number; troopsPct: number }
@@ -49,6 +51,9 @@ export function execute(g: Game, factionId: number, cmd: Command): CommandResult
     case 'launch':
       if (typeof cmd.unit !== 'string' || !int(cmd.cell, 0, lastCell) || !int(cmd.percent, 0, 100)) return 'refused';
       return launch(g, factionId, cmd.unit, cmd.cell, cmd.percent);
+    case 'recall':
+      if (!int(cmd.unit, 0, Number.MAX_SAFE_INTEGER)) return 'refused';
+      return recall(g, factionId, cmd.unit);
     case 'propose':
       if (!int(cmd.to, 1, lastFaction) || !TREATIES.includes(cmd.treaty)) return 'refused';
       if (d.propose(g, factionId, cmd.to, cmd.treaty)) return 'ok';
