@@ -34,6 +34,7 @@
               <button type="button" data-mode="own">Nur eigene</button>
               <button type="button" data-mode="off">Aus</button>
             </div>
+            <button id="perf-toggle" type="button" aria-pressed="false"><span data-icon="speed"></span> Leistungsanzeige</button>
             <button id="settings-reset" type="button"><span data-icon="restart_alt"></span> Zurücksetzen</button>
             <button id="help-open" type="button"><span data-icon="help"></span> Hilfe <kbd>H</kbd></button>
             <button id="export-map" type="button"><span data-icon="download"></span> Karte exportieren</button>
@@ -49,6 +50,7 @@
       </section>
       <div id="alarms" aria-label="Warnungen" aria-live="assertive"></div>
     </div>
+    <div id="perf" aria-hidden="true" hidden></div>
     <label id="troops" class="panel" hidden>
       <span>Angriff <kbd>Q</kbd> <output id="strength-value" for="strength">50 %</output> <kbd>E</kbd></span>
       <input id="strength" type="range" min="5" max="100" step="5" value="50" />

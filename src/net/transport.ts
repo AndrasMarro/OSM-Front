@@ -278,7 +278,8 @@ export function relayTransport(baseUrl: string, roomId: string): Promise<Transpo
             // The same game again: start and grid are already here, only turns may have been missed.
             if (typeof sub.gen === 'number') {
               if (sub.gen < gen || (sub.gen === gen && sub.type !== 'turn')) continue;
-              gen = sub.gen;
+              // Only a turn proves that this game's start and grid were delivered; a fresh page must take them too.
+              if (sub.type === 'turn') gen = sub.gen;
             }
             dispatch(sub);
           }

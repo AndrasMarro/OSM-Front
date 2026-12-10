@@ -31,6 +31,11 @@ export class Lobby {
     net.on('hello', (data, from) => {
       // Whatever a peer sends is cleaned up before anything here shows or stores it.
       this.roster.set(from, { nation: sanitizeNation(data?.nation), host: data?.host === true });
+      // A peer that comes back (reload, reconnect) is not announced as a join: answer its broadcast hello, once.
+      if (data?.ask === true) {
+        this.hello(from);
+        if (this.isHost && this.settings) void this.net.send('settings', this.settings, from);
+      }
       this.onChange();
     });
     net.on('settings', (data, from) => {
@@ -71,7 +76,7 @@ export class Lobby {
   }
 
   private hello(to?: string): void {
-    void this.net.send('hello', { nation: this.nation, host: this.claimsHost }, to);
+    void this.net.send('hello', { nation: this.nation, host: this.claimsHost, ask: to === undefined }, to);
   }
 }
 

@@ -248,6 +248,10 @@ let lobby: Lobby | null = null;
 let room: string | null = null;
 /** Bumped on every map change so a slow terrain download cannot start a stale game. */
 let generation = 0;
+/** The peer whose game this session plays (null: our own or none). A repeated 'start' from it is ignored. */
+let gameHost: string | null = null;
+/** Connection note for the banner ('' while the connection is fine); it wins over the game's own messages. */
+let netNote = '';
 
 const me = () => session?.lockstep.me ?? null;
 
@@ -309,7 +313,44 @@ function setSupplyMode(mode: SupplyMode, save = true): void {
 }
 for (const b of document.querySelectorAll<HTMLElement>('#supply-mode button')) b.addEventListener('click', () => setSupplyMode(b.dataset.mode as SupplyMode));
 setSupplyMode(supplyMode, false);
+/** Small FPS / frame / simulation / paint readout in the corner; a display preference, off by default. */
+const PERF_KEY = 'osm-front:perf';
+const perfEl = $('perf');
+let perfOn = false;
+try {
+  perfOn = localStorage.getItem(PERF_KEY) === '1';
+} catch {
+  // Storage disabled: off.
+}
+const perfAcc = { frames: 0, frameMs: 0, sim: 0, simMs: 0, paint: 0, paintMs: 0, since: 0 };
+function setPerf(on: boolean, save = true): void {
+  perfOn = on;
+  $('perf-toggle').setAttribute('aria-pressed', `${on}`);
+  perfEl.hidden = !on;
+  Object.assign(perfAcc, { frames: 0, frameMs: 0, sim: 0, simMs: 0, paint: 0, paintMs: 0, since: 0 });
+  if (!save) return;
+  try {
+    localStorage.setItem(PERF_KEY, on ? '1' : '0');
+  } catch {
+    // Storage full: the choice holds for this visit.
+  }
+}
+$('perf-toggle').addEventListener('click', () => setPerf(!perfOn));
+setPerf(perfOn, false);
+/** Called once per frame with the frame's timestamp: refreshes the readout twice a second. */
+function perfFrame(now: number, dt: number): void {
+  const a = perfAcc;
+  a.frames++;
+  a.frameMs += dt;
+  if (now - a.since < 500) return;
+  if (a.since > 0) {
+    const text = `${Math.round((1000 * a.frames) / a.frameMs)} FPS · Frame ${(a.frameMs / a.frames).toFixed(1)} ms · Sim ${(a.simMs / Math.max(1, a.sim)).toFixed(2)} ms · Malen ${(a.paintMs / Math.max(1, a.paint)).toFixed(2)} ms`;
+    if (perfEl.textContent !== text) perfEl.textContent = text;
+  }
+  Object.assign(a, { frames: 0, frameMs: 0, sim: 0, simMs: 0, paint: 0, paintMs: 0, since: now });
+}
 $('settings-reset').addEventListener('click', () => {
+  setPerf(false);
   setVolume(DEFAULT_VOLUME);
   unmuted = DEFAULT_VOLUME;
   showVolume();
@@ -390,6 +431,8 @@ function order(cmd: PlayerCommand, say: (result: CommandResult) => string): void
 
 function showMenu(): void {
   generation++;
+  netNote = '';
+  gameHost = null;
   if (session && lobby?.isHost) void lobby.net.send('end', 1);
   if (gameover.open) gameover.close('watch');
   lobby?.net.on('turn', () => {}); // a game we left no longer listens
@@ -431,6 +474,7 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   const painter = new TerritoryPainter(proj.width, proj.height);
   const s: Session = { pack, proj, game, lockstep, painter, over: false, running: false, startedAt: performance.now(), selected: -1, wars: new Set(), offers: '', feedback: [], heardTick: -1, peakCells: 0, difficulty };
   lockstep.onResult = (cmd, result) => {
+    uploadNow = true; // the player's own order shows at once
     toast(s.feedback.shift()?.(result) ?? '');
     watchTutorial(s, cmd, result);
     // The free-land shortcut fires on every click there; its refusals are not worth a buzz.
@@ -683,7 +727,8 @@ function renderLobby(): void {
         : 'Warte auf den Host …',
     via,
   };
-  if (session && !session.over && !lobby.isHost && !host) {
+  // The host's hello may still be on its way after a rejoin: only a host that left the transport ends the game.
+  if (session && !session.over && !lobby.isHost && !host && gameHost && !lobby.net.peers().includes(gameHost)) {
     session.over = true;
     showBanner('Der Host hat das Spiel verlassen.');
   }
@@ -711,25 +756,44 @@ async function enterRoom(id: string): Promise<void> {
     ui.lobby = { players: [], isHost: false, status: 'Die Verbindung zum Raum ist fehlgeschlagen.', via: '' };
     return;
   }
+  net.onStatus = (status) => {
+    if (status === 'reconnecting') {
+      netNote = 'Verbindung unterbrochen – verbinde neu …';
+      showBanner(netNote);
+    } else if (status === 'connected') {
+      netNote = '';
+      showBanner('');
+      dirty = true;
+    } else if (session) {
+      session.over = true;
+      showMenu();
+      ui.status = 'Die Verbindung zum Server ist verloren gegangen.';
+    }
+  };
   lobby = new Lobby(net, sessionStorage.getItem(hostKey(id)) === '1', nation);
   lobby.onChange = renderLobby;
   lobby.onSettings = applyHostSettings;
   publishSettings();
   // The host's game arrives as the map and the seed, followed by its terrain grid.
   let announced: { pack: MapPackDefinition; seed: number; difficulty: Difficulty } | null = null;
+  // Right after a (re)join the relay replays the host's game before its hello arrives: on a relay the
+  // sender of a 'start' is the host (the relay keeps only the host's), so take it when no host is known yet.
+  const isHostMsg = (from: string) => from !== net.selfId && !lobby!.isHost && (from === lobby!.hostId || (lobby!.hostId === null && net.kind === 'server'));
   net.on('start', (data, from) => {
-    if (from === lobby!.hostId && !lobby!.isHost) announced = data;
+    if (!isHostMsg(from) || (session && !session.over && from === gameHost)) return;
+    announced = data;
   });
   net.on('grid', (data, from) => {
     const start = announced;
     announced = null;
-    if (from !== lobby!.hostId || lobby!.isHost || !start) return;
+    if (!isHostMsg(from) || lobby!.isHost || !start) return;
     const terrain = new Uint8Array(data);
     const proj = validateMapPack(start.pack).length ? null : new GridProjection(start.pack.bbox, start.pack.grid.width);
     if (!proj || terrain.length !== proj.width * proj.height || terrain.some((t) => t > Terrain.OUT_OF_BOUNDS) || !Number.isInteger(start.seed)) {
       ui.status = 'Der Host hat eine ungültige Karte gesendet.';
       return;
     }
+    gameHost = from;
     void begin(start.pack, terrain, start.seed >>> 0, start.difficulty in DIFFICULTY ? start.difficulty : 'normal', from);
   });
   net.on('end', (_data, from) => {
@@ -1525,6 +1589,8 @@ interface Threat {
 }
 
 function renderAlarms(game: Game, mine: Faction): void {
+  // Quiet times: nothing to scan, nothing to build.
+  if (alarmButtons.size === 0 && (!mine.alive || (game.attacks.length === 0 && game.units.length === 0))) return;
   const threats: Threat[] = [];
   const name = (id: number) => game.factions[id].name.toUpperCase();
   // Nothing threatens the fallen.
@@ -1659,10 +1725,13 @@ function renderHud(): void {
   if (game.tick % 5 === 0 || !$('leaderboard').hasChildNodes()) renderLeaderboard(game, mine);
 
   if (session.over) return;
+  // A turn or two in flight is normal play; only a real backlog (about a second) is worth a banner.
+  const behind = session.lockstep.behind;
   if (session.lockstep.desynced) {
     session.over = true;
     showBanner('Die Synchronisation mit dem Host ist verloren gegangen – für dich ist dieses Spiel vorbei.');
-  } else if (!mine) showBanner(tutorial ? '' : 'Wähle dein Startgebiet: Klicke auf freies Land.');
+  } else if (netNote || behind > 10) showBanner(netNote || `Hole auf … (${behind.toLocaleString('de-DE')} Züge)`);
+  else if (!mine) showBanner(tutorial ? '' : 'Wähle dein Startgebiet: Klicke auf freies Land.');
   else if (!mine.alive) endGame(session, false, mine);
   else if (!game.factions.some((f) => f.alive && f !== mine) || mine.cells >= game.landCells * VICTORY_SHARE) endGame(session, true, mine);
   else showBanner(session.lockstep.speed === 0 ? 'Pausiert – Karte, Bau-Planung und Diplomatie bleiben bedienbar.' : game.tick === 0 && lobby ? 'Warte auf die Mitspieler – gleich geht es los.' : '');
@@ -1712,6 +1781,12 @@ const FIRE_ALARM_TICKS = 50;
 /** Plays what happened in the world since the last look: loud if it is on screen, faint if it is not. */
 function hearEvents(s: Session): void {
   const { game, proj } = s;
+  // Nothing new since the last look (the usual case): no work, no allocation.
+  const newest = game.events[game.events.length - 1];
+  if (!newest || newest.tick <= s.heardTick) {
+    s.heardTick = game.tick - 1;
+    return;
+  }
   const { clientWidth, clientHeight } = map.getContainer();
   const mineId = me()?.id ?? -1;
   const onScreen = (cell: number) => {
@@ -1747,14 +1822,36 @@ function hearEvents(s: Session): void {
   s.heardTick = game.tick - 1;
 }
 
+/** The territory canvas is repainted whenever the game moves, but handed to the GPU at most this often. */
+const UPLOAD_MS = 80;
+/** The HUD texts change slowly; this often is enough. */
+const HUD_MS = 200;
+let uploadPending = false;
+/** The player's own order was just executed: the next upload must not wait. */
+let uploadNow = false;
+let lastUpload = 0;
+let hudPending = false;
+let lastHud = 0;
+
+function upload(): void {
+  uploadPending = false;
+  uploadNow = false;
+  lastUpload = performance.now();
+  // A paused canvas source re-reads its canvas exactly once per play/pause pair.
+  const source = map.getSource<CanvasSource>(LAYER);
+  source?.play();
+  source?.pause();
+}
+
 function repaint(s: Session): void {
-  if (s.painter.paint(s.game)) {
-    // A paused canvas source re-reads its canvas exactly once per play/pause pair.
-    const source = map.getSource<CanvasSource>(LAYER);
-    source?.play();
-    source?.pause();
+  const t0 = perfOn ? performance.now() : 0;
+  if (s.painter.paint(s.game)) uploadPending = true;
+  if (perfOn) {
+    perfAcc.paint++;
+    perfAcc.paintMs += performance.now() - t0;
   }
-  renderHud();
+  if (uploadPending && (uploadNow || performance.now() - lastUpload >= UPLOAD_MS)) upload();
+  hudPending = true;
   hearEvents(s);
   refreshMenu();
   refreshHotbar();
@@ -1774,6 +1871,19 @@ function advance(): void {
   const s = session;
   if (!s) return;
   const ls = s.lockstep;
+  const t0 = perfOn ? performance.now() : 0;
+  try {
+    advanceTurns(s, ls, now, elapsed);
+  } finally {
+    if (perfOn) {
+      perfAcc.sim++;
+      perfAcc.simMs += performance.now() - t0;
+    }
+  }
+}
+
+/** One clock tick of `advance`: the turns of this peer, whose cost the performance readout counts as simulation. */
+function advanceTurns(s: Session, ls: Lockstep, now: number, elapsed: number): void {
   if (!ls.host) {
     if (ls.pump() || ls.desynced) dirty = true;
     return;
@@ -1793,14 +1903,24 @@ function advance(): void {
 const clock = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' })));
 clock.onmessage = advance;
 
+let lastFrame = 0;
 function frame(now: number): void {
   requestAnimationFrame(frame);
+  if (perfOn) perfFrame(now, now - lastFrame);
+  lastFrame = now;
   if (!session || ui.menu) return;
   panCamera(now);
   refreshSpeed(); // a pause changes no cell, so this cannot wait for a repaint
   if (dirty) {
     dirty = false;
     repaint(session);
+  }
+  // What the throttles held back goes out once its time has come, even if the game has stopped moving.
+  if (uploadPending && now - lastUpload >= UPLOAD_MS) upload();
+  if (hudPending && now - lastHud >= HUD_MS) {
+    hudPending = false;
+    lastHud = now;
+    renderHud();
   }
   drawLabels(labels, map, session.game, session.proj);
   drawOverlay(labels, map, session.game, session.proj, { me: me()?.id ?? -1, selected: session.selected, ghost, hint: tutorialHint, cities: cityMarks, hover: hoverCell, supply: supplyMode }, now);
