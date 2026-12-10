@@ -756,6 +756,8 @@ export class Game {
           if (mate >= 0) look(mate, q);
           const by: number = around;
           if (open || by <= NEUTRAL) continue;
+          // A fresh landing is a pocket by nature: it holds until its beachhead expires (ponytail: then tidied if still tiny).
+          if (this.beachheadAt(q, o) || (mate >= 0 && this.beachheadAt(mate, o))) continue;
           if (o !== NEUTRAL && !this.attacks.some((a) => (a.attacker === by && a.target === o) || (a.attacker === o && a.target === by))) continue;
           this.setOwner(q, by);
           if (mate >= 0) this.setOwner(mate, by);
