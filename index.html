@@ -17,7 +17,7 @@
       <p id="hover" class="panel"></p>
     </div>
     <details id="ranking" class="panel" open hidden>
-      <summary>Rangliste <small>Land · Truppen · Gold</small></summary>
+      <summary>Rangliste <small>Land · Truppen</small></summary>
       <div id="leaderboard" aria-label="Rangliste nach Landanteil"></div>
     </details>
     <div id="top">
@@ -51,11 +51,12 @@
       <div id="alarms" aria-label="Warnungen" aria-live="assertive"></div>
     </div>
     <div id="perf" aria-hidden="true" hidden></div>
-    <label id="troops" class="panel" hidden>
-      <span>Angriff <kbd>Q</kbd> <output id="strength-value" for="strength">50 %</output> <kbd>E</kbd></span>
-      <input id="strength" type="range" min="5" max="100" step="5" value="50" />
-    </label>
-    <nav id="hotbar" aria-label="Bauen und Zielen per Taste" hidden></nav>
+    <nav id="hotbar" aria-label="Bauen und Zielen per Taste" hidden>
+      <label id="troops" title="Angriffsstärke (Q / E)">
+        <span>Angriff <output id="strength-value" for="strength">50 %</output></span>
+        <input id="strength" type="range" min="5" max="100" step="5" value="50" />
+      </label>
+    </nav>
     <div id="radial" role="menu" hidden>
       <div class="ring"></div>
       <div class="hub">

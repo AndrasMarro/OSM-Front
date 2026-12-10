@@ -1281,7 +1281,7 @@ map.on('click', (e) => {
     // Own land: nothing to attack. A building there is picked out.
     const b = buildingNear(game, mine.id, cell);
     s.selected = b ? b.cell : -1;
-    if (b) toast(`${b.def.icon} ${b.def.name} · Stufe ${b.level} · ${b.hp}/${b.def.hp + b.level - 1} Treffer${describe(b, b.def, b.level).length ? ` · ${describe(b, b.def, b.level).join(', ')}` : ''} – Rechtsklick zum Ausbauen`);
+    if (b) toast(`${b.def.name} · Stufe ${b.level} · ${b.hp}/${b.def.hp + b.level - 1} Treffer${describe(b, b.def, b.level).length ? ` · ${describe(b, b.def, b.level).join(', ')}` : ''} – Rechtsklick zum Ausbauen`);
     return;
   }
   s.selected = -1;
@@ -1316,7 +1316,7 @@ map.on('mousemove', (e) => {
     const f = game.factions[game.owner[cell]];
     const who = f.id === NEUTRAL ? (isLand(game.terrain[cell]) ? 'Freies Land · ' : '') : `${f.nation ? `${f.nation.ruler} von ${f.name}` : `${factionIcon(f)} ${f.name}`} (${kindLabel(f)}) · ${formatTroops(f.troops)} Truppen · `;
     const b = game.buildingAt.get(cell);
-    hover.textContent = `${who}${terrainNames()[game.terrain[cell]]}${b ? ` · ${b.def.icon} ${b.city ? `${b.city.name} (${CITY_TIERS[b.city.tier].label})` : b.def.name} Stufe ${b.level}${b.armedAt > game.tick ? ` (aktiv in ${Math.ceil((b.armedAt - game.tick) / TICKS_PER_SECOND)} s)` : ''}${b.supplier >= 0 ? ' · versorgt' : ''}` : ''}${game.fallout[cell] > game.tick ? ' · verstrahlt' : ''}`;
+    hover.textContent = `${who}${terrainNames()[game.terrain[cell]]}${b ? ` · ${b.city ? `${b.city.name} (${CITY_TIERS[b.city.tier].label})` : b.def.name} Stufe ${b.level}${b.armedAt > game.tick ? ` (aktiv in ${Math.ceil((b.armedAt - game.tick) / TICKS_PER_SECOND)} s)` : ''}${b.supplier >= 0 ? ' · versorgt' : ''}` : ''}${game.fallout[cell] > game.tick ? ' · verstrahlt' : ''}`;
   }
 });
 map.on('mouseout', () => {
@@ -1370,7 +1370,7 @@ function openMenu(cell: number, x: number, y: number): void {
   let spec: RadialSpec;
   if (owner === mine.id) {
     spec = {
-      title: target ? `${target.def.icon} ${target.def.name} · Stufe ${target.level}` : 'Dein Gebiet',
+      title: target ? `${target.def.name} · Stufe ${target.level}` : 'Dein Gebiet',
       info: () => (target ? describe(target, target.def, target.level).join('\n') : `${terrainNames()[game.terrain[cell]]}${game.touchesWater(cell) ? ' · Küste' : ''}`),
       items: [
         ...buildingRegistry.list().map((def): RadialItem => {
@@ -1715,7 +1715,7 @@ function renderHud(): void {
       ` · +${mine.income.toFixed(2)}/Tick`,
       document.createElement('br'),
       `${mine.cells} Zellen · ${share} % der Landfläche · ${Math.floor(seconds / 60)}:${`${seconds % 60}`.padStart(2, '0')}`,
-      Object.assign(document.createElement('span'), { className: 'diplo', textContent: relations.length ? relations.map(([label, value]) => `${label}: ${value}`).join(' · ') : 'Keine Bündnisse, kein Krieg.' }),
+      ...(relations.length ? [Object.assign(document.createElement('span'), { className: 'diplo', textContent: relations.map(([label, value]) => `${label}: ${value}`).join(' · ') })] : []),
     );
     renderOffers(game, mine);
     renderAlarms(game, mine);
@@ -1741,10 +1741,10 @@ function renderLeaderboard(game: Game, mine: Faction | null): void {
   $('ranking').hidden = false;
   const ranked = game.factions.filter((f) => f.alive).sort((a, b) => b.cells - a.cells || a.id - b.id);
   const el = (tag: string, className: string, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
-  // The top eight, and every player below them with their true rank.
+  // The top five, and every player below them (yourself, fellow humans) with their true rank.
   $('leaderboard').replaceChildren(
     ...ranked.flatMap((f, i) => {
-      if (i >= 8 && f.type !== 'HUMAN_NATION') return [];
+      if (i >= 5 && f.type !== 'HUMAN_NATION') return [];
       const row = Object.assign(document.createElement('button'), { type: 'button', className: f === mine ? 'me' : '' });
       row.dataset.faction = `${f.id}`;
       const share = (100 * f.cells) / game.landCells;
@@ -1755,13 +1755,18 @@ function renderLeaderboard(game: Game, mine: Faction | null): void {
       bar.style.background = `rgb(${factionColor(f).join(' ')})`;
       const land = el('span', 'land', `${share.toFixed(1)} %`);
       land.prepend(bar);
-      row.append(el('span', 'rank', `${i + 1}`), flag ? flagElement(flag) : el('span', 'flag icon', factionIcon(f)), el('span', 'name', f.name), land, el('span', 'troops', formatTroops(f.troops)), el('span', 'gold', formatTroops(f.gold)));
+      row.append(el('span', 'rank', `${i + 1}`), flag ? flagElement(flag) : el('span', 'flag icon', factionIcon(f)), el('span', 'name', f.name), land, el('span', 'troops', formatTroops(f.troops)));
       row.title = `${f.name}: ${share.toFixed(1)} % der Landfläche · ${formatTroops(f.troops)} Truppen · ${Math.floor(f.gold)} Gold – Klick fliegt hin`;
       return [row];
     }),
   );
 }
 // A click on a row flies to that faction's land.
+// Offers sit directly under the ranking, whatever its height.
+new ResizeObserver(() => {
+  const r = $('ranking');
+  document.documentElement.style.setProperty('--rank-bottom', `${r.hidden ? 12 : Math.ceil(r.getBoundingClientRect().bottom)}px`);
+}).observe($('ranking'));
 $('leaderboard').addEventListener('click', (e) => {
   const id = Number((e.target as HTMLElement).closest<HTMLElement>('[data-faction]')?.dataset.faction);
   const f = session?.game.factions[id];
