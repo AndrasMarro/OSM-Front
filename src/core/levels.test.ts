@@ -65,7 +65,7 @@ describe('building levels', () => {
     expect(sam.armedAt).toBe(g.tick + buildingRegistry.get('SAMSite')!.arming!);
     // Not set up yet: the missile gets through.
     expect(launch(g, a.id, 'Missile', at(g, 74, 15))).toBe('ok');
-    run(g, 20);
+    run(g, 25);
     expect(g.events.map((e) => e.type)).toEqual(['explosion']);
     expect(reach(sam, 14)).toBe(14);
     upgrade(g, b.id, sam.cell);

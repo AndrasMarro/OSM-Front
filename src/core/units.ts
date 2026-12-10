@@ -120,10 +120,10 @@ unitRegistry.register({
   hp: 1,
   intercept: { radius: 18, cooldown: 60, chancePct: 60, domains: ['air'] },
 });
-unitRegistry.register({ id: 'Bomber', name: 'Bomber', icon: '✹', cost: 120, base: 'Airfield', domain: 'air', speed: 2, range: 160, hp: 1, blast: { radius: 3, buildingDamage: 2, troopsPct: 4 } });
-unitRegistry.register({ id: 'Paratrooper', name: 'Fallschirmjäger', icon: '☂', cost: 100, base: 'Airfield', domain: 'air', speed: 2, range: 70, hp: 1, carriesTroops: true });
+unitRegistry.register({ id: 'Bomber', name: 'Bomber', icon: '✹', cost: 120, base: 'Airfield', domain: 'air', speed: 1.2, range: 160, hp: 1, blast: { radius: 3, buildingDamage: 2, troopsPct: 4 } });
+unitRegistry.register({ id: 'Paratrooper', name: 'Fallschirmjäger', icon: '☂', cost: 100, base: 'Airfield', domain: 'air', speed: 1.2, range: 70, hp: 1, carriesTroops: true });
 // Three missiles. The cheap one burns a small patch and a few buildings, and a battery always stops it.
-unitRegistry.register({ id: 'Missile', name: 'Rakete', icon: '➤', cost: 250, base: 'MissileSilo', domain: 'missile', speed: 5, range: 300, hp: 1, blast: { radius: 3, buildingDamage: 3, troopsPct: 6, neutralize: true } });
+unitRegistry.register({ id: 'Missile', name: 'Rakete', icon: '➤', cost: 250, base: 'MissileSilo', domain: 'missile', speed: 3, range: 300, hp: 1, blast: { radius: 3, buildingDamage: 3, troopsPct: 6, neutralize: true } });
 // The hydrogen bomb: wide enough to take a battery with it, and hard to stop.
 unitRegistry.register({
   id: 'Nuke',
@@ -131,15 +131,15 @@ unitRegistry.register({
   cost: 1500,
   base: 'MissileSilo',
   domain: 'missile',
-  speed: 3,
+  speed: 2,
   range: 500,
   hp: 1,
   interceptPct: 35,
   blast: { radius: 9, buildingDamage: 99, troopsPct: 22, neutralize: true, fallout: true },
 });
 // Many small warheads over a whole faction: strong, but every battery on the way picks off one of them.
-unitRegistry.register({ id: 'MIRV', name: 'MIRV', icon: '⁂', cost: 4000, base: 'MissileSilo', domain: 'missile', speed: 3, range: 600, hp: 1, interceptPct: 25, mirv: { warheads: 10, unit: 'Warhead' } });
-unitRegistry.register({ id: 'Warhead', name: 'Sprengkopf', icon: '•', cost: 0, base: 'MissileSilo', domain: 'missile', speed: 3, range: 999, hp: 1, child: true, blast: { radius: 2, buildingDamage: 2, troopsPct: 2, neutralize: true } });
+unitRegistry.register({ id: 'MIRV', name: 'MIRV', icon: '⁂', cost: 4000, base: 'MissileSilo', domain: 'missile', speed: 2, range: 600, hp: 1, interceptPct: 25, mirv: { warheads: 10, unit: 'Warhead' } });
+unitRegistry.register({ id: 'Warhead', name: 'Sprengkopf', icon: '•', cost: 0, base: 'MissileSilo', domain: 'missile', speed: 2, range: 999, hp: 1, child: true, blast: { radius: 2, buildingDamage: 2, troopsPct: 2, neutralize: true } });
 
 /** Ticks a nuked cell stays irradiated: slow and costly to take. */
 export const FALLOUT_TICKS = 600;

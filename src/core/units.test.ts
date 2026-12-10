@@ -171,7 +171,7 @@ describe('air force and missiles', () => {
     expect(upgrade(g, a.id, at(g, 10, 15))).toBe('ok');
     expect(launch(g, a.id, 'Missile', city.cell)).toBe('ok');
     expect(launch(g, a.id, 'Missile', city.cell)).toBe('ok');
-    run(g, 15);
+    run(g, 25);
     expect(types(g).sort()).toEqual(['explosion', 'intercept']);
     expect(g.buildingAt.has(city.cell)).toBe(false);
     expect(g.buildingAt.has(at(g, 70, 15))).toBe(true); // a plain missile is too small to reach the battery
@@ -267,7 +267,7 @@ describe('air force and missiles', () => {
     const centre = at(g, 70, 15);
     const clean = g.cost(centre, NEUTRAL);
     expect(launch(g, a.id, 'Nuke', centre)).toBe('ok');
-    run(g, 20);
+    run(g, 32);
     expect(types(g)).toEqual(['nuke']);
     expect(b.alive).toBe(false);
     expect(g.owner[centre]).toBe(NEUTRAL);
