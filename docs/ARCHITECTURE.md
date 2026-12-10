@@ -717,13 +717,14 @@ Bekannte Grenzen nach Version 1.3:
       der Designer zeigt nur Vorlagen mit Bild. Fehlende Flaggen: `docs/konzept-flaggen.md`.
 - [x] Geprüft mit 203 Vitest-Tests und im Browser (Balkan): Fabrik mit fünf versorgten Städten – Gleise und fahrende
       Züge sichtbar, Hover hebt die Linien hervor; fünf Transporter gestartet, Schiff in Fahrt fotografiert; Angebote bei
-      1280, 1920 und 390 px ohne Überdeckung, Annehmen und Ablehnen geklickt; 0 Konsolenfehler.
+      1280, 1920 und 390 px ohne Überdeckung (390 px noch mit drei Karten), Annehmen und Ablehnen geklickt; 0 Konsolenfehler.
 
 Bekannte Grenzen nach Version 1.4:
 
 - Ob die Eroberung flüssig wirkt, ist nur am Zeitverhalten geprüft, nicht mit eigenen Augen (Headless ohne GPU);
   FPS-Messungen unter SwiftShader schwanken zu stark für einen Vergleich. Bei Rucklern `UPLOAD_MS` in `main.ts` auf 50.
 - Antike Staaten und Mars-/Mond-Kolonien haben bis zu ihren Flaggendateien keine Vorlage im Designer.
+- „Ein Angebot auf dem Handy“ (unter 600 px) ist nicht im Bild geprüft.
 
 ## Welten (Themes): eine neue Welt hinzufügen
 
