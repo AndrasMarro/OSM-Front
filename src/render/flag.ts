@@ -240,7 +240,7 @@ export function flagImage(flag: Flag): { canvas: HTMLCanvasElement; url: string 
 /** The flag a faction flies: a player's own, an AI nation's real one, or none. */
 export function factionFlag(f: Faction): Flag | null {
   if (f.nation) return f.nation.flag;
-  return f.flag ? { layout: 'triH', colors: ['#555555', '#777777', '#555555'], emblem: 'none', emblemColor: '#ffffff', preset: f.flag } : null;
+  return f.flag && flagUrl(f.flag) ? { layout: 'triH', colors: ['#555555', '#777777', '#555555'], emblem: 'none', emblemColor: '#ffffff', preset: f.flag } : null;
 }
 
 /** An `<img>` of the flag, sized by CSS (`.flag`). */

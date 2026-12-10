@@ -1,6 +1,7 @@
 <script lang="ts">
   import { EMBLEM_PLACES, EMBLEMS, FLAG_LAYOUTS, FLAG_OVERLAYS, type Flag } from '../../core/nation';
   import { NATION_PRESETS, type NationPreset } from '../../core/nation-presets';
+  import { flagUrl } from '../../render/flag-library';
   import ColorPicker from './ColorPicker.svelte';
   import FlagView from './FlagView.svelte';
 
@@ -28,15 +29,21 @@
     colors[i] = c;
     set({ colors });
   };
-  const CATEGORIES = [
-    ['modern', 'Heute'],
-    ['historic', 'Historisch'],
-    ['ancient', 'Antike'],
-    ['fantasy', 'Fantasy'],
-  ] as const;
-  let category = $state<NationPreset['category']>(flag.preset?.startsWith('f-') ? 'fantasy' : flag.preset?.startsWith('h-') ? 'historic' : 'modern');
+  // Only presets with a real picture are offered; a category without any disappears.
+  const available = NATION_PRESETS.filter((p) => flagUrl(p.id));
+  const CATEGORIES = (
+    [
+      ['modern', 'Heute'],
+      ['historic', 'Historisch'],
+      ['ancient', 'Antike'],
+      ['fantasy', 'Fantasy'],
+    ] as const
+  ).filter(([id]) => available.some((p) => p.category === id));
+  const own0 = available.find((p) => p.id === flag.preset)?.category;
+  // svelte-ignore state_referenced_locally
+  let category = $state<NationPreset['category']>(own0 ?? CATEGORIES[0]?.[0] ?? 'modern');
   // A search looks through every category; without one the chosen category is shown.
-  const presets = $derived(NATION_PRESETS.filter((p) => (query.trim() ? p.name.toLowerCase().includes(query.trim().toLowerCase()) : p.category === category)));
+  const presets = $derived(available.filter((p) => (query.trim() ? p.name.toLowerCase().includes(query.trim().toLowerCase()) : p.category === category)));
   const groups = $derived(CATEGORIES.map(([id, label]) => [label, presets.filter((p) => p.category === id)] as const));
 </script>
 

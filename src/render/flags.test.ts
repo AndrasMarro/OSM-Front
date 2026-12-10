@@ -1,17 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { NATION_PRESETS } from '../core/nation-presets';
+import { flagUrl } from './flag-library';
 
 const svgs = import.meta.glob<string>('/src/assets/flags/*.svg', { query: '?raw', import: 'default', eager: true });
 const all = import.meta.glob<string>('/src/assets/flags/*', { query: '?url', import: 'default', eager: true });
 
 describe('flag files', () => {
-  it('are pictures (SVG or WebP), each for a historic empire of the library', () => {
+  it('are pictures (SVG, PNG or WebP), each for a historic empire of the library', () => {
     const ids = new Set(NATION_PRESETS.map((p) => p.id));
     expect(Object.keys(all).length).toBeGreaterThanOrEqual(10);
     for (const path of Object.keys(all)) {
-      expect(path).toMatch(/\/h-[a-z-]+\.(svg|webp)$/);
+      expect(path).toMatch(/\/h-[a-z-]+\.(svg|webp|png)$/);
       expect(ids.has(path.replace(/^.*\//, '').replace(/\.\w+$/, ''))).toBe(true);
     }
+  });
+
+  it('draw nothing in code: every preset with a picture has a file or the flag-icons set, the rest has none', () => {
+    const files = new Set(Object.keys(all).map((p) => p.replace(/^.*\//, '').replace(/\.\w+$/, '')));
+    for (const p of NATION_PRESETS) {
+      if (p.category === 'modern' || p.id === 'h-british-empire' || files.has(p.id)) expect(flagUrl(p.id), p.id).toBeTruthy();
+      else expect(flagUrl(p.id), p.id).toBeUndefined();
+    }
+    expect(flagUrl('f-tharsis')).toBeUndefined();
+    expect(flagUrl('h-macedon')).toBeUndefined();
   });
 
   it('are 3:2 SVGs, not error pages of a refused download', () => {

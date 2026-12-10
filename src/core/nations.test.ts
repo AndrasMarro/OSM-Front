@@ -17,14 +17,13 @@ import { unitCost } from './units';
 import { unitRegistry } from './units';
 
 describe('nation presets', () => {
-  it('have unique ids and names, valid colours, a registered doctrine and a flag', () => {
+  it('have unique ids and names, valid colours, a registered doctrine', () => {
     expect(new Set(NATION_PRESETS.map((p) => p.id)).size).toBe(NATION_PRESETS.length);
     expect(new Set(NATION_PRESETS.map((p) => p.name)).size).toBe(NATION_PRESETS.length);
     for (const p of NATION_PRESETS) {
       expect(p.primary, p.id).toMatch(/^#[0-9a-f]{6}$/);
       expect(p.secondary, p.id).toMatch(/^#[0-9a-f]{6}$/);
       expect(doctrineRegistry.get(p.doctrine), p.id).toBeDefined();
-      expect(flagUrl(p.id), p.id).toBeTruthy();
     }
   });
 
@@ -34,6 +33,12 @@ describe('nation presets', () => {
     const names = (k: 'mars' | 'moon') => PLANET_SITES[k].filter((s) => s.kind === 'nation').map((s) => s.name);
     expect(count('fantasy')).toBe(names('mars').length + names('moon').length);
     for (const n of [...names('mars'), ...names('moon')]) expect(flagFor(n), n).toBe(`f-${n.toLowerCase().replace(/ /g, '-')}`);
+  });
+
+  it('show up with a picture only once a file named after the id exists (modern states always)', () => {
+    for (const p of NATION_PRESETS.filter((p) => p.category === 'modern')) expect(flagUrl(p.id), p.id).toBeTruthy();
+    expect(flagUrl('h-rome')).toBeTruthy();
+    expect(flagUrl('h-egypt')).toBeUndefined();
   });
 
   it('use every doctrine at least once', () => {
