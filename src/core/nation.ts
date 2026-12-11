@@ -86,7 +86,8 @@ export const DEFAULT_NATION: NationProfile = {
 
 /** Shape of a library flag id: an ISO code or `h-` plus a name. An id nobody knows shows the self-made design. */
 const FLAG_ID = /^([a-z]{2}|(h|f)-[a-z-]{2,24})$/;
-const MAX_NAME = 20;
+// Long enough for historic names such as "Heiliges Römisches Reich".
+export const MAX_NAME = 40;
 const text = (v: unknown, fallback: string) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME).trim() : '') || fallback;
 const color = (v: unknown, fallback: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : fallback);
 const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T) => (options.includes(v as T) ? (v as T) : fallback);

@@ -181,6 +181,8 @@
     font: 600 1.25em 'Oswald', system-ui, sans-serif;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+    text-align: center;
+    overflow-wrap: anywhere;
   }
   .banner span,
   .banner small {

@@ -1,4 +1,4 @@
-import { DEFAULT_NATION, type NationProfile } from './nation';
+import { DEFAULT_NATION, MAX_NAME, type NationProfile } from './nation';
 
 /**
  * A ready-made nation for the editor: a state of today, a historic empire, an ancient state or a fantasy colony.
@@ -124,7 +124,7 @@ export const flagFor = (name: string): string | undefined => byName.get(name)?.i
 export function applyPreset(p: NationPreset, current: NationProfile = DEFAULT_NATION): NationProfile {
   return {
     ...current,
-    name: p.name.slice(0, 20),
+    name: p.name.slice(0, MAX_NAME),
     primary: p.primary,
     secondary: p.secondary,
     doctrine: p.doctrine,
