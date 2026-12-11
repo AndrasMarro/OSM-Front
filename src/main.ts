@@ -574,7 +574,10 @@ function flyToSelected(): void {
   const [w, s, e, n] = pack.bbox;
   map.setMinZoom(0);
   map.setMaxZoom(22);
-  map.fitBounds([w, s, e, n], { padding: 40, duration: 1500 });
+  // The setup panel covers the left side; fit the map into what stays visible (unless it covers almost all, as on phones).
+  const right = document.querySelector('.setup .panel')?.getBoundingClientRect().right ?? 0;
+  const left = right < innerWidth * 0.7 ? right + 40 : 40;
+  map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left }, duration: 1500 });
   void applyTheme(pack);
   void showBorders(pack, false);
 }
