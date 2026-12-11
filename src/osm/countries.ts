@@ -215,23 +215,24 @@ export async function silhouette(pack: MapPackDefinition, width = 120): Promise<
   const pathOf = (polygons: number[][][][]) => {
     let d = '';
     for (const rings of polygons) {
-      for (const ring of rings) {
+      for (const raw of rings) {
+        // A ring over the date line is made one piece, then shifted by whole turns towards the box:
+        // split strokes would be closed with straight lines and fill a stripe across the tile.
+        const unwrapped = unwrap(raw);
+        const shift = Math.round(((w + e) / 2 - unwrapped.reduce((sum, [lng]) => sum + lng, 0) / unwrapped.length) / 360) * 360;
+        const ring = unwrapped.map(([lng, la]) => [lng + shift, la]);
         // Skip rings wholly outside the box.
         if (ring.every(([lng]) => lng < w - 2) || ring.every(([lng]) => lng > e + 2) || ring.every(([, la]) => la < s - 2) || ring.every(([, la]) => la > n + 2)) continue;
         let px = Infinity;
         let py = Infinity;
-        let plng = NaN;
         let part = '';
         for (const [lng, la] of ring) {
           const x = (worldX(lng) - x0) * scale;
           const y = (worldY(lat(la)) - y0) * scale;
           if (Math.abs(x - px) + Math.abs(y - py) < 0.5) continue;
-          // A ring that crosses the date line jumps from one edge to the other: start a new stroke there.
-          const jump = Math.abs(lng - plng) > 180;
-          part += `${part && !jump ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+          part += `${part ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
           px = x;
           py = y;
-          plng = lng;
         }
         if (part) d += `${part}Z`;
       }
