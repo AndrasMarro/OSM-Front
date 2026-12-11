@@ -27,11 +27,15 @@
   const fantasy = (id: string) => (ui.maps.find((p) => p.id === id)?.theme ?? 'earth') !== 'earth' && presetIds.has(id);
   const CATEGORIES: [string, string, (id: string) => boolean][] = [
     ['Welt & Kontinente', 'public', (id) => CONTINENTS.has(id)],
-    ['Regionen & Länder', 'landscape', (id) => presetIds.has(id) && !CONTINENTS.has(id) && !fantasy(id)],
+    ['Regionen & Länder', 'landscape', (id) => presetIds.has(id) && !CONTINENTS.has(id) && !fantasy(id) && !EMPIRES.has(id) && !CITIES.has(id)],
+    ['Historische Reiche', 'account_balance', (id) => EMPIRES.has(id)],
+    ['Städte', 'location_city', (id) => CITIES.has(id)],
     ['Fantasy-Welten', 'rocket_launch', fantasy],
     ['Eigene Karten', 'edit', (id) => !presetIds.has(id)],
   ];
   const CONTINENTS = new Set(['World', 'Europe', 'Asia', 'Africa', 'Americas', 'NorthAmerica', 'SouthAmerica', 'Australia', 'Antarctica']);
+  const EMPIRES = new Set(['RomanEmpire', 'SovietUnion', 'BritishEmpire']);
+  const CITIES = new Set(['Vienna', 'NewYork']);
   const presetIds = new Set(PRESETS.map((p) => p.id));
   // svelte-ignore state_referenced_locally
   let category = $state(Math.max(0, CATEGORIES.findIndex(([, , has]) => has(ui.mapId))));
@@ -107,6 +111,7 @@
             <p class="muted">Noch keine eigenen Karten – lege unten eine an oder importiere eine Datei.</p>
           {/each}
         </div>
+        {#if pack?.area}<p class="muted">Historische Grenzen: Ancient World Mapping Center, UNC (ODbL)</p>{/if}
         {#if CATEGORIES[category][0] === 'Eigene Karten'}<CustomMaps />{/if}
       {:else if step === 'opponents'}
         <h2>Schwierigkeit</h2>
