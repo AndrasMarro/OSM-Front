@@ -55,9 +55,10 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 
 ## Was drin ist
 
-- **33 Karten** von der Welt über Afrika und den Nahen Osten bis Italien und Japan, Länder wie die Schweiz und
-  Österreich, historische Reiche (Rom 117 n. Chr., Sowjetunion, Britisches Weltreich) und Städte (Wien, New York),
-  dazu eigene Karten für jeden Ausschnitt der Erde.
+- **47 Karten** von der Welt über Afrika und den Nahen Osten bis Italien und Japan, Länder wie die Schweiz und
+  Österreich, neun historische Reiche (von Rom 117 n. Chr. über das Mongolische Reich und die Qing-Dynastie bis
+  Österreich-Ungarn, Japan 1942 und die Sowjetunion) und zehn Städte (Wien, New York, London, Paris, Berlin, Rom,
+  Moskau, Istanbul, Peking, Tokio), dazu eigene Karten für jeden Ausschnitt der Erde.
 - **Mars und Mond:** zwei Fantasy-Welten mit Meeren, Kratern, Vulkanen und Polkappen – der Mars mit Ozean im Norden,
   der Mond mit den Maria als Meeren.
 - **Karten-Editor:** eigene Welten malen, Startpunkte setzen, prüfen lassen, speichern, spielen und als Datei teilen.
@@ -294,6 +295,8 @@ veröffentlicht.
 - Grenzen des Römischen Reichs 117 n. Chr.: [Ancient World Mapping Center](https://github.com/AWMC/geodata), University
   of North Carolina at Chapel Hill (ODbL 1.0); vereinfacht in `src/assets/regions/rome-117.json`, das ebenfalls unter
   der ODbL steht.
+- Grenzen der übrigen historischen Reiche: aus [Natural Earth](https://www.naturalearthdata.com/) Admin-1-Einheiten
+  (gemeinfrei) zusammengesetzt, mit `scripts/build-regions.mjs`; Näherungen, keine exakten historischen Grenzen.
 - Historische Flaggen: [Wikimedia Commons](https://commons.wikimedia.org/wiki/Historical_flags) (gemeinfrei bzw. CC BY-SA,
   siehe die jeweilige Dateiseite); heutige Flaggen: flag-icons.
 - Ländergrenzen: [Natural Earth](https://www.naturalearthdata.com/) über `world-atlas`; Städte: [GeoNames](https://www.geonames.org/) (CC BY 4.0);

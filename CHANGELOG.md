@@ -2,6 +2,22 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.6.0] – 2026-12-11 · Reiche und Weltstädte
+
+- **USA mit Alaska und Hawaii:** beide gehören jetzt zur Karte und sind eigene Nationen (Anchorage, Honolulu).
+- **Europa bis zum Ural:** die Karte reicht bis 60° O, dazu Kanaren, Madeira und Azoren. Neue russische Nationen
+  Kasan, Perm, Samara, Orenburg und Grosny; Staaten außerhalb Europas (Nahost, Nordafrika) starten hier nicht mehr.
+- **Fehlende Landesteile ergänzt:** Kanaren auf der Iberischen Halbinsel, Lampedusa bei Italien, Galápagos bei
+  Südamerika, Malediven und Nord-Afghanistan bei Südasien, Moldau beim Balkan.
+- **Sechs neue historische Reiche:** Österreich-Ungarn (1914), Deutsches Reich (1942), Osmanisches Reich (1683),
+  Japanisches Kaiserreich (1942), Qing-Dynastie (um 1820) und Mongolisches Reich (1279). Die Grenzen sind aus heutigen
+  Verwaltungsgrenzen zusammengesetzt und damit Näherungen. Osmanen, Qing und Mongolen ohne Autobahnen und Bahnen.
+- **Acht neue Städte:** London, Paris, Berlin, Rom, Moskau, Istanbul, Peking und Tokio mit ihren Bezirken als Nationen.
+- **Startpunkte korrigiert:** rund 60 Nationen und Stämme lagen außerhalb des spielbaren Landes ihrer Karte und kamen
+  nie ins Spiel. Sie sind verschoben oder, wo sie zu einem Land außerhalb der Karte gehörten, entfernt.
+- **Kartenvorschau:** das Menü rückt die gewählte Karte in den sichtbaren Bereich neben dem Setup, statt sie zum Teil
+  dahinter zu verstecken (bei den USA lag Alaska unter dem Menü).
+
 ## [1.5.0] – 2026-12-11 · Klare Ränder, neue Karten
 
 - **Man sieht, wo die Karte endet:** der goldene Umriss zeigt nur noch das Land, das wirklich auf der Karte liegt –

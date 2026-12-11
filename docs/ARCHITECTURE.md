@@ -747,10 +747,35 @@ Bekannte Grenzen nach Version 1.4:
 
 Bekannte Grenzen nach Version 1.5:
 
-- Auf der Europa-Karte schneidet die Box Russland bei 45° O; der Ural (60° O) wäre ein natürlicherer Rand, ändert aber
-  Gittergröße und Balance.
+- ~~Europa schneidet Russland bei 45° O~~ – in 1.6 bis zum Ural erweitert.
 - Mehrspieler mit den neuen Karten nicht eigens geprüft (das Gelände kommt wie bisher vom Host).
 - Spielerzahl-Empfehlung und Balance der Stadt- und Reichskarten nicht durch echte Partien abgestimmt.
+
+### Version 1.6 – Abdeckung, sechs Reiche, acht Städte (abgeschlossen)
+
+- [x] **Abdeckungstest** (`src/osm/countries.test.ts`): für jede Karte mit `countries` darf kein Mitgliedsland mehr als
+      0,5 % seiner Fläche (oder ein Stück über 0,5 Grad²) außerhalb der Box haben. Flächen auf der Kugel (Schnürsenkel
+      über lng und sin(lat)), Ringe über der Datumsgrenze vorher entfaltet. Bewusste Ausnahmen stehen in
+      `OUTSIDE_EXCEPTIONS` (Svalbard, Übersee-Frankreich, Arktis-Inseln, Chukotka …); eine Ausnahme, die nicht mehr
+      greift, lässt den Test ebenfalls scheitern.
+- [x] **Boxen erweitert:** USA [-179.5, 18.5, -66, 71.6] bei 1280 Zellen (Alaska, Hawaii), Europa bis 60° O bei 1024,
+      Iberien mit Kanaren, Italien mit Lampedusa, Südamerika mit Galápagos, Südasien, Balkan mit Moldau.
+- [x] **Startpunkte auf eigenem Land:** Test über alle `countries`-Karten. Gemeinsame Kataloge setzen Nationen außerhalb
+      der Mitgliedsländer; `SPAWN_FIXES` in `presets.ts` entfernt bzw. verschiebt sie je Karte (rund 60 Fälle).
+- [x] **Reichsgrenzen aus Natural Earth Admin-1:** `scripts/build-regions.mjs <ne_admin1.geojson> [id…]` setzt Reiche aus
+      Verwaltungseinheiten zusammen (ISO-Codes, Länder, Schwerpunktregeln), vereinigt mit `polygon-clipping`, vereinfacht
+      (Douglas-Peucker, Toleranz steigt bis die Datei < 60 KB ist) und vereinigt erneut; geprüft auf 0 Kantenkreuzungen.
+      Ergebnis: `austria-hungary-1914`, `german-reich-1942`, `ottoman-1683`, `japan-1942`, `qing-1820`, `mongol-1279`.
+- [x] **Sechs Reichs-Presets** mit `area` (Box = Ausdehnung + 0,5°); Osmanen, Qing, Mongolen `ancient`. Test: jeder
+      Startpunkt jeder `area`-Karte liegt im Gebiet.
+- [x] **Acht Städte** (Box-Karten, Zoom 10–16, 512 Zellen): London, Paris, Berlin, Rom, Moskau, Istanbul, Peking, Tokio.
+- [x] **Menü-Kamera:** `flyToSelected` rechnet die Breite des Setup-Panels als linken Innenabstand ein.
+
+Bekannte Grenzen nach Version 1.6:
+
+- Reichsgrenzen sind Näherungen aus heutigen Verwaltungsgrenzen, keine historischen Grenzlinien.
+- Das Mongolische Reich endet an der Datumsgrenze (Polygone westlich von -100° verworfen).
+- Mehrspieler und Balance auf den neuen Karten nicht durch echte Partien geprüft.
 
 ## Welten (Themes): eine neue Welt hinzufügen
 
