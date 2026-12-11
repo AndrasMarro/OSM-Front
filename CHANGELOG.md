@@ -2,6 +2,19 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.5.0] – 2026-12-11 · Klare Ränder, neue Karten
+
+- **Man sieht, wo die Karte endet:** der goldene Umriss zeigt nur noch das Land, das wirklich auf der Karte liegt –
+  Sibirien auf der Europa-Karte, Alaska und Hawaii bei den USA oder Französisch-Guayana leuchten nicht mehr mit. Wo
+  der Kartenausschnitt durch Land schneidet, markiert eine gestrichelte Linie den Rand, auch in der Kartenvorschau.
+- **Das Meer bleibt hell:** abgedunkelt wird nur Land außerhalb der Karte, nie das Wasser.
+- **Neue Länder:** Schweiz (Kantone), Österreich (Bundesländer), Deutschland (16 Länder), Frankreich (Regionen).
+- **Historische Reiche** als eigener Reiter: das Römische Reich 117 n. Chr. nach den Grenzen des Ancient World
+  Mapping Center (ohne Autobahnen und Bahnen, lateinische Städtenamen), die Sowjetunion 1945–1991 aus ihren
+  15 Nachfolgestaaten und das Britische Weltreich um 1920 – über alle Kontinente verteilt, viel Seekrieg.
+- **Städte** als eigener Reiter: Wien mit den Bezirken, Donau und Wienerwald; New York mit den Stadtteilen, Hudson,
+  East River, Brücken und Tunneln.
+
 ## [1.4.0] – 2026-12-11 · Ruhiger und schwerer
 
 - **Flüssigere Eroberung:** neu eingenommenes Land erscheint über den Tick verteilt statt in einem Sprung; die Karte

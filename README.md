@@ -55,8 +55,9 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 
 ## Was drin ist
 
-- **24 Karten** von der Welt über Afrika und den Nahen Osten bis Italien und Japan, dazu eigene Karten für jeden
-  Ausschnitt der Erde.
+- **33 Karten** von der Welt über Afrika und den Nahen Osten bis Italien und Japan, Länder wie die Schweiz und
+  Österreich, historische Reiche (Rom 117 n. Chr., Sowjetunion, Britisches Weltreich) und Städte (Wien, New York),
+  dazu eigene Karten für jeden Ausschnitt der Erde.
 - **Mars und Mond:** zwei Fantasy-Welten mit Meeren, Kratern, Vulkanen und Polkappen – der Mars mit Ozean im Norden,
   der Mond mit den Maria als Meeren.
 - **Karten-Editor:** eigene Welten malen, Startpunkte setzen, prüfen lassen, speichern, spielen und als Datei teilen.
@@ -290,6 +291,9 @@ veröffentlicht.
 - Kartendaten © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende (ODbL),
   Kacheln und Basiskarte von [OpenFreeMap](https://openfreemap.org/) im OpenMapTiles-Schema.
 - Höhendaten: Terrarium-Kacheln (Mapzen / AWS Open Data).
+- Grenzen des Römischen Reichs 117 n. Chr.: [Ancient World Mapping Center](https://github.com/AWMC/geodata), University
+  of North Carolina at Chapel Hill (ODbL 1.0); vereinfacht in `src/assets/regions/rome-117.json`, das ebenfalls unter
+  der ODbL steht.
 - Historische Flaggen: [Wikimedia Commons](https://commons.wikimedia.org/wiki/Historical_flags) (gemeinfrei bzw. CC BY-SA,
   siehe die jeweilige Dateiseite); heutige Flaggen: flag-icons.
 - Ländergrenzen: [Natural Earth](https://www.naturalearthdata.com/) über `world-atlas`; Städte: [GeoNames](https://www.geonames.org/) (CC BY 4.0);

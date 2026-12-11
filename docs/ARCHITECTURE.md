@@ -726,6 +726,32 @@ Bekannte Grenzen nach Version 1.4:
 - Antike Staaten und Mars-/Mond-Kolonien haben bis zu ihren Flaggendateien keine Vorlage im Designer.
 - „Ein Angebot auf dem Handy“ (unter 600 px) ist nicht im Bild geprüft.
 
+### Version 1.5 – Kartenränder, Länder-, Reichs- und Stadtkarten (abgeschlossen)
+
+- [x] **Umriss nur der Karte:** `borderLines` liefert `pack` (Außenlinie des eigenen Landes, per `clipLine` auf die
+      Box geschnitten) und neu `edge` (Box-Kanten über eigenem Land, `edgeRuns` mit 512 Proben je Kante und
+      Gerade-Ungerade-Test `insideOf`, der Ringe über der Datumsgrenze auch bei lng+360 prüft). Box-Karten zählen alles
+      Land als eigenes. `silhouette` gibt dieselben Kanten als `cut` für die Kachel.
+- [x] **Meer nie abgedunkelt:** über der Abdunklung (`outside`) liegt eine Kopie der Wasserfläche der Basiskarte
+      (`outside-water`); Reihenfolge outside, outside-water, borders-all, -glow, -pack, -edge. Linien je Karten-Id gecacht.
+- [x] **Historische Gebiete:** `MapPackDefinition.area` nennt eine Polygondatei in `src/assets/regions/` (statt
+      `countries`; nur Erde). Maske: alles gesperrt außer dem Gebiet; `outsideArea`: Welt mit dem Gebiet als Löchern
+      (Gegen-Windung). Die AWMC-Stücke sind vorab vereinigt, vereinfacht (0,04°) und nochmals vereinigt – überlappende
+      Teilstücke ergaben sonst dunkle Keile in der Abdunklung. `terrain.ancient` lässt Autobahnen und Bahnen weg.
+- [x] **Neue Karten:** Schweiz, Österreich, Deutschland, Frankreich; Sowjetunion (15 Staaten), Britisches Weltreich
+      (Welt-Box, ~60 Staaten), Römisches Reich (`area: 'rome-117'`); Wien und New York als Box-Karten bei Zoom 10–16.
+      Reiter „Historische Reiche“ und „Städte“ im Spiel-Setup.
+- [x] Geprüft mit 212 Vitest-Tests und im Browser: Menü Europa (Umriss endet bei 45° O, gestrichelte Kante durch
+      Russland), Rom, Sowjetunion, Britisches Weltreich, Schweiz, Wien und New York gestartet – jede Nation und jeder
+      Elite-Stamm auf seinem Platz, Rom ohne Autobahn/Bahn, 0 Konsolenfehler.
+
+Bekannte Grenzen nach Version 1.5:
+
+- Auf der Europa-Karte schneidet die Box Russland bei 45° O; der Ural (60° O) wäre ein natürlicherer Rand, ändert aber
+  Gittergröße und Balance.
+- Mehrspieler mit den neuen Karten nicht eigens geprüft (das Gelände kommt wie bisher vom Host).
+- Spielerzahl-Empfehlung und Balance der Stadt- und Reichskarten nicht durch echte Partien abgestimmt.
+
 ## Welten (Themes): eine neue Welt hinzufügen
 
 Eine Welt ohne Erde ist Daten plus ein Generator, kein neuer Engine-Code.
