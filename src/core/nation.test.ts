@@ -38,8 +38,8 @@ describe('nation profiles', () => {
       flag: { layout: 'spiral', colors: ['#000000', 'blue'], emblem: 'skull', emblemColor: '#12345' },
       doctrine: 'omnipotence',
     });
-    expect(n.name).toBe('Viel zu langer Name für eine Nation aus');
-    expect(n.name.length).toBeLessThanOrEqual(40);
+    expect(n.name).toBe('Viel zu langer Name für eine Nation aus alten Ze');
+    expect(n.name.length).toBeLessThanOrEqual(48);
     expect(n.ruler).toBe(DEFAULT_NATION.ruler);
     expect(n.primary).toBe('#abcdef');
     expect(n.secondary).toBe(DEFAULT_NATION.secondary);

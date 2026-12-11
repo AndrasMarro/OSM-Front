@@ -21,8 +21,8 @@
         <strong>{n.name}</strong>
         <span>Herrscher: {n.ruler}</span>
       </div>
-      <label>Nation <input value={n.name} maxlength="40" oninput={(e) => update({ name: e.currentTarget.value })} /></label>
-      <label>Herrscher <input value={n.ruler} maxlength="40" oninput={(e) => update({ ruler: e.currentTarget.value })} /></label>
+      <label>Nation <input value={n.name} maxlength="48" oninput={(e) => update({ name: e.currentTarget.value })} /></label>
+      <label>Herrscher <input value={n.ruler} maxlength="48" oninput={(e) => update({ ruler: e.currentTarget.value })} /></label>
       <div class="pair">
         <ColorPicker label="Gebietsfarbe" bind:value={() => n.primary, (primary) => update({ primary })} />
         <ColorPicker label="Grenzfarbe" bind:value={() => n.secondary, (secondary) => update({ secondary })} />
