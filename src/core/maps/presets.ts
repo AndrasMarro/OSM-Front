@@ -213,18 +213,39 @@ function preset(
   return { id, name, bbox, zoom: { min: zoom[0], max: zoom[1] }, grid: { width }, terrain: { type: 'osm' }, spawns, randomTribes, ...extra };
 }
 
+/** Catalogue entries inside the Europe box that belong to no member country (Near East, North Africa, Central Asia). */
+const EUROPE_FOREIGN = new Set(['Iran', 'Irak', 'Israel', 'Syrien', 'Ägypten', 'Algerien', 'Marokko', 'Tunesien', 'Libyen', 'Turkmenistan', 'Kaukasus-Clans', 'Atlas-Clans', 'Jordanien', 'Libanon', 'Georgien', 'Armenien', 'Aserbaidschan', 'Kasachstan', 'Sahara-Konföderation']);
+
+const EUROPE_INLAND: Record<string, [number, number]> = { Schweden: [15.2, 59.27], Portugal: [-8.6, 39.0], Dänemark: [12.4, 55.7] };
+
 const WORLD: BBox = [-180, -58, 180, 78];
-// The southern edge stops short of Rabat: a capital on the map's last row has no room to spawn.
-const EUROPE: BBox = [-25, 34.5, 45, 71.5];
+// East to the Urals, west to the Azores, south to the Canary Islands (27 N). North Africa and the Near East inside the box are not
+// members and out of bounds, so the southern edge holds only Spanish and Portuguese islands, Malta and Cyprus.
+const EUROPE: BBox = [-32, 27, 60, 72];
 const ASIA: BBox = [25, -11, 150, 78];
 const AMERICAS: BBox = [-170, -57, -30, 75];
 const NORTH_AMERICA: BBox = [-170, 7, -50, 75];
-const SOUTH_AMERICA: BBox = [-83, -57, -33, 13.5];
-const BALKANS: BBox = [13, 34.5, 30, 48.5];
+// West edge -92: the Galápagos Islands.
+const SOUTH_AMERICA: BBox = [-92, -57, -33, 13.5];
+const BALKANS: BBox = [13, 34.5, 30.5, 48.5];
 
 export const PRESETS: MapPackDefinition[] = [
   preset('World', 'Welt', WORLD, [0, 6], 1024, catalogue(WORLD, 1), 70),
-  preset('Europe', 'Europa', EUROPE, [2, 8], 768, catalogue(EUROPE, 2), 45),
+  preset(
+    'Europe',
+    'Europa',
+    EUROPE,
+    [2, 8],
+    1024,
+    [
+      // Stockholm, Lisbon and Copenhagen sit on the 50 m coastline's water: moved a few cells inland.
+      ...catalogue(EUROPE, 2)
+        .filter((s) => !EUROPE_FOREIGN.has(s.name))
+        .map((s) => (EUROPE_INLAND[s.name] ? { ...s, lngLat: EUROPE_INLAND[s.name] } : s)),
+      ...nations(['Kasan', 49.11, 55.8], ['Perm', 56.25, 58.01], ['Samara', 50.15, 53.2], ['Orenburg', 55.1, 51.77], ['Grosny', 45.69, 43.32]),
+    ],
+    45,
+  ),
   preset('Asia', 'Asien', ASIA, [1, 7], 1024, catalogue(ASIA, 2), 70),
   preset('Americas', 'Amerika (Nord & Süd)', AMERICAS, [1, 7], 640, catalogue(AMERICAS, 2), 60),
   preset(
@@ -236,7 +257,7 @@ export const PRESETS: MapPackDefinition[] = [
     [...catalogue(NORTH_AMERICA, 2), ...nations(['Alaska', -149.9, 61.22], ['Québec', -71.21, 46.81], ['Kalifornien', -121.49, 38.58], ['Texas', -97.74, 30.27], ['Prärie', -104.62, 50.45])],
     50,
   ),
-  preset('SouthAmerica', 'Südamerika', SOUTH_AMERICA, [2, 8], 512, catalogue(SOUTH_AMERICA, 2), 45),
+  preset('SouthAmerica', 'Südamerika', SOUTH_AMERICA, [2, 8], 600, catalogue(SOUTH_AMERICA, 2), 45),
   preset(
     'Balkans',
     'Balkan',
@@ -251,9 +272,10 @@ export const PRESETS: MapPackDefinition[] = [
   preset(
     'USA',
     'USA',
-    [-125.5, 24, -66, 50],
+    // Alaska and Hawaii included; only the Aleutians west of the date line stay cut. ~0.09 degrees per cell.
+    [-179.5, 18.5, -66, 71.6],
     [3, 9],
-    768,
+    1280,
     [
       ...nations(
         ['Kalifornien', -121.49, 38.58],
@@ -276,6 +298,8 @@ export const PRESETS: MapPackDefinition[] = [
         ['Neuengland', -71.06, 42.36],
         ['Kanada', -75.7, 45.42],
         ['Mexiko', -100.32, 25.69],
+        ['Alaska', -149.9, 61.22],
+        ['Hawaii', -157.86, 21.31],
       ),
       ...elites(['Rocky-Mountain-Clans', -110, 44], ['Appalachen-Clans', -81, 37.5], ['Sierra-Nevada-Clans', -118.8, 37]),
     ],
@@ -373,7 +397,7 @@ export const PRESETS: MapPackDefinition[] = [
         ['Papua-Neuguinea', 147.18, -9.44],
         ['Westpapua', 140.72, -2.53],
       ),
-      ...elites(['Outback-Clans', 128, -25], ['Kap-York-Clans', 143, -14], ['Hochland-Stämme', 144.5, -5.8]),
+      ...elites(['Outback-Clans', 128, -25], ['Kap-York-Clans', 143, -14], ['Hochland-Stämme', 144.5, -4.5]),
     ],
     40,
   ),
@@ -439,10 +463,11 @@ const AFRICA: BBox = [-26, -36, 60, 38.5];
 const MIDDLE_EAST: BBox = [24, 11.5, 63.5, 43.5];
 const SCANDINAVIA: BBox = [3, 54, 32.5, 71.5];
 const BRITISH_ISLES: BBox = [-11, 49.5, 2.5, 61];
-const IBERIA: BBox = [-10, 35.5, 4.5, 44];
-const ITALY: BBox = [6.5, 36.4, 19, 47.2];
+// West and south edges take in Madeira and the Canary Islands (the Azores stay out).
+const IBERIA: BBox = [-18.5, 27.4, 4.5, 44];
+const ITALY: BBox = [6.5, 35.2, 19, 47.2];
 const CENTRAL_EUROPE: BBox = [2.5, 45, 24.5, 55.5];
-const SOUTH_ASIA: BBox = [60, 5, 98, 38];
+const SOUTH_ASIA: BBox = [60, -1, 98, 39];
 const EAST_ASIA: BBox = [118, 21.5, 146.5, 46];
 const SOUTHEAST_ASIA: BBox = [92, -11.5, 141.5, 28.5];
 
@@ -459,8 +484,8 @@ PRESETS.push(
     25,
   ),
   preset('BritishIsles', 'Britische Inseln', BRITISH_ISLES, [4.5, 10], 512, [...nations(['Vereinigtes Königreich', -0.13, 51.51], ['Irland', -6.26, 53.35], ['Schottland', -3.19, 55.95], ['Wales', -3.18, 51.48], ['Nordirland', -5.93, 54.6], ['Northumbria', -1.61, 54.97], ['Cornwall', -5.05, 50.26], ['Yorkshire', -1.08, 53.96]), ...elites(['Hochland-Clans', -4.5, 57])], 25, { terrain: { type: 'osm', zoom: 7, mountainElevation: 700 } }),
-  preset('Iberia', 'Iberische Halbinsel', IBERIA, [4.5, 10], 512, [...nations(['Spanien', -3.7, 40.42], ['Portugal', -9.14, 38.72], ['Katalonien', 2.17, 41.39], ['Andalusien', -5.98, 37.39], ['Galicien', -8.54, 42.88], ['Baskenland', -2.93, 43.26], ['Valencia', -0.38, 39.47], ['Porto', -8.61, 41.15]), ...elites(['Pyrenäen-Clans', 0.5, 42.6])], 25, { terrain: { type: 'osm', zoom: 7, mountainElevation: 1200 } }),
-  preset('Italy', 'Italien', ITALY, [4.5, 10], 512, [...nations(['Italien', 12.5, 41.9], ['Lombardei', 9.19, 45.46], ['Venetien', 12.33, 45.44], ['Piemont', 7.69, 45.07], ['Toskana', 11.26, 43.77], ['Neapel', 14.27, 40.85], ['Sizilien', 13.36, 38.12], ['Sardinien', 9.11, 39.22]), ...elites(['Apennin-Clans', 13.5, 42.5], ['Alpen-Clans', 10.5, 46.4])], 25, { terrain: { type: 'osm', zoom: 7, mountainElevation: 1200 } }),
+  preset('Iberia', 'Iberische Halbinsel', IBERIA, [4.5, 10], 768, [...nations(['Spanien', -3.7, 40.42], ['Portugal', -8.6, 39.0], ['Katalonien', 2.17, 41.39], ['Andalusien', -5.98, 37.39], ['Galicien', -8.54, 42.88], ['Baskenland', -2.93, 43.26], ['Valencia', -0.38, 39.47], ['Porto', -8.61, 41.15], ['Kanaren', -15.43, 28.12]), ...elites(['Pyrenäen-Clans', 0.5, 42.6])], 25, { terrain: { type: 'osm', zoom: 7, mountainElevation: 1200 } }),
+  preset('Italy', 'Italien', ITALY, [4.5, 10], 512, [...nations(['Italien', 12.5, 41.9], ['Lombardei', 9.19, 45.46], ['Venetien', 12.2, 45.55], ['Piemont', 7.69, 45.07], ['Toskana', 11.26, 43.77], ['Neapel', 14.27, 40.85], ['Sizilien', 13.36, 38.12], ['Sardinien', 9.11, 39.22]), ...elites(['Apennin-Clans', 13.5, 42.5], ['Alpen-Clans', 10.5, 46.4])], 25, { terrain: { type: 'osm', zoom: 7, mountainElevation: 1200 } }),
   preset('CentralEurope', 'Mitteleuropa', CENTRAL_EUROPE, [3.5, 9], 768, [...catalogue(CENTRAL_EUROPE, 3).filter((s) => s.kind === 'nation'), ...nations(['Bayern', 11.58, 48.14], ['Sachsen', 13.74, 51.05], ['Rheinland', 6.96, 50.94], ['Hamburg', 9.99, 53.55]), ...elites(['Alpen-Clans', 10.5, 46.6], ['Karpaten-Clans', 22.5, 48.8])], 35),
   preset('SouthAsia', 'Südasien', SOUTH_ASIA, [2.5, 9], 768, [...catalogue(SOUTH_ASIA, 3).filter((s) => s.kind === 'nation'), ...nations(['Bombay', 72.88, 19.08], ['Kalkutta', 88.36, 22.57], ['Madras', 80.27, 13.08], ['Hyderabad', 78.49, 17.39]), ...elites(['Himalaya-Clans', 86, 29.5], ['Hindukusch-Warlords', 70.5, 35.5], ['Dekkan-Bund', 76, 15.5])], 40),
   preset('EastAsia', 'Japan & Korea', EAST_ASIA, [3.5, 9], 640, [...nations(['Japan', 139.69, 35.69], ['Südkorea', 126.98, 37.57], ['Nordkorea', 125.75, 39.02], ['Taiwan', 121.56, 25.03], ['Osaka', 135.5, 34.69], ['Hokkaido', 141.35, 43.06], ['Kyushu', 130.4, 33.59], ['Busan', 129.08, 35.18]), ...elites(['Japanische Alpen-Clans', 137.6, 36.2])], 25),
@@ -503,6 +528,24 @@ PRESETS.push(
   preset('Vienna', 'Wien', VIENNA, [10, 16], 512, [...nations(['Innere Stadt', 16.373, 48.208], ['Leopoldstadt', 16.415, 48.222], ['Landstraße', 16.4, 48.197], ['Favoriten', 16.38, 48.16], ['Simmering', 16.44, 48.17], ['Meidling', 16.33, 48.175], ['Hietzing', 16.29, 48.185], ['Penzing', 16.27, 48.2], ['Ottakring', 16.3, 48.215], ['Döbling', 16.35, 48.26], ['Brigittenau', 16.375, 48.24], ['Floridsdorf', 16.4, 48.28], ['Donaustadt', 16.49, 48.23], ['Liesing', 16.29, 48.13], ['Schwechat', 16.48, 48.14], ['Klosterneuburg', 16.32, 48.31], ['Mödling', 16.29, 48.09]), ...elites(['Wienerwald-Clans', 16.23, 48.24], ['Lobau-Bande', 16.55, 48.18])], 12, { terrain: { type: 'osm', mountainElevation: 450 } }),
   preset('NewYork', 'New York', NEW_YORK, [10, 16], 512, [...nations(['Manhattan', -73.985, 40.758], ['Harlem', -73.945, 40.81], ['Brooklyn', -73.95, 40.65], ['Coney Island', -73.98, 40.575], ['Queens', -73.83, 40.73], ['Flushing', -73.83, 40.76], ['Bronx', -73.88, 40.85], ['Staten Island', -74.15, 40.58], ['Jersey City', -74.07, 40.72], ['Newark', -74.17, 40.735], ['Bayonne', -74.12, 40.67], ['Elizabeth', -74.21, 40.66], ['Yonkers', -73.9, 40.9], ['Long Island', -73.69, 40.72]), ...elites(['Meadowlands-Clans', -74.08, 40.79], ['Rockaway-Clans', -73.82, 40.58])], 10, { terrain: { type: 'osm', mountainElevation: 100 } }),
 );
+PRESETS.push(
+  preset('London', 'London', [-0.52, 51.28, 0.34, 51.7], [10, 16], 512, [...nations(['Westminster', -0.135, 51.513], ['City of London', -0.09, 51.514], ['Camden', -0.14, 51.545], ['Islington', -0.105, 51.538], ['Hackney', -0.058, 51.545], ['Tower Hamlets', -0.025, 51.522], ['Greenwich', -0.003, 51.47], ['Lewisham', -0.02, 51.45], ['Southwark', -0.09, 51.49], ['Lambeth', -0.115, 51.46], ['Wandsworth', -0.19, 51.457], ['Hammersmith', -0.225, 51.492], ['Ealing', -0.31, 51.513], ['Brent', -0.27, 51.555], ['Barnet', -0.2, 51.625], ['Croydon', -0.1, 51.375], ['Bromley', 0.02, 51.405], ['Newham', 0.03, 51.53], ['Richmond', -0.305, 51.46], ['Hillingdon', -0.45, 51.54], ['Haringey', -0.11, 51.59], ['Enfield', -0.08, 51.65], ['Harrow', -0.34, 51.58], ['Kingston', -0.3, 51.41]), ...elites(['Epping-Clans', 0.05, 51.66], ['North-Downs-Clans', -0.12, 51.32])], 12, { terrain: { type: 'osm', mountainElevation: 150 } }),
+  preset('Paris', 'Paris', [2.1, 48.73, 2.6, 49.0], [10, 16], 512, [...nations(['Montmartre', 2.34, 48.887], ['Le Marais', 2.358, 48.861], ['Quartier Latin', 2.345, 48.848], ['Montparnasse', 2.325, 48.84], ['Bastille', 2.375, 48.852], ['Belleville', 2.385, 48.872], ['Batignolles', 2.32, 48.887], ['Passy', 2.275, 48.857], ['La Défense', 2.238, 48.892], ['Saint-Denis', 2.357, 48.936], ['Vincennes', 2.44, 48.848], ['Boulogne-Billancourt', 2.24, 48.835], ['Créteil', 2.46, 48.78], ['Nanterre', 2.207, 48.892], ['Ivry', 2.385, 48.81], ['Montreuil', 2.44, 48.862], ['Versailles', 2.13, 48.805], ['Issy-les-Moulineaux', 2.27, 48.82]), ...elites(['Bois-de-Boulogne-Clans', 2.25, 48.865], ['Meudon-Clans', 2.22, 48.795])], 12, { terrain: { type: 'osm', mountainElevation: 150 } }),
+  preset('Berlin', 'Berlin', [12.95, 52.33, 13.78, 52.68], [10, 16], 512, [...nations(['Mitte', 13.375, 52.53], ['Friedrichshain-Kreuzberg', 13.42, 52.495], ['Pankow', 13.4, 52.57], ['Charlottenburg-Wilmersdorf', 13.3, 52.505], ['Spandau', 13.22, 52.52], ['Steglitz-Zehlendorf', 13.27, 52.43], ['Tempelhof-Schöneberg', 13.37, 52.47], ['Neukölln', 13.44, 52.44], ['Treptow-Köpenick', 13.55, 52.43], ['Marzahn-Hellersdorf', 13.58, 52.53], ['Lichtenberg', 13.5, 52.515], ['Reinickendorf', 13.33, 52.59], ['Potsdam', 13.06, 52.4]), ...elites(['Grunewald-Clans', 13.25, 52.47], ['Barnim-Clans', 13.5, 52.65])], 12, { terrain: { type: 'osm', mountainElevation: 100 } }),
+  preset('Rome', 'Rom', [12.3, 41.78, 12.65, 42.0], [10, 16], 512, [...nations(['Centro Storico', 12.48, 41.897], ['Trastevere', 12.465, 41.885], ['Vatikan', 12.453, 41.903], ['Prati', 12.465, 41.912], ['Monti', 12.495, 41.893], ['Testaccio', 12.482, 41.877], ['EUR', 12.47, 41.83], ['Ostiense', 12.485, 41.86], ['San Lorenzo', 12.52, 41.9], ['Parioli', 12.49, 41.93], ['Monte Mario', 12.44, 41.93], ['Tuscolano', 12.55, 41.86], ['Prenestino', 12.55, 41.89], ['Tiburtino', 12.56, 41.915], ['Magliana', 12.42, 41.84]), ...elites(['Aniene-Clans', 12.55, 41.95], ['Appia-Antica-Clans', 12.53, 41.82])], 12, { terrain: { type: 'osm', mountainElevation: 120 } }),
+  preset('Moscow', 'Moskau', [37.32, 55.55, 37.92, 55.92], [10, 16], 512, [...nations(['Kreml', 37.62, 55.754], ['Arbat', 37.59, 55.752], ['Samoskworetschje', 37.635, 55.735], ['Sokolniki', 37.675, 55.79], ['Ismailowo', 37.77, 55.79], ['Lefortowo', 37.7, 55.76], ['Taganka', 37.655, 55.742], ['Chamowniki', 37.59, 55.741], ['Presnja', 37.56, 55.76], ['Ostankino', 37.61, 55.82], ['Kunzewo', 37.42, 55.73], ['Tscherjomuschki', 37.57, 55.69], ['Ljublino', 37.76, 55.68], ['Chimki', 37.445, 55.89], ['Marjino', 37.75, 55.65], ['Tuschino', 37.43, 55.83], ['Otradnoje', 37.6, 55.86]), ...elites(['Losiny-Ostrow-Clans', 37.8, 55.87], ['Bitza-Clans', 37.57, 55.6])], 12, { terrain: { type: 'osm', mountainElevation: 250 } }),
+  preset('Istanbul', 'Istanbul', [28.6, 40.85, 29.4, 41.25], [10, 16], 512, [...nations(['Fatih', 28.94, 41.015], ['Beyoğlu', 28.975, 41.035], ['Beşiktaş', 28.995, 41.047], ['Şişli', 28.985, 41.065], ['Üsküdar', 29.03, 41.03], ['Kadıköy', 29.05, 40.995], ['Eyüp', 28.94, 41.065], ['Sarıyer', 29.02, 41.15], ['Bakırköy', 28.87, 40.985], ['Ataşehir', 29.12, 40.99], ['Ümraniye', 29.15, 41.02], ['Beykoz', 29.13, 41.12], ['Kartal', 29.2, 40.93], ['Başakşehir', 28.8, 41.09], ['Esenyurt', 28.66, 41.03], ['Küçükçekmece', 28.82, 41.03], ['Pendik', 29.26, 40.9]), ...elites(['Belgrader-Wald-Clans', 28.98, 41.19], ['Aydos-Clans', 29.28, 40.98])], 12, { terrain: { type: 'osm', mountainElevation: 250 } }),
+  preset('Beijing', 'Peking', [116.0, 39.7, 116.8, 40.25], [10, 16], 512, [...nations(['Dongcheng', 116.42, 39.93], ['Xicheng', 116.36, 39.915], ['Chaoyang', 116.5, 39.93], ['Haidian', 116.3, 39.98], ['Fengtai', 116.28, 39.86], ['Shijingshan', 116.2, 39.91], ['Tongzhou', 116.65, 39.9], ['Shunyi', 116.65, 40.13], ['Changping', 116.25, 40.2], ['Daxing', 116.4, 39.75], ['Mentougou', 116.1, 39.94], ['Yizhuang', 116.5, 39.8], ['Tiantongyuan', 116.42, 40.07]), ...elites(['Xishan-Clans', 116.1, 39.97], ['Yanshan-Clans', 116.5, 40.18])], 12, { terrain: { type: 'osm', mountainElevation: 300 } }),
+  preset('Tokyo', 'Tokio', [139.55, 35.52, 139.95, 35.82], [10, 16], 512, [...nations(['Chiyoda', 139.75, 35.69], ['Chūō', 139.78, 35.68], ['Minato', 139.735, 35.655], ['Shinjuku', 139.7, 35.69], ['Shibuya', 139.7, 35.66], ['Taitō', 139.79, 35.715], ['Sumida', 139.81, 35.71], ['Kōtō', 139.83, 35.69], ['Shinagawa', 139.73, 35.61], ['Setagaya', 139.65, 35.645], ['Nakano', 139.665, 35.708], ['Toshima', 139.72, 35.73], ['Itabashi', 139.69, 35.75], ['Nerima', 139.65, 35.735], ['Adachi', 139.8, 35.775], ['Edogawa', 139.87, 35.69], ['Kawasaki', 139.66, 35.56], ['Ōta', 139.72, 35.56], ['Katsushika', 139.85, 35.745]), ...elites(['Musashino-Clans', 139.6, 35.73], ['Tama-Clans', 139.6, 35.6])], 12, { terrain: { type: 'osm', mountainElevation: 100 } }),
+);
+PRESETS.push(
+  preset('AustriaHungary', 'Österreich-Ungarn (1914)', [9.02, 41.68, 28.0, 51.54], [2.5, 9], 768, [...nations(['Wien', 16.37, 48.21], ['Budapest', 19.04, 47.5], ['Prag', 14.42, 50.09], ['Lemberg', 24.03, 49.84], ['Krakau', 19.94, 50.06], ['Triest', 13.77, 45.65], ['Agram', 15.98, 45.81], ['Sarajevo', 18.41, 43.86], ['Laibach', 14.51, 46.05], ['Brünn', 16.61, 49.2], ['Pressburg', 17.11, 48.15], ['Czernowitz', 25.94, 48.29], ['Klausenburg', 23.6, 46.77], ['Temeswar', 21.23, 45.75], ['Innsbruck', 11.4, 47.26], ['Graz', 15.44, 47.07], ['Linz', 14.29, 48.31], ['Fiume', 14.44, 45.33], ['Debrezin', 21.63, 47.53]), ...elites(['Karpaten-Clans', 24.8, 47.6], ['Dinarische Clans', 17.5, 44.0])], 20, { area: 'austria-hungary-1914', terrain: { type: 'osm' } }),
+  preset('GermanReich', 'Deutsches Reich (1942)', [5.22, 45.28, 26.88, 56.88], [2.5, 9], 768, [...nations(['Berlin', 13.4, 52.52], ['Wien', 16.37, 48.21], ['Prag', 14.42, 50.09], ['München', 11.58, 48.14], ['Hamburg', 9.99, 53.55], ['Köln', 6.96, 50.94], ['Königsberg', 20.5, 54.71], ['Breslau', 17.03, 51.11], ['Danzig', 18.65, 54.35], ['Posen', 16.93, 52.41], ['Warschau', 21.01, 52.23], ['Krakau', 19.94, 50.06], ['Lemberg', 24.03, 49.84], ['Straßburg', 7.75, 48.58], ['Luxemburg', 6.13, 49.61], ['Dresden', 13.74, 51.05], ['Stettin', 14.55, 53.43], ['Graz', 15.44, 47.07], ['Nürnberg', 11.08, 49.45], ['Hannover', 9.73, 52.37], ['Frankfurt', 8.68, 50.11], ['Memel', 21.13, 55.71]), ...elites(['Alpen-Clans', 10.5, 46.9], ['Masuren-Clans', 21.5, 53.8])], 25, { area: 'german-reich-1942', terrain: { type: 'osm' } }),
+  preset('OttomanEmpire', 'Osmanisches Reich (1683)', [-2.72, 17.62, 49.06, 51.09], [2.5, 9], 1024, [...nations(['Konstantinopel', 28.98, 41.01], ['Edirne', 26.56, 41.68], ['Bursa', 29.06, 40.19], ['Smyrna', 27.14, 38.42], ['Angora', 32.86, 39.93], ['Trapezunt', 39.5, 40.85], ['Erzurum', 41.27, 39.9], ['Damaskus', 36.29, 33.51], ['Aleppo', 37.16, 36.2], ['Bagdad', 44.37, 33.31], ['Basra', 47.78, 30.51], ['Mossul', 43.13, 36.34], ['Jerusalem', 35.21, 31.77], ['Kairo', 31.24, 30.04], ['Alexandria', 29.92, 31.2], ['Tripolis', 13.4, 32.7], ['Tunis', 10.18, 36.81], ['Algier', 3.06, 36.75], ['Mekka', 39.83, 21.42], ['Medina', 39.61, 24.47], ['Belgrad', 20.46, 44.8], ['Sofia', 23.32, 42.7], ['Saloniki', 22.94, 40.64], ['Athen', 23.73, 37.98], ['Buda', 19.04, 47.5], ['Temeswar', 21.23, 45.75], ['Bukarest', 26.1, 44.43], ['Jassy', 27.59, 47.16], ['Kaffa', 35.38, 45.03], ['Kamenez', 26.58, 48.68]), ...elites(['Kurdische Stämme', 43.5, 37.5], ['Beduinen', 37.6, 28.3], ['Albanische Clans', 20.0, 41.0], ['Berber', 0.5, 34.5])], 40, { area: 'ottoman-1683', terrain: { type: 'osm', ancient: true } }),
+  preset('JapaneseEmpire', 'Japanisches Kaiserreich (1942)', [91.68, -11.42, 166.65, 54.92], [2.5, 9], 1024, [...nations(['Tokio', 139.69, 35.69], ['Osaka', 135.5, 34.69], ['Sapporo', 141.35, 43.06], ['Fukuoka', 130.4, 33.59], ['Seoul', 126.98, 37.57], ['Pjöngjang', 125.75, 39.02], ['Taipeh', 121.56, 25.03], ['Changchun', 125.32, 43.88], ['Shenyang', 123.43, 41.8], ['Peking', 116.4, 39.9], ['Shanghai', 121.47, 31.23], ['Nanjing', 118.8, 32.06], ['Kanton', 113.26, 23.13], ['Hongkong', 114.15, 22.4], ['Hanoi', 105.83, 21.03], ['Saigon', 106.7, 10.78], ['Rangun', 96.15, 16.87], ['Singapur', 103.82, 1.35], ['Kuala Lumpur', 101.69, 3.14], ['Batavia', 106.85, -6.21], ['Manila', 120.98, 14.6], ['Rabaul', 152.17, -4.2], ['Juschno-Sachalinsk', 142.73, 46.96]), ...elites(['Borneo-Dschungelbund', 114, 1], ['Hochland-Stämme', 144.5, -4.5], ['Mandschurische Clans', 127.5, 46.5])], 45, { area: 'japan-1942', terrain: { type: 'osm' } }),
+  preset('Qing', 'Qing-Dynastie (um 1820)', [73.1, 17.67, 139.53, 57.54], [2.5, 9], 1024, [...nations(['Peking', 116.4, 39.9], ['Nanjing', 118.8, 32.06], ['Suzhou', 120.62, 31.3], ['Hangzhou', 120.16, 30.27], ['Kanton', 113.26, 23.13], ['Xi\'an', 108.94, 34.34], ['Chengdu', 104.07, 30.57], ['Wuchang', 114.31, 30.59], ['Lhasa', 91.13, 29.65], ['Kaschgar', 75.99, 39.47], ['Urga', 106.92, 47.92], ['Kobdo', 91.64, 48.0], ['Mukden', 123.43, 41.8], ['Tainan', 120.2, 23.0], ['Kunming', 102.71, 25.04], ['Lanzhou', 103.83, 36.06], ['Ili', 81.3, 43.9], ['Jinan', 117.0, 36.65], ['Fuzhou', 119.3, 26.07], ['Changsha', 112.94, 28.23]), ...elites(['Mongolische Banner', 112.0, 43.5], ['Miao-Stämme', 108.5, 26.5], ['Ewenken', 122.0, 51.0], ['Kasachische Horde', 80.0, 44.8])], 40, { area: 'qing-1820', terrain: { type: 'osm', ancient: true } }),
+  preset('MongolEmpire', 'Mongolisches Reich (1279)', [21.633, 17.669, 175.012, 65.434], [2.5, 9], 1280, [...nations(['Khanbaliq', 116.4, 39.9], ['Karakorum', 102.84, 47.2], ['Shangdu', 116.0, 42.35], ['Sarai', 46.0, 48.7], ['Täbris', 46.29, 38.08], ['Bagdad', 44.37, 33.31], ['Samarkand', 66.96, 39.65], ['Buchara', 64.42, 39.77], ['Almaliq', 80.9, 44.2], ['Kiew', 30.52, 50.45], ['Moskau', 37.62, 55.75], ['Nowgorod', 31.27, 58.52], ['Kaesong', 126.55, 37.97], ['Hangzhou', 120.16, 30.27], ['Kaifeng', 114.35, 34.8], ['Chengdu', 104.07, 30.57], ['Herat', 62.2, 34.34], ['Urgentsch', 60.64, 41.55], ['Tiflis', 44.79, 41.72], ['Konya', 32.48, 37.87]), ...elites(['Kiptschaken', 60.0, 48.0], ['Jenissei-Kirgisen', 91.5, 53.5], ['Tanguten', 104.0, 38.0])], 50, { area: 'mongol-1279', terrain: { type: 'osm', ancient: true } }),
+);
 Object.assign(COUNTRIES, {
   Switzerland: ['756'],
   Austria: ['040'],
@@ -515,6 +558,30 @@ Object.assign(COUNTRIES, {
   BritishEmpire: ['826', '372', '124', '036', '554', '710', '516', '426', '748', '072', '716', '894', '454', '404', '800', '834', '729', '728', '818', 'Somaliland', '566', '288', '694', '270', '368', '400', '376', '275', '414', '048', '634', '784', '512', '196', 'N. Cyprus', '470', '356', '586', '050', '104', '144', '458', '702', '096', '344', '462', '598', '242', '090', '548', '882', '776', '328', '084', '388', '044', '780', '052', '238', '060', '028', '659', '662', '670', '308', '212', '136', '796', '092', '660', '500', '654', '480', '690'],
 });
 for (const pack of PRESETS) if (COUNTRIES[pack.id]) pack.countries = COUNTRIES[pack.id];
+
+/**
+ * Catalogue spawns that fall outside the member land of a country map: dropped where the place belongs to a
+ * non-member country, otherwise moved onto member land near the intended place (checked by the spawn test).
+ */
+const SPAWN_FIXES: Record<string, { drop?: string[]; move?: Record<string, [number, number]> }> = {
+  NorthAmerica: { drop: ['Venezuela'], move: { Grönland: [-51.59, 64.18], Québec: [-71.21, 46.91] } },
+  SouthAmerica: { drop: ['Nicaragua', 'Panama'] },
+  Balkans: { drop: ['Österreich', 'Slowakei'], move: { Türkei: [28.96, 41.11] } },
+  USA: { drop: ['Kanada', 'Mexiko'] },
+  China: { drop: ['Mongolei', 'Korea', 'Indien', 'Vietnam', 'Kasachstan', 'Myanmar'], move: { Fujian: [119.33, 26.11], 'Gobi-Horde': [102.0, 40.8] } },
+  Russia: { drop: ['Ukraine', 'Kasachstan', 'Mongolei', 'Finnland', 'Japan'], move: { Tschukotka: [177.63, 64.81] } },
+  Australia: { drop: ['Westpapua'], move: { Nordterritorium: [130.94, -12.46], Tasmanien: [147.43, -42.86] } },
+  Africa: { drop: ['Griechenland', 'Iran', 'Saudi-Arabien', 'Irak', 'Israel', 'Syrien', 'Jordanien', 'Libanon', 'Kuwait', 'Oman', 'Jemen', 'Vereinigte Arabische Emirate', 'Katar', 'Turkmenistan', 'Arabische Wüstenclans'], move: { Gabun: [9.5, 0.4] } },
+  MiddleEast: { drop: ['Turkmenistan', 'Sudan', 'Eritrea'], move: { Libanon: [35.6, 33.89], 'Kaukasus-Clans': [43.92, 42.52] } },
+  Scandinavia: { drop: ['Litauen', 'Lettland', 'Estland'], move: { Schweden: [15.2, 59.27], Dänemark: [12.4, 55.7] } },
+  CentralEurope: { drop: ['Kroatien'], move: { 'Alpen-Clans': [10.35, 46.63], 'Karpaten-Clans': [22.42, 48.98] } },
+  SouthAsia: { drop: ['Myanmar', 'Tadschikistan'], move: { 'Himalaya-Clans': [85.05, 28.55] } },
+  SoutheastAsia: { drop: ['Taiwan'] },
+};
+for (const pack of PRESETS) {
+  const fix = SPAWN_FIXES[pack.id];
+  if (fix) pack.spawns = pack.spawns.filter((sp) => !fix.drop?.includes(sp.name)).map((sp) => (fix.move?.[sp.name] ? { ...sp, lngLat: fix.move[sp.name] } : sp));
+}
 
 /** Mars and Moon: generated terrain on the fantasy frame; spawns are the baked sites, put on their cell centres. */
 function planetPreset(id: string, name: string, planet: PlanetKind): MapPackDefinition {
