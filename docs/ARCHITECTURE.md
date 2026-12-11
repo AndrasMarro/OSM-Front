@@ -774,8 +774,30 @@ Bekannte Grenzen nach Version 1.5:
 Bekannte Grenzen nach Version 1.6:
 
 - Reichsgrenzen sind Näherungen aus heutigen Verwaltungsgrenzen, keine historischen Grenzlinien.
-- Das Mongolische Reich endet an der Datumsgrenze (Polygone westlich von -100° verworfen).
+- ~~Das Mongolische Reich endet an der Datumsgrenze~~ – in 1.7 auf 141° O (Sachalin bis 145°) begrenzt.
 - Mehrspieler und Balance auf den neuen Karten nicht durch echte Partien geprüft.
+
+### Version 1.7 – Stadtgrenzen, größere Reiche, neue Regionen (abgeschlossen)
+
+- [x] **Städte als `area`-Karten:** `build-regions.mjs` nimmt optional die US-Countys (`counties: [FIPS]`) als zweite
+      Quelle; Stadt-Specs (`kind: 'city'`) mit feinerer Toleranz (ab 0,002°), Ringschwelle 1e-5 Grad² und 4 Nachkommastellen.
+      Wien AT-9, Berlin DE-BE, Paris FR-75/92/93/94, London 33 Einheiten der Region Greater London, Rom IT-RM,
+      Moskau RU-MOS (in Natural Earth „Moskva“; RU-MOW ist dort die Oblast), Istanbul TR-34, Peking CN-BJ,
+      Tokio JP-13 nördlich 34,9° plus JP-14/11/12, New York zehn Countys. Box = Ausdehnung + 8 %, Mindestzoom so, dass
+      die ganze Stadt passt.
+- [x] **Regeln mit Zuschnitt:** eine Regel kann `clip` oder eine Schwerpunkt-Funktion haben, die einen Kasten liefert;
+      große Einheiten (Krasnojarsk, Jakutien) werden zugeschnitten statt ganz weggelassen. Norwegen im Deutschen Reich
+      ohne Spitzbergen, Frankreich/Niederlande ohne Übersee.
+- [x] **Neue Regionen:** Nil-Region, Südliches Afrika, Mittelamerika & Karibik, Westafrika, Zentralasien
+      (`countries`) und Kaukasus (`area`).
+- [x] **Namen bis 48 Zeichen** (`MAX_NAME` in `core/nation.ts`).
+- [x] **Kachel-Vorschau über der Datumsgrenze:** `silhouette` entfaltet jeden Ring und verschiebt ihn um ganze
+      Umdrehungen zur Box, statt ihn in offene Teilstriche zu zerlegen (die als Streifen gefüllt wurden).
+
+Bekannte Grenzen nach Version 1.7:
+
+- Stadtgrenzen sind auf 0,002° vereinfacht (≈ 200 m); Startpunkte an der Küste liegen teils knapp am Rand.
+- Großraum Tokio hat 44 Nationen auf 1024 Zellen; ob das zu eng ist, zeigt erst eine echte Partie.
 
 ## Welten (Themes): eine neue Welt hinzufügen
 

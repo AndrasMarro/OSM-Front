@@ -2,6 +2,23 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.7.0] – 2026-12-11 · Echte Stadtgrenzen
+
+- **Städte mit ihren echten Grenzen** statt Rechtecken, samt Außenbezirken: Wien mit 23 Bezirken, Berlin mit 12,
+  Paris mit den Nachbar-Departements, London mit allen 33 Boroughs, Rom als Metropolitanstadt von Ostia bis Tivoli,
+  Moskau mit Neu-Moskau und Selenograd, Istanbul von Silivri bis Şile, Peking mit allen 16 Bezirken und New York mit
+  den Nachbar-Countys. Die Vorschauen im Menü zeigen jetzt den Umriss der Stadt.
+- **Tokio (Großraum):** Tokio mit Kanagawa, Saitama und Chiba – Yokohama, Kawasaki, Chiba, Saitama und 40 weitere
+  Städte und Bezirke.
+- **Größere Reiche:** das Mongolische Reich reicht nun bis 64° N in Europa und 60° N in Sibirien und bis Sachalin,
+  dazu Moldau, die Dobrudscha und Nordwest-Pakistan. Das Deutsche Reich 1942 umfasst die besetzten Gebiete
+  (Benelux, Dänemark, Norwegen, Frankreich ohne italienische Zone, Baltikum, Belarus, Ukraine, Westrussland bis zum
+  Kaukasus, Serbien).
+- **Neue Regionen:** Nil-Region, Südliches Afrika, Mittelamerika & Karibik, Westafrika, Zentralasien und Kaukasus.
+- **Längere Namen:** Nationen dürfen 48 statt 20 Zeichen heißen – „Japanisches Kaiserreich“ oder „Heiliges Römisches
+  Reich Deutscher Nation“ werden nicht mehr abgeschnitten.
+- **Vorschauen über die Datumsgrenze** (Russland, China) zeigen keinen schrägen Streifen mehr.
+
 ## [1.6.0] – 2026-12-11 · Reiche und Weltstädte
 
 - **USA mit Alaska und Hawaii:** beide gehören jetzt zur Karte und sind eigene Nationen (Anchorage, Honolulu).
