@@ -14,7 +14,8 @@ export interface SpawnPoint {
 /** Where the terrain grid of a map comes from. */
 export type TerrainSource =
   /** Generated from OSM vector tiles (plus elevation) for the map's bounding box. */
-  | { type: 'osm'; zoom?: number; mountainElevation?: number }
+  /** `ancient`: no motorways and railways (real or synthesised), for a map set before them. */
+  | { type: 'osm'; zoom?: number; mountainElevation?: number; ancient?: boolean }
   /** PNG terrain mask, one pixel per cell, red channel = terrain id. Loader lands with the custom-map importer (phase 3). */
   | { type: 'mask'; url: string }
   /** Procedural Mars or Moon (see planets.ts), laid onto FANTASY_BBOX. */
@@ -47,6 +48,11 @@ export interface MapPackDefinition {
    * territory has no code). Land of any other country is out of bounds. Omit to play the whole box.
    */
   countries?: string[];
+  /**
+   * A historic realm instead of today's countries: the id of a polygon file in `src/assets/regions/<id>.json`.
+   * Land outside it is out of bounds. Excludes `countries`; earth theme only.
+   */
+  area?: string;
   /** Extra tribes the seeded PRNG scatters over the remaining land. */
   randomTribes: number;
   /**

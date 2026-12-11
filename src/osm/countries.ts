@@ -2,7 +2,7 @@ import { feature, mesh } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import atlasUrl from 'world-atlas/countries-50m.json?url';
 import { worldX, worldY, type GridProjection } from '../core/maps/projection';
-import type { MapPackDefinition } from '../core/maps/types';
+import type { BBox, MapPackDefinition } from '../core/maps/types';
 
 /**
  * Country borders of the world: Natural Earth 1:50m, as packed by `world-atlas`.
@@ -12,6 +12,19 @@ type Atlas = Topology<{ countries: GeometryCollection<{ name: string }> }>;
 let atlas: Promise<Atlas> | null = null;
 const load = () => (atlas ??= fetch(atlasUrl).then((r) => r.json() as Promise<Atlas>));
 
+/** Historic realms: polygon files in `src/assets/regions`, fetched on demand and cached per id. */
+const regionUrls = import.meta.glob<string>('/src/assets/regions/*.json', { query: '?url', import: 'default', eager: true });
+const regions = new Map<string, Promise<number[][][][]>>();
+const loadArea = (id: string) => {
+  let polygons = regions.get(id);
+  if (!polygons) {
+    const url = regionUrls[`/src/assets/regions/${id}.json`];
+    polygons = url ? fetch(url).then((r) => r.json() as Promise<{ polygons: number[][][][] }>).then((j) => j.polygons) : Promise.reject(new Error(`unknown region ${id}`));
+    regions.set(id, polygons);
+  }
+  return polygons;
+};
+
 type Country = Atlas['objects']['countries']['geometries'][number];
 /** A pack names its countries by ISO 3166 numeric code, or by Natural Earth name where there is no code (Kosovo). */
 const memberOf = (pack: MapPackDefinition) => {
@@ -19,31 +32,117 @@ const memberOf = (pack: MapPackDefinition) => {
   return (c: Country) => set.has(`${c.id ?? ''}`) || set.has((c.properties as { name?: string } | undefined)?.name ?? '');
 };
 
+const polygonsOf = (topo: Atlas, c: Country): number[][][][] => {
+  const geo = (feature(topo, c) as GeoJSON.Feature).geometry;
+  return geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : [];
+};
+
+/** The map's own land as lng/lat polygons (lists of rings): its countries, its historic area, or - for a plain box - all land. */
+async function ownPolygons(pack: MapPackDefinition): Promise<number[][][][]> {
+  if (pack.area) return loadArea(pack.area);
+  const topo = await load();
+  const member = pack.countries?.length ? memberOf(pack) : () => true;
+  return topo.objects.countries.geometries.filter(member).flatMap((c) => polygonsOf(topo, c));
+}
+
+/** Even-odd point-in-polygon over many polygons; a ring's bounding box rules out most rings at once. */
+export function insideOf(polygons: number[][][][]): (lng: number, lat: number) => boolean {
+  const rings = polygons.flatMap((p) =>
+    p.map((raw) => {
+      // A ring over the date line jumps from +180 to -180: shifted by 360 it stays one piece (see `unwrap`).
+      const ring = unwrap(raw);
+      const xs = ring.map((q) => q[0]);
+      const ys = ring.map((q) => q[1]);
+      return { ring, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    }),
+  );
+  const odd = (lng: number, la: number) => {
+    let inside = false;
+    for (const { ring, x0, x1, y0, y1 } of rings) {
+      if (lng < x0 || lng > x1 || la < y0 || la > y1) continue;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i];
+        const [xj, yj] = ring[j];
+        if (yi > la !== yj > la && lng < ((xj - xi) * (la - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+    }
+    return inside;
+  };
+  return (lng, la) => odd(lng, la) || odd(lng + 360, la);
+}
+
+/** A polyline cut to a box: a run is split where it leaves the box, and cut at the boundary (Liang-Barsky per segment). */
+export function clipLine(line: number[][], [x0, y0, x1, y1]: BBox): number[][][] {
+  const runs: number[][][] = [];
+  let run: number[][] = [];
+  const flush = () => {
+    if (run.length > 1) runs.push(run);
+    run = [];
+  };
+  for (let i = 1; i < line.length; i++) {
+    const [ax, ay] = line[i - 1];
+    const [bx, by] = line[i];
+    const dx = bx - ax;
+    const dy = by - ay;
+    let t0 = 0;
+    let t1 = 1;
+    let out = false;
+    for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
+      if (p === 0) out ||= q < 0;
+      else if (p < 0) t0 = Math.max(t0, q / p);
+      else t1 = Math.min(t1, q / p);
+    }
+    if (out || t0 > t1) {
+      flush();
+      continue;
+    }
+    if (t0 > 0) flush();
+    if (!run.length) run.push([ax + dx * t0, ay + dy * t0]);
+    run.push([ax + dx * t1, ay + dy * t1]);
+    if (t1 < 1) flush();
+  }
+  flush();
+  return runs;
+}
+
+/** The stretches of the four box edges that lie on land (`inside`): where the map cuts through land. Runs of at least two samples. */
+export function edgeRuns([w, s, e, n]: BBox, inside: (lng: number, lat: number) => boolean, samples = 512): number[][][] {
+  const runs: number[][][] = [];
+  for (const [ax, ay, bx, by] of [[w, s, e, s], [e, s, e, n], [e, n, w, n], [w, n, w, s]]) {
+    let run: number[][] = [];
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      const x = ax + (bx - ax) * t;
+      const y = ay + (by - ay) * t;
+      if (inside(x, y)) run.push([x, y]);
+      else {
+        if (run.length > 1) runs.push(run);
+        run = [];
+      }
+    }
+    if (run.length > 1) runs.push(run);
+  }
+  return runs;
+}
+
 /** Mercator has no poles. */
 const lat = (v: number) => Math.max(-85, Math.min(85, v));
 
 /** Outside the countries of the pack: 2. Inside: 1. Covered by no country at all (open sea, a stray islet): 0. */
 export async function countryMask(pack: MapPackDefinition, proj: GridProjection): Promise<Uint8Array> {
-  const topo = await load();
-  const member = memberOf(pack);
   const { width: w, height: h } = proj;
   const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
   ctx.lineJoin = 'round';
-  const draw = (wanted: boolean, color: string, grow: number) => {
+  const draw = (polygons: number[][][][], color: string, grow: number) => {
     ctx.beginPath();
-    for (const c of topo.objects.countries.geometries) {
-      if (member(c) !== wanted) continue;
-      const geo = (feature(topo, c) as GeoJSON.Feature).geometry;
-      const polygons: number[][][][] = geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : [];
-      for (const rings of polygons) {
-        for (const ring of rings) {
-          ring.forEach(([lng, la], i) => {
-            const [x, y] = proj.fromWorld(worldX(lng), worldY(lat(la)));
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          });
-          ctx.closePath();
-        }
+    for (const rings of polygons) {
+      for (const ring of rings) {
+        ring.forEach(([lng, la], i) => {
+          const [x, y] = proj.fromWorld(worldX(lng), worldY(lat(la)));
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
       }
     }
     ctx.fillStyle = ctx.strokeStyle = color;
@@ -53,8 +152,17 @@ export async function countryMask(pack: MapPackDefinition, proj: GridProjection)
   };
   // The borders in the data are coarser than the OSM coastline. Everything is grown a little so that no
   // strip of shore falls between the two; the pack's own countries are drawn last and win along the border.
-  draw(false, '#f00', 3);
-  draw(true, '#0f0', 1.5);
+  if (pack.area) {
+    ctx.fillStyle = '#f00';
+    ctx.fillRect(0, 0, w, h);
+    draw(await loadArea(pack.area), '#0f0', 1.5);
+  } else {
+    const topo = await load();
+    const member = memberOf(pack);
+    const of = (wanted: boolean) => topo.objects.countries.geometries.filter((c) => member(c) === wanted).flatMap((c) => polygonsOf(topo, c));
+    draw(of(false), '#f00', 3);
+    draw(of(true), '#0f0', 1.5);
+  }
   const px = ctx.getImageData(0, 0, w, h).data;
   const mask = new Uint8Array(w * h);
   for (let i = 0; i < mask.length; i++) mask[i] = px[i * 4 + 1] >= 128 ? 1 : px[i * 4] >= 128 ? 2 : 0;
@@ -62,50 +170,49 @@ export async function countryMask(pack: MapPackDefinition, proj: GridProjection)
 }
 
 /**
- * Border lines for the map: every border between two countries, and - for a pack that is
- * about certain countries - the outer line around them (their coasts and their borders with others).
+ * Border lines for the map, by `properties.kind`: 'all' every border between two countries (not on a historic map);
+ * 'pack' the outer line around the map's own land, clipped to the box; 'edge' where the box edge cuts through that land.
  */
 export async function borderLines(pack: MapPackDefinition | null): Promise<GeoJSON.FeatureCollection> {
   const topo = await load();
   const countries = topo.objects.countries;
   // A border that crosses the date line would be drawn once around the world: cut it where it jumps.
-  const split = (g: GeoJSON.MultiLineString): GeoJSON.MultiLineString => ({
-    type: 'MultiLineString',
-    coordinates: g.coordinates.flatMap((l) => {
+  const split = (lines: number[][][]) =>
+    lines.flatMap((l) => {
       const parts: number[][][] = [[]];
       l.forEach((p, i) => {
         if (i && Math.abs(p[0] - l[i - 1][0]) > 180) parts.push([]);
         parts[parts.length - 1].push(p);
       });
       return parts.filter((part) => part.length > 1);
-    }),
-  });
-  const line = (kind: string, geometry: GeoJSON.MultiLineString): GeoJSON.Feature => ({ type: 'Feature', properties: { kind }, geometry: split(geometry) });
-  const features = [line('all', mesh(topo, countries, (a, b) => a !== b))];
-  if (pack?.countries?.length) {
+    });
+  const line = (kind: string, coordinates: number[][][]): GeoJSON.Feature => ({ type: 'Feature', properties: { kind }, geometry: { type: 'MultiLineString', coordinates } });
+  const features: GeoJSON.Feature[] = [];
+  if (!pack?.area) features.push(line('all', split(mesh(topo, countries, (a, b) => a !== b).coordinates)));
+  if (pack?.area) features.push(line('pack', split((await loadArea(pack.area)).flat()).flatMap((l) => clipLine(l, pack.bbox))));
+  else if (pack?.countries?.length) {
     const member = memberOf(pack);
-    features.push(line('pack', mesh(topo, countries, (a, b) => (a === b ? member(a as Country) : member(a as Country) !== member(b as Country)))));
+    const outer = mesh(topo, countries, (a, b) => (a === b ? member(a as Country) : member(a as Country) !== member(b as Country)));
+    features.push(line('pack', split(outer.coordinates).flatMap((l) => clipLine(l, pack.bbox))));
   }
+  if (pack) features.push(line('edge', edgeRuns(pack.bbox, insideOf(await ownPolygons(pack)))));
   return { type: 'FeatureCollection', features };
 }
 
 /**
  * The outline of a map for its tile in the menu: SVG paths in a box of `width` units, the pack's own
- * countries (or all land, for a map without countries) and the land around them apart.
- * Points closer than half a unit are dropped, which keeps the path small.
+ * countries (or all land, for a map without countries) and the land around them apart, plus `cut`: open
+ * lines where the box edge runs through the own land. Points closer than half a unit are dropped, which keeps the path small.
  */
-export async function silhouette(pack: MapPackDefinition, width = 120): Promise<{ own: string; other: string; width: number; height: number }> {
+export async function silhouette(pack: MapPackDefinition, width = 120): Promise<{ own: string; other: string; cut: string; width: number; height: number }> {
   const topo = await load();
-  const member = pack.countries?.length ? memberOf(pack) : () => true;
+  const member = pack.countries?.length && !pack.area ? memberOf(pack) : () => !pack.area;
   const [w, s, e, n] = pack.bbox;
   const x0 = worldX(w);
   const y0 = worldY(lat(n));
   const scale = width / (worldX(e) - x0);
   const height = Math.round((worldY(lat(s)) - y0) * scale);
-  const paths = { own: '', other: '' };
-  for (const c of topo.objects.countries.geometries) {
-    const geo = (feature(topo, c) as GeoJSON.Feature).geometry;
-    const polygons: number[][][][] = geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : [];
+  const pathOf = (polygons: number[][][][]) => {
     let d = '';
     for (const rings of polygons) {
       for (const ring of rings) {
@@ -129,9 +236,14 @@ export async function silhouette(pack: MapPackDefinition, width = 120): Promise<
         if (part) d += `${part}Z`;
       }
     }
-    if (d) paths[member(c) ? 'own' : 'other'] += d;
-  }
-  return { ...paths, width, height };
+    return d;
+  };
+  const paths = { own: pack.area ? pathOf(await loadArea(pack.area)) : '', other: '' };
+  for (const c of topo.objects.countries.geometries) paths[member(c) ? 'own' : 'other'] += pathOf(polygonsOf(topo, c));
+  const cut = edgeRuns(pack.bbox, insideOf(await ownPolygons(pack)))
+    .map((run) => run.map(([lng, la], i) => `${i ? 'L' : 'M'}${((worldX(lng) - x0) * scale).toFixed(1)} ${((worldY(lat(la)) - y0) * scale).toFixed(1)}`).join(''))
+    .join('');
+  return { ...paths, cut, width, height };
 }
 
 /**
@@ -142,9 +254,15 @@ export async function outsideArea(pack: MapPackDefinition | null): Promise<GeoJS
   const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
   if (!pack) return empty;
   const area = (geometry: GeoJSON.Geometry): GeoJSON.Feature => ({ type: 'Feature', properties: {}, geometry });
+  const world = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
+  if (pack.area) {
+    // The world ring runs counter-clockwise; MapLibre takes a ring of the opposite winding for a hole.
+    const turn = (ring: number[][]) => ring.reduce((sum, [x, y], i) => sum + x * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * y, 0);
+    const holes = (await loadArea(pack.area)).map((rings) => (turn(rings[0]) > 0 ? [...rings[0]].reverse() : rings[0]));
+    return { type: 'FeatureCollection', features: [area({ type: 'Polygon', coordinates: [world, ...holes] })] };
+  }
   if (!pack.countries?.length) {
     const [w, s, e, n] = pack.bbox;
-    const world = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
     const hole = [[w, s], [w, n], [e, n], [e, s], [w, s]];
     return { type: 'FeatureCollection', features: [area({ type: 'Polygon', coordinates: [world, hole] })] };
   }

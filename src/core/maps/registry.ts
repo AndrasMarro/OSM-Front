@@ -29,6 +29,12 @@ export function validateMapPack(p: MapPackDefinition): string[] {
     errors.push('every spawn needs a name, lngLat and a kind (nation, tribe, eliteTribe)');
   if (p.countries !== undefined && !(Array.isArray(p.countries) && p.countries.length <= 300 && p.countries.every((c) => typeof c === 'string' && c.length <= 40)))
     errors.push('countries must be an array of at most 300 short strings');
+  if (p.area !== undefined) {
+    if (typeof p.area !== 'string' || !/^[a-z0-9-]{1,40}$/.test(p.area)) errors.push('area must be a region id (a-z, 0-9, -; at most 40 characters)');
+    if (p.countries !== undefined) errors.push('area and countries exclude each other');
+    if (p.theme && p.theme !== 'earth') errors.push('area needs the earth theme');
+  }
+  if (p.terrain?.type === 'osm' && p.terrain.ancient !== undefined && typeof p.terrain.ancient !== 'boolean') errors.push('terrain.ancient must be a boolean');
   if (!(Number.isInteger(p.randomTribes) && p.randomTribes >= 0 && p.randomTribes <= 500)) errors.push('randomTribes must be an integer from 0 to 500');
   if (p.opponents !== undefined && !([p.opponents?.nations, p.opponents?.tribes].every((n) => Number.isInteger(n) && n >= 0 && n <= 500)))
     errors.push('opponents must give nations and tribes as integers from 0 to 500');

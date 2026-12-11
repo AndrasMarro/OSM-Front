@@ -218,11 +218,13 @@ export async function loadTerrain(
   const islands: [number, number][] = [];
   paint('water', POLYGON, () => true, Terrain.WATER, islands);
   restoreIslands(terrain, w, h, islands, Terrain.PLAINS);
-  paint('transportation', LINE, (c) => c === 'motorway', Terrain.HIGHWAY);
-  if (vectorZoom >= RAIL_ZOOM) paint('transportation', LINE, (c) => c === 'rail', Terrain.RAIL);
-  else synthRail(terrain, w, h, railHubs(pack, proj, vector, terrain));
+  if (!source.ancient) {
+    paint('transportation', LINE, (c) => c === 'motorway', Terrain.HIGHWAY);
+    if (vectorZoom >= RAIL_ZOOM) paint('transportation', LINE, (c) => c === 'rail', Terrain.RAIL);
+    else synthRail(terrain, w, h, railHubs(pack, proj, vector, terrain));
+  }
   // Last of all, the borders: land of countries the map is not about is out of bounds.
-  if (pack.countries?.length) {
+  if (pack.countries?.length || pack.area) {
     try {
       const mask = await countryMask(pack, proj);
       for (let i = 0; i < terrain.length; i++) if (mask[i] === 2 && terrain[i] !== Terrain.WATER) terrain[i] = Terrain.OUT_OF_BOUNDS;

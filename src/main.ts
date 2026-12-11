@@ -198,18 +198,20 @@ async function applyTheme(pack: MapPackDefinition | null, terrain?: Uint8Array):
  * Real country borders as glowing lines: every border faintly, the outer line of the map's own
  * countries brightly. Strong behind the menu, subdued during a game.
  */
-const BORDER_LAYERS = ['borders-all', 'borders-glow', 'borders-pack'];
+const BORDER_LAYERS = ['borders-all', 'borders-glow', 'borders-pack', 'borders-edge'];
+const OUTSIDE_LAYERS = ['outside', 'outside-water', ...BORDER_LAYERS];
 let bordersFor: string | null | undefined;
 let outsideFor: string | undefined;
 async function showBorders(pack: MapPackDefinition | null, subdued: boolean): Promise<void> {
   await mapReady;
   if (themed(pack)) {
-    for (const id of ['outside', ...BORDER_LAYERS]) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
+    for (const id of OUTSIDE_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
     return;
   }
-  for (const id of ['outside', ...BORDER_LAYERS]) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
+  for (const id of OUTSIDE_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
   try {
-    const key = pack?.countries?.length ? pack.id : null;
+    // Every map has its own box edge (and maybe outline), so the lines are per map.
+    const key = pack?.id ?? null;
     if (!map.getSource('borders')) {
       const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
       map.addSource('borders', { type: 'geojson', data: empty });
@@ -217,9 +219,14 @@ async function showBorders(pack: MapPackDefinition | null, subdued: boolean): Pr
       const before = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
       // Land that is not part of the map, dimmed evenly along real outlines: no dark rectangle around the grid.
       map.addLayer({ id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#0b0f15', 'fill-opacity': 0.5 } }, before);
+      // The sea is never dimmed: the basemap's water again on top of the dimming.
+      const water = map.getStyle().layers.find((l) => l.type === 'fill' && l['source-layer'] === 'water');
+      if (water && water.type === 'fill') map.addLayer({ ...water, id: 'outside-water' }, before);
       map.addLayer({ id: 'borders-all', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'all'], paint: { 'line-color': '#9fd0ff', 'line-width': 0.8 } }, before);
       map.addLayer({ id: 'borders-glow', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'pack'], paint: { 'line-color': '#ffd45e', 'line-width': 7, 'line-blur': 6 } }, before);
       map.addLayer({ id: 'borders-pack', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'pack'], paint: { 'line-color': '#fff1c4', 'line-width': 1.6 } }, before);
+      // Where the map's box cuts through land: dashed, so the edge reads as an edge.
+      map.addLayer({ id: 'borders-edge', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'edge'], paint: { 'line-color': '#fff1c4', 'line-width': 1.6, 'line-dasharray': [2, 2] } }, before);
     }
     if (bordersFor !== key) {
       bordersFor = key;
@@ -231,10 +238,11 @@ async function showBorders(pack: MapPackDefinition | null, subdued: boolean): Pr
       const data = await outsideArea(pack);
       if (outsideFor === pack?.id) map.getSource<GeoJSONSource>('outside')?.setData(data);
     }
-    const opacity = subdued ? [0.25, 0.3, 0.7] : [0.6, 1, 1];
+    const opacity = subdued ? [0.25, 0.3, 0.7, 0.55] : [0.6, 1, 1, 0.85];
     map.setPaintProperty('outside', 'fill-opacity', subdued ? 0.62 : 0.45);
     map.setPaintProperty('borders-glow', 'line-width', subdued ? 7 : 12);
     map.setPaintProperty('borders-pack', 'line-width', subdued ? 1.6 : 2.4);
+    map.setPaintProperty('borders-edge', 'line-width', subdued ? 1.4 : 2);
     BORDER_LAYERS.forEach((id, i) => map.setPaintProperty(id, 'line-opacity', opacity[i]));
   } catch (err) {
     console.warn('country borders unavailable', err);

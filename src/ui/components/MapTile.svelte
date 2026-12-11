@@ -77,6 +77,7 @@
       <svg viewBox="0 0 {s.width} {s.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         <path d={s.other} class="other" />
         <path d={s.own} class="own" />
+        <path d={s.cut} class="cut" />
       </svg>
     {:catch}
       <div class="placeholder"></div>
@@ -126,6 +127,13 @@
     fill-rule: evenodd;
     stroke: #fff1c4;
     stroke-width: 0.3;
+  }
+  .cut {
+    fill: none;
+    stroke: #fff1c4;
+    stroke-width: 0.8;
+    stroke-dasharray: 2 1.5;
+    vector-effect: non-scaling-stroke;
   }
   .other {
     fill: #3d5a78;
