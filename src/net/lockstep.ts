@@ -24,7 +24,7 @@ interface Turn {
 
 /** Game speeds the host can choose from: paused, slow, normal, fast, turbo. */
 export const SPEEDS = [0, 0.5, 1, 2, 4] as const;
-const TICK_MS = 100;
+export const TICK_MS = 100;
 /** Ticks a single turn may carry; after a stall the game catches up no faster than this. */
 const MAX_STEPS = 10;
 
@@ -58,6 +58,9 @@ export class Lockstep {
   private pendingSpeed: number | null = null;
   /** Milliseconds of game time the host still owes the simulation. */
   private owed = 0;
+  /** Client: when the last turn with ticks was played and how long the one before it took to arrive. */
+  private playedAt = 0;
+  private gapMs = TICK_MS;
   private readonly net: Transport | null;
   private readonly hostId: string;
   private queue: [string, PlayerCommand][] = [];
@@ -131,6 +134,16 @@ export class Lockstep {
     return true;
   }
 
+  /**
+   * How far the game is between its last tick and the next (0..1), for drawing moving things smoothly.
+   * The host reads its own clock's remainder; a client estimates from the arrival of the turns. 1 while paused.
+   */
+  get alpha(): number {
+    if (this.speed === 0) return 1;
+    if (this.host) return this.owed / TICK_MS;
+    return Math.min(1, (performance.now() - this.playedAt) / this.gapMs);
+  }
+
   /** Turns received but not yet played (a client that is catching up). */
   get behind(): number {
     return this.inbox.length;
@@ -177,6 +190,11 @@ export class Lockstep {
       if (peer === this.selfId) this.onResult(cmd, result);
     }
     for (let i = 0; i < turn.steps; i++) this.game.step();
+    if (!this.host && turn.steps > 0) {
+      const now = performance.now();
+      this.gapMs = Math.min(500, Math.max(25, now - this.playedAt));
+      this.playedAt = now;
+    }
   }
 
   private execute(peer: string, cmd: PlayerCommand): CommandResult {

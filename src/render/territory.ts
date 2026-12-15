@@ -41,8 +41,6 @@ const OWNED_SHADE = [1, 1, 1.15, 0.82, 0.66, 1.3, 0.55, 1.4, 1];
 const FREE_TINT = [0, 0, pack(130, 125, 135, 110), pack(46, 120, 60, 95), pack(120, 98, 80, 125), pack(235, 160, 30, 170), pack(70, 70, 80, 170), pack(240, 248, 255, 150), 0];
 /** The whole grid is repainted at least this often, which is what lets expired fallout fade. */
 const FULL_REPAINT_TICKS = 100;
-/** A tick's flips are spread over this long (a bit under the 100 ms tick at 1x). */
-const REVEAL_MS = 90;
 /** Irradiated no-man's-land after a nuclear strike. */
 const FALLOUT_TINT = pack(150, 215, 40, 150);
 /** Free land a missile has burnt: charred, with ash flecks, until somebody takes it. */
@@ -68,7 +66,14 @@ export class TerritoryPainter {
   private pending = new Int32Array(1024);
   private pendingLen = 0;
   private pendingAt = 0;
-  private revealed = 0;
+  /** Cells waiting in `pending`, so a cell that changes again before it shows is queued once. */
+  private queued = new Uint8Array(0);
+  /** Real milliseconds per game tick (speed included): a tick's flips are spread over this long. */
+  tickMs = 100;
+  /** Cells to show per millisecond until the queue is empty, and the fraction carried between frames. */
+  private rate = 0;
+  private carry = 0;
+  private revealedAt = 0;
 
   constructor(width: number, height: number) {
     this.canvas.width = width;
@@ -109,56 +114,60 @@ export class TerritoryPainter {
     if (full) {
       this.fullAt = tick;
       this.shown = owner.slice();
+      this.queued = new Uint8Array(owner.length);
       this.pendingLen = 0;
       this.pendingAt = 0;
       this.drawRect(game, 0, 0, w - 1, h - 1);
       return true;
     }
-    // Never lag more than one tick behind: what is still pending shows now.
-    this.flush(game);
-    const { shown } = this;
+    // What is still queued stays queued: it is spread over the next tick together with the new cells,
+    // so the backlog never lags more than about one tick.
+    const { shown, queued } = this;
+    if (this.pendingAt > 0) {
+      this.pending.copyWithin(0, this.pendingAt, this.pendingLen);
+      this.pendingLen -= this.pendingAt;
+      this.pendingAt = 0;
+    }
+    const first = this.pendingLen;
     for (let y = box![1]; y <= box![3]; y++) {
       for (let x = box![0], i = y * w + x; x <= box![2]; x++, i++) {
-        if (shown[i] === owner[i]) continue;
+        if (shown[i] === owner[i] || queued[i]) continue;
         if (this.pendingLen === this.pending.length) {
           const bigger = new Int32Array(Math.max(1024, this.pending.length * 2));
           bigger.set(this.pending);
           this.pending = bigger;
         }
+        queued[i] = 1;
         this.pending[this.pendingLen++] = i;
       }
     }
     // Shuffled, so the front creeps forward everywhere at once instead of a wipe running down the box each tick.
     const p = this.pending;
-    for (let k = this.pendingLen - 1; k > 0; k--) {
-      const j = Math.floor(Math.random() * (k + 1));
+    for (let k = this.pendingLen - 1; k > first; k--) {
+      const j = first + Math.floor(Math.random() * (k - first + 1));
       const t = p[k];
       p[k] = p[j];
       p[j] = t;
     }
-    this.pendingAt = 0;
-    this.revealed = performance.now();
+    this.rate = this.pendingLen / this.tickMs;
+    this.revealedAt = performance.now();
+    this.carry = 0;
     // Fallout and the like in the box show at once; owner flips come in over the next frames.
     this.drawRect(game, Math.max(0, box![0] - 1), Math.max(0, box![1] - 1), Math.min(w - 1, box![2] + 1), Math.min(h - 1, box![3] + 1));
-    this.reveal(game, this.pendingLen > 0 ? Math.ceil(this.pendingLen / 3) : 0);
     return true;
   }
 
-  /** Called every frame: shows the next share of the pending flips. True if pixels changed. */
+  /** Called every frame: shows the share of the queue that is due. True if pixels changed. */
   advance(game: Game): boolean {
     if (this.pendingAt >= this.pendingLen) return false;
     const now = performance.now();
-    const total = this.pendingLen;
-    const target = Math.min(total, Math.ceil((total * (now - this.revealed)) / REVEAL_MS));
-    if (target <= this.pendingAt) return false;
-    this.reveal(game, target - this.pendingAt);
+    this.carry += (now - this.revealedAt) * this.rate;
+    this.revealedAt = now;
+    const count = Math.min(this.pendingLen - this.pendingAt, Math.floor(this.carry));
+    if (count <= 0) return false;
+    this.carry -= count;
+    this.reveal(game, count);
     return true;
-  }
-
-  private flush(game: Game): void {
-    if (this.pendingAt < this.pendingLen) this.reveal(game, this.pendingLen - this.pendingAt);
-    this.pendingLen = 0;
-    this.pendingAt = 0;
   }
 
   private reveal(game: Game, count: number): void {
@@ -169,6 +178,7 @@ export class TerritoryPainter {
     for (let k = this.pendingAt; k < end; k++) {
       const i = this.pending[k];
       this.shown[i] = owner[i];
+      this.queued[i] = 0;
       const x = i % w, y = (i - x) / w;
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;

@@ -87,6 +87,43 @@ export interface View {
   hover?: number;
   /** Which supply lines to draw; all by default. */
   supply?: 'all' | 'own' | 'off';
+  /** Id of the warship the player picked, or -1: its patrol area and target are drawn. */
+  ship?: number;
+  /** How far the game is between its last two ticks (0..1); units glide from their previous to their current position. */
+  alpha?: number;
+}
+
+/** A unit's positions at the last two ticks, for drawing it between them. */
+interface Track {
+  tick: number;
+  px: number;
+  py: number;
+  cx: number;
+  cy: number;
+  seen: number;
+}
+const tracks = new Map<number, Track>();
+let trackFrame = 0;
+let trackGame: Game | null = null;
+/** A unit that moved farther than this in one tick was teleported or just appeared: it is not slid across the map. */
+const GLIDE_MAX_CELLS = 4;
+/** Radius in cells of a warship's patrol area (the same as the engine's). */
+const PATROL_RADIUS = 20;
+
+/** Where to draw a unit: its previous tick's position moved `alpha` of the way to the current one. */
+function glide(game: Game, u: Unit, alpha: number): { x: number; y: number } {
+  let t = tracks.get(u.id);
+  if (!t) tracks.set(u.id, (t = { tick: game.tick, px: u.x, py: u.y, cx: u.x, cy: u.y, seen: 0 }));
+  if (t.tick !== game.tick) {
+    const jump = Math.abs(u.x - t.cx) > GLIDE_MAX_CELLS || Math.abs(u.y - t.cy) > GLIDE_MAX_CELLS;
+    t.px = jump ? u.x : t.cx;
+    t.py = jump ? u.y : t.cy;
+    t.cx = u.x;
+    t.cy = u.y;
+    t.tick = game.tick;
+  }
+  t.seen = trackFrame;
+  return { x: t.px + (t.cx - t.px) * alpha, y: t.py + (t.cy - t.py) * alpha };
 }
 
 /** The factory whose lines to highlight for a cell: the building there (or next to it) if it is a factory or is supplied by one; else -1. */
@@ -633,11 +670,39 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
   }
 
   // Units: the route ahead as marching dashes, then the marker turned into its heading.
+  if (trackGame !== game) {
+    trackGame = game;
+    tracks.clear();
+  }
+  trackFrame++;
+  const alpha = Math.min(1, Math.max(0, view.alpha ?? 1));
   for (const u of game.units) {
-    const p = at(u.x, u.y);
+    const g = glide(game, u, alpha);
+    const p = at(g.x, g.y);
     const end = ofCell(u.path ? u.path[u.path.length - 1] : u.to);
     if (!visible(p, 200) && !visible(end, 200)) continue;
     const color = rgb(u.owner);
+    // The patrol area of a picked or hovered own warship, and a line to the ship it chases.
+    if (u.owner === me && u.def.guns && u.centre >= 0 && (u.id === view.ship || (view.hover !== undefined && view.hover >= 0 && Math.abs(u.x - (view.hover % w)) <= 2 && Math.abs(u.y - Math.floor(view.hover / w)) <= 2))) {
+      const c = ofCell(u.centre);
+      ring(c, PATROL_RADIUS * cellPx);
+      ctx.fillStyle = `rgb(${color} / 7%)`;
+      ctx.fill();
+      ctx.setLineDash([4, 6]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = `rgb(${color} / ${u.id === view.ship ? 70 : 40}%)`;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const prey = u.hunt ? game.units.find((o) => o.id === u.hunt) : undefined;
+      if (prey) {
+        const q = at(prey.x, prey.y);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(q.x, q.y);
+        ctx.strokeStyle = 'rgb(255 90 60 / 80%)';
+        ctx.stroke();
+      }
+    }
     let ahead = end;
     // Trade ships are many and go about their business: no route for them.
     const quiet = !!u.def.trade;
@@ -720,6 +785,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     const label = [u.troops > 0 ? `${formatTroops(u.troops)} Mann` : '', incoming ? `${Math.ceil(etaTicks(u) / 10)} s` : ''].filter(Boolean).join(' · ');
     if (label) caption(label, p.x, p.y - 20 - lift, incoming ? '#ff8a7a' : '#fff', incoming ? 13 : 11);
   }
+  if (tracks.size > game.units.length) for (const [id, t] of tracks) if (t.seen !== trackFrame) tracks.delete(id);
 
   // Effects: a ring that grows and fades; a cross where something was shot down or thrown back.
   for (const e of game.events) {
