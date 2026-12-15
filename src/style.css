@@ -37,6 +37,12 @@ body {
   background: rgb(16 20 26 / 88%);
   box-shadow: 0 2px 12px rgb(0 0 0 / 40%);
 }
+/* The HUD panels are drawn a fifth larger than the browser default (phones less so; see the media query). */
+#hud,
+#ranking,
+#top {
+  zoom: var(--ui, 1.22);
+}
 #hud {
   position: absolute;
   top: 12px;
@@ -53,13 +59,6 @@ body {
 }
 #stats {
   font-variant-numeric: tabular-nums;
-}
-#stats strong {
-  font-size: 1.5em;
-}
-#stats .gold {
-  color: #ffd45e;
-  font-weight: 600;
 }
 #stats .diplo {
   display: block;
@@ -135,13 +134,11 @@ body {
 }
 #troops {
   display: grid;
-  gap: 0;
-  width: 104px;
-  margin-right: 6px;
-  padding: 0 8px 0 4px;
-  border-right: 1px solid #2c3647;
-  font-size: 0.8em;
-  text-align: center;
+  gap: 2px;
+  min-width: 150px;
+  align-self: center;
+  font-size: 0.9em;
+  color: var(--muted);
 }
 #troops input {
   width: 100%;
@@ -150,6 +147,7 @@ body {
 #troops output {
   display: inline-block;
   min-width: 2.8em;
+  color: var(--text);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -196,58 +194,134 @@ body {
     box-shadow: 0 0 14px rgb(255 90 61 / 70%);
   }
 }
+/* The dock: resources, attack strength and the build/unit slots in one panel at the bottom centre. */
 #hotbar {
   position: absolute;
   bottom: 12px;
   left: 50%;
-  display: flex;
-  gap: 3px;
-  align-items: center;
-  padding: 4px 6px;
+  display: grid;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 10px 14px 12px;
   transform: translateX(-50%);
-  border-radius: 12px;
-  background: rgb(16 20 26 / 88%);
-  box-shadow: 0 2px 12px rgb(0 0 0 / 40%);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgb(16 20 26 / 92%);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 50%);
+  font-size: 16px;
 }
 #hotbar[hidden] {
   display: none;
 }
-#hotbar button {
-  display: grid;
-  justify-items: center;
-  position: relative;
-  min-width: 40px;
-  padding: 2px 3px 2px;
-  line-height: 1.1;
+#dock-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  justify-content: space-between;
 }
-#hotbar kbd {
-  position: absolute;
-  top: 1px;
-  left: 3px;
-  color: #8f9bab;
-  font: 600 0.62em system-ui, sans-serif;
-}
-#hotbar img.art {
-  width: 22px;
-  height: 22px;
-}
-#hotbar b {
-  font-size: 1.1em;
-  font-weight: 400;
-}
-#hotbar small {
-  font-size: 0.7em;
-  color: #ffd45e;
+#hotbar .stat {
+  display: flex;
+  gap: 10px;
+  align-items: center;
   font-variant-numeric: tabular-nums;
 }
-#hotbar button.poor small {
+#hotbar .stat > span {
+  font-size: 2em;
+  line-height: 1;
+}
+#hotbar .stat.gold > span {
+  color: var(--gold);
+}
+#hotbar .stat.troops > span {
+  color: #7db4ff;
+}
+#hotbar .stat.land > span {
+  color: var(--ok);
+}
+#hotbar .stat > div {
+  display: grid;
+  line-height: 1.15;
+}
+#hotbar .stat strong {
+  font: 600 1.35em/1.1 Oswald, system-ui, sans-serif;
+  letter-spacing: 0.02em;
+}
+#hotbar .stat small {
+  color: var(--muted);
+  font-size: 0.8em;
+}
+#hotbar .fill {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #2c3748;
+}
+#hotbar .fill b {
+  display: block;
+  height: 100%;
+  background: #7db4ff;
+  transition: width 0.3s;
+}
+#slots {
+  display: flex;
+  gap: 5px;
+  align-items: stretch;
+  justify-content: center;
+  overflow-x: auto;
+}
+#slots button {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  align-content: center;
+  position: relative;
+  width: 54px;
+  padding: 16px 2px 4px;
+  line-height: 1.1;
+}
+#slots kbd {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 600 0.7em system-ui, sans-serif;
+}
+#slots img.art {
+  width: 30px;
+  height: 30px;
+}
+#slots b {
+  font-size: 1.5em;
+  font-weight: 400;
+  line-height: 30px;
+}
+#slots small {
+  color: var(--gold);
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+}
+#slots button.poor {
+  opacity: 0.55;
+}
+#slots button.poor small {
   color: #ff8a7a;
 }
-#hotbar button[aria-pressed='true'] {
+#slots button[aria-pressed='true'] {
   border-color: #8fe39a;
   background: #1f3a2a;
+  opacity: 1;
 }
-#hotbar .gap {
+#slots .gap {
+  flex: none;
   width: 8px;
 }
 #radial {
@@ -526,12 +600,12 @@ body {
   text-align: center;
 }
 #banner {
-  bottom: 204px;
+  bottom: 230px;
   font-size: 1.15em;
   font-weight: 600;
 }
 #toast {
-  bottom: 162px;
+  bottom: 188px;
 }
 /* While the menu is open the map behind it drifts slowly. */
 body:has(.start) #map {
@@ -607,9 +681,12 @@ kbd {
 /* Small screens: the HUD gives the map its room back. */
 /* The map's credits sit above the hotbar instead of under it. */
 body:has(#hotbar:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) {
-  bottom: 64px;
+  bottom: 150px;
 }
 @media (max-width: 720px) {
+  :root {
+    --ui: 1.1;
+  }
   /* Stats and leaderboard sit side by side below the speed bar, not on top of it. */
   #hud {
     top: 56px;
@@ -617,12 +694,12 @@ body:has(#hotbar:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ct
     font-size: 12px;
   }
   body:has(#hotbar:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) {
-    bottom: 64px;
+    bottom: 190px;
   }
   #ranking {
     top: 56px;
     right: 8px;
-    width: calc(100vw - 190px);
+    width: calc(100vw - 230px);
     max-width: 230px;
   }
   #leaderboard button {
@@ -632,14 +709,19 @@ body:has(#hotbar:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ct
     display: none;
   }
   #hotbar {
-    max-width: calc(100vw - 16px);
-    overflow-x: auto;
+    gap: 6px;
+    padding: 8px 8px 10px;
+    font-size: 14px;
   }
-  #hotbar button {
-    min-width: 36px;
+  #dock-top {
+    gap: 6px 12px;
+  }
+  #slots button {
+    width: 46px;
   }
   #troops {
-    width: 84px;
+    min-width: 0;
+    flex: 1 1 100%;
   }
   #nation-form {
     grid-template-columns: 1fr;

@@ -51,11 +51,26 @@
       <div id="alarms" aria-label="Warnungen" aria-live="assertive"></div>
     </div>
     <div id="perf" aria-hidden="true" hidden></div>
-    <nav id="hotbar" aria-label="Bauen und Zielen per Taste" hidden>
-      <label id="troops" title="Angriffsstärke (Q / E)">
-        <span>Angriff <output id="strength-value" for="strength">50 %</output></span>
-        <input id="strength" type="range" min="5" max="100" step="5" value="50" />
-      </label>
+    <nav id="hotbar" aria-label="Ressourcen, Angriff, Bauen und Zielen" hidden>
+      <div id="dock-top">
+        <div class="stat gold" title="Gold und Einkommen pro Sekunde">
+          <span data-icon="paid"></span>
+          <div><strong id="v-gold">0</strong><small id="v-income"></small></div>
+        </div>
+        <div class="stat troops" title="Truppen und Bevölkerungsgrenze">
+          <span data-icon="groups"></span>
+          <div><strong id="v-troops">0</strong><small id="v-growth"></small><i class="fill"><b id="v-fill"></b></i></div>
+        </div>
+        <div class="stat land" title="Anteil an der Landfläche">
+          <span data-icon="public"></span>
+          <div><strong id="v-land">0 %</strong><small id="v-cells"></small></div>
+        </div>
+        <label id="troops" title="Angriffsstärke (Q / E)">
+          <span>Angriff <output id="strength-value" for="strength">50 %</output></span>
+          <input id="strength" type="range" min="5" max="100" step="5" value="50" />
+        </label>
+      </div>
+      <div id="slots"></div>
     </nav>
     <div id="radial" role="menu" hidden>
       <div class="ring"></div>
@@ -95,6 +110,8 @@
         <dd>Gebäude wählen; die Vorschau unter der Maus zeigt Reichweite und ob der Platz taugt. Linksklick baut – auf ein eigenes Gebäude derselben Art baut er es aus (Stufe 1–4, auch per Rechtsklick).</dd>
         <dt>Stufen</dt>
         <dd>Mehr Wirkung und Reichweite je Stufe. Ein Raketensilo schießt so oft wie seine Stufe und lädt dann nach; eine SAM-Stellung braucht nach dem Bau 15 s. Fabriken versorgen Gebäude im Umkreis (+25 %), sichtbar als goldene Linien.</dd>
+        <dt>Kriegsschiff</dt>
+        <dd>Kriegsschiff anklicken, dann Wasser anklicken: Das ist sein neues Patrouillengebiet. Es jagt feindliche Schiffe in der Nähe; Rechtsklick auf das Schiff schickt es zurück in den Hafen.</dd>
         <dt>Seehandel</dt>
         <dd>Häfen schicken von selbst Handelsschiffe zu fremden Häfen. Kriegsschiffe kapern feindliche Handelsschiffe und steigen auf, wenn sie Kriegsschiffe versenken.</dd>
         <dt><kbd>8</kbd> <kbd>9</kbd></dt>

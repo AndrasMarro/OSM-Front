@@ -65,6 +65,7 @@
     display: grid;
     gap: 8px;
     width: min(320px, calc(100vw - 24px));
+    zoom: var(--ui, 1.22);
   }
   .offer {
     position: relative;

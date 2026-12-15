@@ -16,7 +16,7 @@ import { isLand, Terrain } from './core/terrain';
 import { etaTicks, planLaunch, unitCost, unitRegistry, type LaunchPlan, type UnitDefinition } from './core/units';
 import * as account from './net/account';
 import { Lobby } from './net/lobby';
-import { Lockstep, SPEEDS, type PlayerCommand } from './net/lockstep';
+import { Lockstep, SPEEDS, TICK_MS, type PlayerCommand } from './net/lockstep';
 import { localTransport, relayTransport, trysteroTransport, type Transport } from './net/transport';
 import { borderLines, outsideArea } from './osm/countries';
 import { loadTerrain } from './osm/terrain';
@@ -91,6 +91,8 @@ interface Session {
   startedAt: number;
   /** Cell the context menu is open for, or -1. */
   selected: number;
+  /** Id of the warship picked for re-stationing, or -1. */
+  ship: number;
   /** Factions the player is known to be at war with, to announce new wars once. */
   wars: Set<number>;
   /** What the offers panel currently shows, to rebuild it only on change. */
@@ -123,6 +125,8 @@ const map = new MapLibreMap({
   clickTolerance: 5,
   pitchWithRotate: false,
   touchPitch: false,
+  // One world only: zoomed far out, MapLibre would otherwise repeat it side by side.
+  renderWorldCopies: false,
 });
 map.touchZoomRotate.disableRotation();
 // The keyboard moves the camera through our own handler (WASD and arrows, smoothly), and a fast
@@ -370,7 +374,7 @@ const help = $<HTMLDialogElement>('help');
 $('help-open').addEventListener('click', () => help.showModal());
 const gameover = $<HTMLDialogElement>('gameover');
 gameover.addEventListener('close', () => {
-  if (gameover.returnValue === 'menu') showMenu();
+  if (gameover.returnValue === 'menu') toTitle();
 });
 
 /** The game is decided for this player: say so, with what they achieved. */
@@ -437,6 +441,12 @@ function order(cmd: PlayerCommand, say: (result: CommandResult) => string): void
 
 // --- map selection -------------------------------------------------------------
 
+/** "Zum Hauptmenü": the title screen, or the room's setup while still in a multiplayer room. */
+function toTitle(): void {
+  showMenu();
+  if (!lobby) ui.screen = 'title';
+}
+
 function showMenu(): void {
   generation++;
   netNote = '';
@@ -452,7 +462,6 @@ function showMenu(): void {
   if (map.getSource(LAYER)) map.removeSource(LAYER);
   hud.hidden = true;
   $('hover').textContent = '';
-  $('offers').hidden = true;
   $('hotbar').hidden = $('troops').hidden = $('speed').hidden = $('ranking').hidden = $('game-menu').hidden = true;
   $<HTMLDetailsElement>('game-menu').open = false;
   $('alarms').replaceChildren();
@@ -480,9 +489,8 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   const game = createGame(pack, proj, terrain, seed, difficulty);
   const lockstep = new Lockstep(game, lobby?.net ?? null, hostId);
   const painter = new TerritoryPainter(proj.width, proj.height);
-  const s: Session = { pack, proj, game, lockstep, painter, over: false, running: false, startedAt: performance.now(), selected: -1, wars: new Set(), offers: '', feedback: [], heardTick: -1, peakCells: 0, difficulty };
+  const s: Session = { pack, proj, game, lockstep, painter, over: false, running: false, startedAt: performance.now(), selected: -1, ship: -1, wars: new Set(), offers: '', feedback: [], heardTick: -1, peakCells: 0, difficulty };
   lockstep.onResult = (cmd, result) => {
-    uploadNow = true; // the player's own order shows at once
     toast(s.feedback.shift()?.(result) ?? '');
     watchTutorial(s, cmd, result);
     // The free-land shortcut fires on every click there; its refusals are not worth a buzz.
@@ -514,7 +522,8 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   const above = map.getLayer(BORDER_LAYERS[0]) ? BORDER_LAYERS[0] : map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
   map.addLayer({ id: LAYER, type: 'raster', source: LAYER, paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0, 'raster-opacity': 0.85 } }, above);
   void showBorders(pack, true);
-  map.setMinZoom(pack.zoom.min);
+  // A map round the whole globe never gets smaller than the screen is wide (one world, no empty margins).
+  map.setMinZoom(east - west >= 359 ? Math.max(pack.zoom.min, Math.log2(map.getContainer().clientWidth / 512)) : pack.zoom.min);
   map.setMaxZoom(pack.zoom.max);
   // Room at the bottom for the hotkey bar.
   map.fitBounds([west, south, east, north], { padding: { top: 20, left: 20, right: 20, bottom: 90 }, duration: 0 });
@@ -677,7 +686,7 @@ Object.assign(actions, {
 mount(App, { target: $('ui') });
 for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) el.innerHTML = icon(el.dataset.icon!);
 
-$('to-menu').addEventListener('click', showMenu);
+$('to-menu').addEventListener('click', toTitle);
 // The game menu closes after a pick, and when the player clicks anywhere else.
 for (const id of ['help-open', 'export-map']) $(id).addEventListener('click', () => ($<HTMLDetailsElement>('game-menu').open = false));
 addEventListener('pointerdown', (e) => {
@@ -1102,7 +1111,7 @@ const slots: Slot[] = [];
   };
   const buildings = buildingRegistry.list().slice(0, 7);
   const units = TARGET_HOTKEYS.map(([id, key]) => [unitRegistry.get(id)!, key] as const);
-  $('hotbar').append(
+  $('slots').append(
     ...buildings.map((def, i) => add(i + 1, { kind: 'build', def }, def.icon, def.name, buildingIconUrl(def.id))),
     Object.assign(document.createElement('span'), { className: 'gap' }),
     ...units.map(([unit, key]) => add(key, { kind: 'target', unit }, unit.icon, unit.name, unitIconUrl(unit.id))),
@@ -1125,7 +1134,10 @@ function refreshHotbar(): void {
 }
 
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') setMode(null);
+  if (e.key === 'Escape') {
+    setMode(null);
+    if (session) session.ship = -1;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.('input:not([type=range]), select, textarea, dialog')) return;
   if (e.key === 'm' || e.key === 'M') {
     setVolume(getVolume() > 0 ? 0 : unmuted);
@@ -1248,6 +1260,13 @@ map.on('contextmenu', (e) => {
 // --- left click: act at once ---------------------------------------------------------
 
 let spawning = false;
+/** One of the player's warships at sea within two cells of `cell`. */
+const ownWarshipAt = (game: Game, owner: number, cell: number) => {
+  const cx = cell % game.width;
+  const cy = Math.floor(cell / game.width);
+  return game.units.find((u) => u.owner === owner && u.def.guns && u.path && u.hp > 0 && Math.abs(u.x - cx) <= 2 && Math.abs(u.y - cy) <= 2);
+};
+
 map.on('click', (e) => {
   // The click that closes the context menu does nothing else.
   if (!session || radial.justDismissed) return;
@@ -1256,6 +1275,7 @@ map.on('click', (e) => {
   const { lng, lat } = e.lngLat.wrap();
   let cell = proj.cellAt(lng, lat);
   if (cell < 0) return;
+  const rawCell = cell;
 
   const mine = me();
   if (!mine || mode?.kind !== 'target' || mode.unit.carriesTroops) cell = snapToLand(cell); // missiles and warships may aim at water
@@ -1274,6 +1294,21 @@ map.on('click', (e) => {
     return;
   }
   if (!mine.alive) return;
+  if (!mode) {
+    // A warship is picked by a click on it; the next click on water re-stations it.
+    const ship = ownWarshipAt(game, mine.id, rawCell);
+    if (ship) {
+      s.ship = ship.id;
+      return toast('Kriegsschiff gewählt – Wasser anklicken setzt das neue Patrouillengebiet.');
+    }
+    const picked = s.ship >= 0 && game.units.some((u) => u.id === s.ship && u.hp > 0);
+    if (picked && game.terrain[rawCell] === Terrain.WATER) {
+      return order({ type: 'moveWarship', unit: s.ship, cell: rawCell }, (result) =>
+        result === 'ok' ? 'Kriegsschiff verlegt: neues Patrouillengebiet.' : result === 'range' ? 'Kein Seeweg dorthin.' : result === 'target' ? 'Nur Wasser als Ziel.' : refusal(result),
+      );
+    }
+    s.ship = -1;
+  }
   if (mode?.kind === 'build') {
     const def = mode.def;
     const own = buildingNear(game, mine.id, cell);
@@ -1473,9 +1508,7 @@ function openMenu(cell: number, x: number, y: number): void {
     }
     // One of the player's warships under the pointer can be sent home.
     if (water) {
-      const cx = cell % game.width;
-      const cy = Math.floor(cell / game.width);
-      const ship = game.units.find((u) => u.owner === mine.id && u.def.guns && u.path && u.hp > 0 && Math.abs(u.x - cx) <= 2 && Math.abs(u.y - cy) <= 2);
+      const ship = ownWarshipAt(game, mine.id, cell);
       if (ship)
         items.push({
           icon: 'anchor',
@@ -1693,6 +1726,31 @@ function renderOffers(game: Game, mine: Faction): void {
   if (game.tick - ui.tick >= TICKS_PER_SECOND || game.tick < ui.tick) ui.tick = game.tick;
 }
 
+/** Writes a text only when it changed, so the browser has nothing to re-layout. */
+const put = (el: HTMLElement, text: string) => {
+  if (el.textContent !== text) el.textContent = text;
+};
+/** Troops and tick of the last growth sample; the growth shown is the net change per second. */
+let troopSample = { tick: 0, troops: 0, perSecond: 0 };
+
+/** Fills the dock's resource tiles: gold with income, troops with growth and a fill bar, and the land share. */
+function renderVitals(game: Game, mine: Faction, share: string): void {
+  if (game.tick < troopSample.tick || game.tick - troopSample.tick >= TICKS_PER_SECOND) {
+    const dt = game.tick - troopSample.tick;
+    troopSample = { tick: game.tick, troops: mine.troops, perSecond: dt > 0 && dt < 4 * TICKS_PER_SECOND ? ((mine.troops - troopSample.troops) * TICKS_PER_SECOND) / dt : 0 };
+  }
+  const max = game.maxTroops(mine);
+  const signed = (n: number) => `${n >= 0 ? '+' : '−'}${formatTroops(Math.abs(n))}/s`;
+  put($('v-gold'), Math.floor(mine.gold).toLocaleString('de-DE'));
+  put($('v-income'), `+${(mine.income * TICKS_PER_SECOND).toFixed(1)}/s`);
+  put($('v-troops'), `${formatTroops(mine.troops)} / ${formatTroops(max)}`);
+  put($('v-growth'), signed(troopSample.perSecond));
+  const fill = `${Math.min(100, (100 * mine.troops) / Math.max(1, max)).toFixed(0)}%`;
+  if ($('v-fill').style.width !== fill) $('v-fill').style.width = fill;
+  put($('v-land'), `${share} %`);
+  put($('v-cells'), `${mine.cells.toLocaleString('de-DE')} Zellen`);
+}
+
 function renderHud(): void {
   if (!session) return;
   const { game } = session;
@@ -1718,14 +1776,9 @@ function renderHud(): void {
       ['Krieg', names(enemies)],
       ['Verräter-Malus', traitor > 0 ? `noch ${Math.ceil(traitor / TICKS_PER_SECOND)} s (−30 % Verteidigung)` : ''],
     ].filter(([, value]) => value);
+    renderVitals(game, mine, share);
     stats.replaceChildren(
-      Object.assign(document.createElement('strong'), { textContent: formatTroops(mine.troops) }),
-      ` / ${formatTroops(game.maxTroops(mine))} Bevölkerung`,
-      document.createElement('br'),
-      Object.assign(document.createElement('span'), { className: 'gold', textContent: `${Math.floor(mine.gold)} Gold` }),
-      ` · +${mine.income.toFixed(2)}/Tick`,
-      document.createElement('br'),
-      `${mine.cells} Zellen · ${share} % der Landfläche · ${Math.floor(seconds / 60)}:${`${seconds % 60}`.padStart(2, '0')}`,
+      `${Math.floor(seconds / 60)}:${`${seconds % 60}`.padStart(2, '0')}`,
       ...(relations.length ? [Object.assign(document.createElement('span'), { className: 'diplo', textContent: relations.map(([label, value]) => `${label}: ${value}`).join(' · ') })] : []),
     );
     renderOffers(game, mine);
@@ -1838,21 +1891,14 @@ function hearEvents(s: Session): void {
   s.heardTick = game.tick - 1;
 }
 
-/** The territory canvas is repainted whenever the game moves, but handed to the GPU at most this often. */
-const UPLOAD_MS = 33;
 /** The HUD texts change slowly; this often is enough. */
 const HUD_MS = 200;
 let uploadPending = false;
-/** The player's own order was just executed: the next upload must not wait. */
-let uploadNow = false;
-let lastUpload = 0;
 let hudPending = false;
 let lastHud = 0;
 
 function upload(): void {
   uploadPending = false;
-  uploadNow = false;
-  lastUpload = performance.now();
   // A paused canvas source re-reads its canvas exactly once per play/pause pair.
   const source = map.getSource<CanvasSource>(LAYER);
   source?.play();
@@ -1866,7 +1912,6 @@ function repaint(s: Session): void {
     perfAcc.paint++;
     perfAcc.paintMs += performance.now() - t0;
   }
-  if (uploadPending && (uploadNow || performance.now() - lastUpload >= UPLOAD_MS)) upload();
   hudPending = true;
   hearEvents(s);
   refreshMenu();
@@ -1917,11 +1962,13 @@ function advanceTurns(s: Session, ls: Lockstep, now: number, elapsed: number): v
 // The clock lives in a worker: timers and animation frames of a background tab are throttled,
 // and a host who switches tabs must not freeze the game for everybody.
 const clock = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' })));
-clock.onmessage = advance;
+// While the tab is visible the animation frame drives the clock instead, so the ticks come evenly spaced.
+clock.onmessage = () => document.hidden && advance();
 
 let lastFrame = 0;
 function frame(now: number): void {
   requestAnimationFrame(frame);
+  if (!document.hidden) advance();
   if (perfOn) perfFrame(now, now - lastFrame);
   lastFrame = now;
   if (!session || ui.menu) return;
@@ -1931,17 +1978,18 @@ function frame(now: number): void {
     dirty = false;
     repaint(session);
   }
-  // Conquered cells appear gradually over the tick instead of in one jump.
+  // Conquered cells appear gradually over the tick instead of in one jump; every frame with news goes to the GPU.
+  const { lockstep } = session;
+  session.painter.tickMs = lockstep.speed > 0 ? TICK_MS / lockstep.speed : TICK_MS;
   if (session.painter.advance(session.game)) uploadPending = true;
-  // What the throttles held back goes out once its time has come, even if the game has stopped moving.
-  if (uploadPending && now - lastUpload >= UPLOAD_MS) upload();
+  if (uploadPending) upload();
   if (hudPending && now - lastHud >= HUD_MS) {
     hudPending = false;
     lastHud = now;
     renderHud();
   }
   drawLabels(labels, map, session.game, session.proj);
-  drawOverlay(labels, map, session.game, session.proj, { me: me()?.id ?? -1, selected: session.selected, ghost, hint: tutorialHint, cities: cityMarks, hover: hoverCell, supply: supplyMode }, now);
+  drawOverlay(labels, map, session.game, session.proj, { me: me()?.id ?? -1, selected: session.selected, ghost, hint: tutorialHint, cities: cityMarks, hover: hoverCell, supply: supplyMode, ship: session.ship, alpha: lockstep.alpha }, now);
 }
 requestAnimationFrame(frame);
 
