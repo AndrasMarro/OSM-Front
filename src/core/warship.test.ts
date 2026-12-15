@@ -44,6 +44,16 @@ describe('troop capacity', () => {
     f.cityCapacity = 25000;
     expect(g.maxTroops(f)).toBe(3000 + 25000);
   });
+
+  it('lets troops above the cap melt away instead of piling up', () => {
+    const g = world(60, 60);
+    const f = human(g, 30, 30);
+    const max = g.maxTroops(f);
+    f.troops = 3 * max;
+    run(g, 300);
+    expect(f.troops).toBeLessThan(1.2 * g.maxTroops(f));
+    expect(f.troops).toBeGreaterThanOrEqual(g.maxTroops(f));
+  });
 });
 
 describe('warships', () => {

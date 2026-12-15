@@ -34,6 +34,8 @@ const RALLY_DEFENSE_PCT = 50;
 const PROTECTED_DEFENSE_PCT = 115;
 /** Events older than this many ticks are dropped. */
 const EVENT_TICKS = 40;
+/** Troops above the cap shrink by 1/this of the excess per tick (half gone in about 7 s). */
+const OVERFLOW_DECAY = 100;
 /** Lower bound for the capacity knee R, so small maps do not cap early. */
 const MIN_CAPACITY_KNEE = 60_000;
 /** Smallest free land mass a faction can start on. */
@@ -463,7 +465,7 @@ export class Game {
       if (f.troops < max) {
         const grown = ((max / 50 + (f.troops * (max - f.troops)) / max) * rulesOf(f).growth * (100 + f.growthPct + f.bonus.growthPct)) / 100000;
         f.troops += ((f.type === 'HUMAN_NATION' ? grown : (grown * this.level.aiGrowthPct) / 100) * this.rules.growthPct) / 100;
-      }
+      } else f.troops -= (f.troops - max) / OVERFLOW_DECAY; // troops back from a campaign cannot be fed for long above the cap
       // Each AI thinks every two seconds, staggered by id.
       if (f.type !== 'HUMAN_NATION' && (this.tick + f.id * 3) % (2 * TICKS_PER_SECOND) === 0) decide(this, f);
     }

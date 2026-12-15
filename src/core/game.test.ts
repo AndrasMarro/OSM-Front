@@ -57,7 +57,7 @@ describe('cell flooding', () => {
     const me = human(g, 15, 15);
     me.troops = 50_000;
     g.attack(me.id, NEUTRAL, 100);
-    run(g, 100);
+    for (let t = 0; t < 100 && g.attacks.length > 0; t++) run(g, 1); // check right away: troops above the cap melt later
     expect(me.cells).toBe(g.landCells);
     expect(g.attacks.length).toBe(0);
     expect(me.troops).toBeGreaterThan(40_000);
