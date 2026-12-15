@@ -799,6 +799,31 @@ Bekannte Grenzen nach Version 1.7:
 - Stadtgrenzen sind auf 0,002° vereinfacht (≈ 200 m); Startpunkte an der Küste liegen teils knapp am Rand.
 - Großraum Tokio hat 44 Nationen auf 1024 Zellen; ob das zu eng ist, zeigt erst eine echte Partie.
 
+### Version 1.8 – Ganze Welt, Flotten, flüssigeres Spiel (abgeschlossen)
+
+- [x] **Ganze Welt:** `WORLD` = [-180, -85, 180, 85] (Web-Mercator-Grenze), Gitter 1024 × 1021, Antarktis als Eis.
+      MapLibre `renderWorldCopies: false`; auf Karten über 359° Länge ist der Mindestzoom so, dass die Welt die
+      Bildschirmbreite füllt.
+- [x] **Truppen-Skalierung:** Landkapazität linear bis zum Knie R = max(60 000, Kapazität aller Landzellen / 25),
+      darüber `2·√(cap·R) − R` (`Game.landCapacity`, nur `Math.sqrt`). Stadt +25 000 Kapazität. Truppen über der
+      Obergrenze schmelzen um 1 % des Überschusses je Tick (`OVERFLOW_DECAY`), statt sich nach Feldzügen zu stapeln.
+- [x] **Kriegsschiffe:** feindlich ist jedes Schiff ohne Bündnis, Pakt oder Handelsvertrag; Handelsschiffe werden
+      gekapert, Kriegs- und Transportschiffe versenkt. `Unit.centre` (Patrouillenzentrum), `idleUntil`, `hunt`:
+      Patrouille im Radius 20, Jagd im Radius 14 bis 30 Zellen vom Zentrum. Befehl `moveWarship` (Schiff anklicken,
+      dann Wasser). `recall` legt das Schiff ohne Patrouille in den Hafen.
+- [x] **KI-Marine** (`navy()` in `ai.ts`): ohne Landziel baut die KI einen Hafen und landet auf freiem Land oder beim
+      schwächsten erreichbaren Nicht-Verbündeten (höchstens 2 Transporte, ab 30 % der Obergrenze, 35 % der Truppen);
+      mit Landziel nur gelegentlich gegen den Kriegsgegner. Kriegsschiffe auch im Frieden (½ je Hafen, max. 3).
+- [x] **Flüssiger:** Ticks aus `requestAnimationFrame` (Worker-Uhr nur im Hintergrund-Tab); `Lockstep.alpha`
+      interpoliert alle Einheiten zwischen zwei Ticks; eroberte Zellen werden gleichmäßig über die echte Tick-Dauer
+      (`TICK_MS / Tempo`) eingeblendet, ohne Sofort-Schub; Textur-Upload in jedem Bild mit Änderungen.
+- [x] **HUD:** Dock unten mittig mit Gold (+/s), Truppen (aktuell / max, Änderung/s, Füllbalken), Landanteil,
+      Angriffsregler und größeren Bau-Kacheln; restliches HUD per `--ui`-Zoom ca. 22 % größer.
+- [x] **„Zum Hauptmenü“:** warf einen Fehler am entfernten `#offers`-Element und führt jetzt zum Startbildschirm
+      (im Mehrspieler-Raum zurück in den Raum).
+
+Bekannte Grenzen nach Version 1.8: siehe `docs/TODO.md`.
+
 ## Welten (Themes): eine neue Welt hinzufügen
 
 Eine Welt ohne Erde ist Daten plus ein Generator, kein neuer Engine-Code.

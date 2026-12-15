@@ -1,0 +1,29 @@
+# ToDo
+
+Offene Punkte, die nicht direkt umgesetzt wurden. Stand: Version 1.8.0.
+
+## Leistung und Darstellung
+- [ ] **Leistung auf echter Hardware messen** (Menü → Leistungsanzeige), vor allem auf Welt und Asien. Bisher nur
+      ohne Grafikkarte gemessen.
+- [ ] **Territorium per WebGL-Teilupload:** Die Territoriums-Textur wird in jedem Bild mit Änderungen ganz neu
+      hochgeladen (Welt: ca. 4 MB). Falls das auf schwächeren Rechnern ruckelt, durch eine MapLibre-Custom-Layer mit
+      `texSubImage2D` nur für das geänderte Rechteck ersetzen.
+- [ ] **Restliches Spiel-HUD auf Svelte:** Rangliste, Alarme, Radialmenü und Hover-Info sind noch DOM/TypeScript.
+
+## Spielmechanik und Balance
+- [ ] **Balance durch echte Partien prüfen:** Truppen-Knie, Stadtwert 25 000, Abbau über der Obergrenze. Die KI
+      baut eine Stadt je 900 Zellen (auf der Weltkarte über 100); eventuell seltener.
+- [ ] **Antarktis:** riesige Eisfläche mit Stämmen; prüfen, ob sie das Spiel bremst oder zu viel Kapazität bringt.
+- [ ] **Kriegsschiff-Routen mit mehreren Wegpunkten** und Befehle für mehrere Schiffe auf einmal (jetzt: ein
+      Patrouillengebiet je Schiff).
+- [ ] **Truppenanzeige:** zeigt die Nettoänderung inklusive Angriffe, nicht das reine Wachstum.
+- [ ] **KI-Doktrin** (Marine-, Luft-, Raketen-Schwerpunkt je Nation).
+
+## Mehrspieler
+- [ ] **Neue Kriegsschiff-Befehle und gleitende Einheiten beim Gast** im echten Mehrspieler testen.
+- [ ] **Host-Übernahme**, wenn der Host neu lädt oder geht.
+- [ ] **Wiedereinstieg** mit dem echten Cloudflare-Server testen (lokal hing er in 2 von 5 Versuchen).
+- [ ] **Quickplay / Matchmaking** nach `docs/konzept-matchmaking.md`.
+
+## Inhalte
+- [ ] **Flaggen** für antike Staaten und Mars-/Mond-Kolonien (lokal erzeugen nach `docs/konzept-flaggen.md`).

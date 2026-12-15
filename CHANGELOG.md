@@ -2,6 +2,23 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.8.0] – 2026-12-15 · Ganze Welt und Flotten
+
+- **Die ganze Welt:** die Weltkarte reicht jetzt bis zur Antarktis (als Eis) und bis zur Nordspitze Grönlands. Beim
+  Herauszoomen erscheint die Welt nur noch einmal und füllt den Bildschirm.
+- **Kriegsschiffe funktionieren:** sie patrouillieren um ihren Einsatzort, jagen feindliche Schiffe in der Nähe,
+  versenken Kriegs- und Transportschiffe und kapern Handelsschiffe – von allen ohne Bündnis, Pakt oder
+  Handelsvertrag. Kriegsschiff anklicken und dann auf Wasser klicken verlegt es in ein neues Patrouillengebiet.
+- **Die KI landet per Schiff:** ist ihr Kontinent voll, baut sie einen Hafen und setzt auf freies Land oder zu
+  schwächeren Nachbarn über. Sie unterhält auch im Frieden ein paar Kriegsschiffe.
+- **Fairere Truppen:** viel Land bringt ab einer Schwelle immer weniger zusätzliche Truppen, eine Stadt gibt jetzt
+  25 000 statt 6 000 Kapazität, und Truppen über der Obergrenze schmelzen ab, statt sich nach Feldzügen zu stapeln.
+- **Neues HUD:** Gold, Truppen (mit Füllbalken) und Landanteil unten in der Mitte mit Symbolen, dazu Angriffsregler
+  und größere Bau-Kacheln. Die ganze Oberfläche ist etwa ein Fünftel größer.
+- **Flüssiger:** Schiffe, Flugzeuge und Raketen gleiten zwischen den Spielschritten, eroberte Gebiete wachsen
+  gleichmäßig statt in Schüben, und der Spieltakt läuft mit der Bildwiederholung.
+- **„Zum Hauptmenü“ funktioniert wieder** und führt zum Startbildschirm.
+
 ## [1.7.0] – 2026-12-11 · Echte Stadtgrenzen
 
 - **Städte mit ihren echten Grenzen** statt Rechtecken, samt Außenbezirken: Wien mit 23 Bezirken, Berlin mit 12,
