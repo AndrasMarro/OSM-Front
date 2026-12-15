@@ -90,6 +90,12 @@ export interface Unit {
   readyAt: number;
   /** Rises when a warship sinks another one. */
   level: number;
+  /** Warships: patrol centre (the station cell it was sent to or last re-stationed at); -1 otherwise. */
+  centre: number;
+  /** Warships: tick at which an idle ship picks its next patrol leg (0 = not scheduled yet). */
+  idleUntil: number;
+  /** Warships: id of the hostile ship it is chasing right now (0 = none). */
+  hunt: number;
 }
 
 export type UnitRegistry = Registry<UnitDefinition>;
@@ -354,7 +360,30 @@ export function launch(g: Game, factionId: number, unitId: string, target: numbe
     y: Math.floor(start / g.width),
     readyAt: 0,
     level: 1,
+    centre: def.guns ? to : -1,
+    idleUntil: 0,
+    hunt: 0,
   });
+  return 'ok';
+}
+
+/**
+ * Re-stations one of the faction's warships: it sails to the water cell `cell`, which becomes its patrol centre.
+ * 'target': not an own warship or not a water cell; 'range': no sea route within its range.
+ */
+export function moveWarship(g: Game, factionId: number, unitId: number, cell: number): OrderResult {
+  const u = g.units.find((o) => o.id === unitId);
+  if (!u || u.owner !== factionId || u.hp <= 0 || !u.def.guns || !u.path || cell < 0 || cell >= g.owner.length || g.terrain[cell] !== Terrain.WATER) return 'target';
+  const cur = Math.floor(u.y) * g.width + Math.floor(u.x);
+  const route = cur === cell ? [] : seaRoute(g, cur, u.def.range, (water) => water === cell);
+  if (!route) return 'range';
+  u.path = [cur, ...route];
+  u.progress = 0;
+  u.to = u.path[u.path.length - 1];
+  u.targetOwner = 0;
+  u.centre = cell;
+  u.idleUntil = 0;
+  u.hunt = 0;
   return 'ok';
 }
 
@@ -382,6 +411,9 @@ export function recall(g: Game, factionId: number, unitId: number): OrderResult 
   u.progress = 0;
   u.to = u.path[u.path.length - 1];
   u.targetOwner = 0;
+  u.centre = -1; // docked: no patrol until it is re-stationed
+  u.idleUntil = 0;
+  u.hunt = 0;
   return 'ok';
 }
 
@@ -405,7 +437,7 @@ function dispatch(g: Game): void {
         return to >= 0;
       });
       if (!path) continue;
-      g.units.push({ id: g.nextId++, def, owner: b.owner, hp: def.hp, troops: 0, targetOwner: 0, from: b.cell, to, path, progress: 0, steps: 0, x: path[0] % g.width, y: Math.floor(path[0] / g.width), readyAt: 0, level: 1 });
+      g.units.push({ id: g.nextId++, def, owner: b.owner, hp: def.hp, troops: 0, targetOwner: 0, from: b.cell, to, path, progress: 0, steps: 0, x: path[0] % g.width, y: Math.floor(path[0] / g.width), readyAt: 0, level: 1, centre: -1, idleUntil: 0, hunt: 0 });
     }
   }
 }
@@ -443,6 +475,7 @@ function sail(g: Game, u: Unit): void {
   }
   if (u.def.guns) repair(g, u);
   if (u.def.guns && g.tick >= u.readyAt) fire(g, u, u.progress >= end);
+  if (u.def.guns) patrol(g, u);
   if (u.progress < end) return;
 
   if (u.def.carriesTroops) {
@@ -460,19 +493,96 @@ function sail(g: Game, u: Unit): void {
   }
 }
 
+/** Warships treat every ship as prey unless its owner is allied with, under a pact with, or trading with the warship's owner. */
+function hostile(g: Game, u: Unit, o: Unit): boolean {
+  if (o.owner === u.owner || o.owner === NEUTRAL || g.diplo.trading(u.owner, o.owner)) return false;
+  const s = g.diplo.status(g, u.owner, o.owner);
+  return s !== 'Alliance' && s !== 'NonAggressionPact';
+}
+
+/** Patrol: roam within PATROL_RADIUS of the centre, hunt hostile ships within HUNT_RADIUS (unless they are too far from the centre). */
+const PATROL_RADIUS = 20;
+const HUNT_RADIUS = 14;
+const HUNT_LEASH = PATROL_RADIUS + 10;
+const HUNT_EVERY = 5;
+const HUNT_STEPS = 40;
+const PATROL_STEPS = 60;
+const PATROL_WAIT = 30;
+
+function patrol(g: Game, u: Unit): void {
+  const w = g.width;
+  const cur = Math.floor(u.y) * w + Math.floor(u.x);
+  const home = u.centre;
+  if (home < 0) return;
+  if ((g.tick + u.id) % HUNT_EVERY === 0 && chebyshev(g, cur, home) <= HUNT_LEASH) {
+    let prey: Unit | undefined;
+    let best = HUNT_RADIUS * HUNT_RADIUS + 1;
+    for (const o of g.units) {
+      if (!o.path || o.hp <= 0 || !hostile(g, u, o)) continue;
+      const d = (o.x - u.x) * (o.x - u.x) + (o.y - u.y) * (o.y - u.y);
+      if (d < best && chebyshev(g, Math.floor(o.y) * w + Math.floor(o.x), home) <= HUNT_LEASH) {
+        best = d;
+        prey = o;
+      }
+    }
+    u.hunt = prey ? prey.id : 0;
+    if (prey) {
+      const r = u.def.guns!.radius;
+      if (best <= r * r) {
+        u.path = [cur]; // in range: hold and fire
+        u.progress = 0;
+        u.to = cur;
+      } else {
+        const at = Math.floor(prey.y) * w + Math.floor(prey.x);
+        const route = seaRoute(g, cur, HUNT_STEPS, (c) => chebyshev(g, c, at) <= 1);
+        if (route) {
+          u.path = [cur, ...route];
+          u.progress = 0;
+          u.to = u.path[u.path.length - 1];
+        }
+      }
+      return;
+    }
+  }
+  if (u.hunt) {
+    if (g.units.some((o) => o.id === u.hunt && o.hp > 0 && o.path && hostile(g, u, o))) return;
+    u.hunt = 0;
+  }
+  if (u.progress < u.path!.length - 1) return; // still sailing a leg
+  if (u.idleUntil === 0) {
+    u.idleUntil = g.tick + PATROL_WAIT + Math.floor(g.rng() * (PATROL_WAIT + 1));
+    return;
+  }
+  if (g.tick < u.idleUntil) return;
+  u.idleUntil = 0;
+  const hx = home % w;
+  const hy = Math.floor(home / w);
+  for (let tries = 0; tries < 3; tries++) {
+    const x = hx + Math.floor(g.rng() * (2 * PATROL_RADIUS + 1)) - PATROL_RADIUS;
+    const y = hy + Math.floor(g.rng() * (2 * PATROL_RADIUS + 1)) - PATROL_RADIUS;
+    const cell = y * w + x;
+    if (x < 0 || y < 0 || x >= w || y >= g.height || cell === cur || g.terrain[cell] !== Terrain.WATER) continue;
+    const route = seaRoute(g, cur, PATROL_STEPS, (c) => c === cell);
+    if (!route) continue;
+    u.path = [cur, ...route];
+    u.progress = 0;
+    u.to = cell;
+    return;
+  }
+}
+
 /**
  * One salvo: at the nearest enemy ship, otherwise (on station) at the nearest enemy shore.
- * An enemy trade ship is not sunk but seized - also under an embargo - and the guns then rest a while.
+ * A hostile trade ship is not sunk but seized, and the guns then rest a while.
  */
 function fire(g: Game, u: Unit, onStation: boolean): void {
   const guns = u.def.guns!;
   const r2 = guns.radius * guns.radius;
   const atWar = (other: number) => other !== u.owner && other !== NEUTRAL && g.diplo.status(g, u.owner, other) === 'War';
-  const prey = (o: Unit) => (o.def.trade ? atWar(o.owner) || (o.owner !== u.owner && g.diplo.embargoed(u.owner, o.owner)) : atWar(o.owner));
   let ship: Unit | undefined;
   let best = r2 + 1;
   for (const o of g.units) {
-    if (!o.path || o.hp <= 0 || !prey(o)) continue;
+    if (!o.path || o.hp <= 0 || !hostile(g, u, o)) continue;
     const d = (o.x - u.x) * (o.x - u.x) + (o.y - u.y) * (o.y - u.y);
     if (d < best) {
       best = d;
@@ -490,7 +600,7 @@ function fire(g: Game, u: Unit, onStation: boolean): void {
       u.readyAt = g.tick + guns.captureCooldown;
       return;
     }
-    hitShip(g, ship, Math.floor(u.y) * g.width + Math.floor(u.x), 1);
+    if (hitShip(g, ship, Math.floor(u.y) * g.width + Math.floor(u.x), 1)) g.diplo.adjust(u.owner, ship.owner, -10);
     // A warship that sinks another one gains a level and with it a thicker hull.
     if (ship.hp <= 0 && ship.def.guns && u.level < guns.maxLevel) {
       u.level++;
@@ -599,7 +709,7 @@ function split(g: Game, u: Unit): void {
     const to = y * w + x;
     if (g.owner[to] !== f.id) continue;
     i++;
-    g.units.push({ id: g.nextId++, def, owner: u.owner, hp: 1, troops: 0, targetOwner: f.id, from: u.to, to, path: null, progress: 0, steps: Math.max(1, Math.ceil(chebyshev(g, u.to, to) / def.speed)), x: u.to % w, y: Math.floor(u.to / w), readyAt: 0, level: 1 });
+    g.units.push({ id: g.nextId++, def, owner: u.owner, hp: 1, troops: 0, targetOwner: f.id, from: u.to, to, path: null, progress: 0, steps: Math.max(1, Math.ceil(chebyshev(g, u.to, to) / def.speed)), x: u.to % w, y: Math.floor(u.to / w), readyAt: 0, level: 1, centre: -1, idleUntil: 0, hunt: 0 });
   }
   g.emit('explosion', u.to, 2);
 }

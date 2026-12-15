@@ -133,7 +133,7 @@ describe('factory supply', () => {
     expect(silo.supplier).toBe(at(g, 11, 16));
     expect(g.buildingAt.get(at(g, 44, 10))!.supplier).toBe(-1);
     expect(g.buildingAt.get(at(g, 70, 10))!.supplier).toBe(-1);
-    expect(a.cityCapacity).toBe(capacity + 6000 * 0.25);
+    expect(a.cityCapacity).toBe(capacity + 25000 * 0.25);
     // A supplied silo reloads a quarter faster.
     launch(g, a.id, 'Missile', at(g, 70, 10));
     expect(silo.readyAt - g.tick).toBe(Math.ceil((300 * 100) / 125));
@@ -192,7 +192,7 @@ describe('navy: trade, capture and veteran warships', () => {
     const warship = g.units.find((u) => u.def.guns)!;
     const path = [];
     for (let x = 31; x <= 48; x++) path.push(at(g, x, 15));
-    const ship: Unit = { id: g.nextId++, def: tradeShip, owner: a.id, hp: 1, troops: 0, targetOwner: 0, from: at(g, 29, 15), to: at(g, 50, 15), path, progress: 0, steps: 0, x: 31, y: 15, readyAt: 0, level: 1 };
+    const ship: Unit = { id: g.nextId++, def: tradeShip, owner: a.id, hp: 1, troops: 0, targetOwner: 0, from: at(g, 29, 15), to: at(g, 50, 15), path, progress: 0, steps: 0, x: 31, y: 15, readyAt: 0, level: 1, centre: -1, idleUntil: 0, hunt: 0 };
     g.units.push(ship);
     const gold = b.gold;
     let captured = -1;

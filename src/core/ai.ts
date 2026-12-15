@@ -2,7 +2,7 @@ import { build, buildingRegistry, MAX_LEVEL, price, upgrade, upgradeCost, type O
 import { rulesOf, type Faction } from './faction';
 import { NEUTRAL, type Game } from './game';
 import { isLand } from './terrain';
-import { launch, seaRoute, unitRegistry } from './units';
+import { launch, seaRoute, unitCost, unitRegistry } from './units';
 
 /**
  * One AI decision for an AI nation or tribe. Deterministic: reads only game
@@ -197,22 +197,78 @@ function operate(g: Game, f: Faction): void {
 
   // The navy thinks every fifth decision: its searches over open water are the costly ones.
   if ((Math.floor(g.tick / 20) + f.id) % 5 !== 0) return;
-  const port = g.buildings.find((b) => b.owner === f.id && b.def.id === 'Port');
-  if (!port) return;
-  const afloat = (id: string) => g.units.some((u) => u.owner === f.id && u.def.id === id);
-  if (enemy && !afloat('Warship') && launch(g, f.id, 'Warship', port.cell) === 'ok') return;
+  navy(g, f, enemy);
+}
 
-  // Invasion: the enemy's coast, or free land once there is none left to walk to.
+const MAX_TRANSPORTS = 2;
+const MAX_PORTS_SEARCHED = 3;
+/** Cells the sea search keeps looking for a weaker victim after it has found a first enemy shore. */
+const SEA_EXTRA_CELLS = 1500;
+
+function navy(g: Game, f: Faction, enemy: Faction | undefined): void {
+  const ports = g.buildings.filter((b) => b.owner === f.id && b.def.id === 'Port');
+  const count = (id: string) => g.units.reduce((n, u) => (u.owner === f.id && u.def.id === id ? n + 1 : n), 0);
+
+  // No free land and nobody to walk against: the only way on is across the water.
+  let landTarget = f.bordersNeutral && f.cells < rulesOf(f).maxCells;
+  for (const id of f.neighbors) {
+    const status = g.factions[id].alive ? g.diplo.status(g, f.id, id) : 'Alliance';
+    if (status === 'War' || status === 'Neutral') landTarget = true;
+  }
+
+  if (ports.length === 0) {
+    if (!landTarget) site(g, f, 'Port');
+    return;
+  }
+
+  // Warships: a couple in peacetime, more in war; they patrol around their port.
+  const want = Math.min(enemy ? 4 : 3, Math.ceil(ports.length / 2) + (enemy ? 1 : 0));
+  const warship = unitRegistry.get('Warship')!;
+  if (count('Warship') < want && f.gold >= unitCost(g, f.id, warship) + (enemy ? 0 : 300)) {
+    const port = ports[Math.floor(g.rng() * ports.length)];
+    const x = Math.floor(g.rng() * 13) - 6;
+    const y = Math.floor(g.rng() * 13) - 6;
+    const spot = port.cell + y * g.width + x;
+    if (launch(g, f.id, 'Warship', spot >= 0 && spot < g.owner.length ? spot : port.cell) === 'ok') return;
+  }
+
+  // Invasion by sea: always when there is no land target left, now and then against an enemy otherwise.
   const transport = unitRegistry.get('TransportShip')!;
-  if (f.troops * 2 < g.maxTroops(f) || f.gold < transport.cost) return;
+  if (landTarget && (!enemy || g.rng() >= 0.15)) return;
+  if (f.troops * 10 < g.maxTroops(f) * 3 || f.gold < unitCost(g, f.id, transport) || count('TransportShip') >= MAX_TRANSPORTS) return;
+
   let shore = -1;
-  // ponytail: launch() searches the same route again. Hand the path over if the navy ever shows up in profiles.
-  seaRoute(g, port.cell, transport.range, (water) => {
-    g.eachNeighbor(water, (n) => {
-      const o = g.owner[n];
-      if (shore < 0 && isLand(g.terrain[n]) && o !== f.id && (o === NEUTRAL ? !f.bordersNeutral : o === enemy?.id)) shore = n;
+  let weakest = Infinity;
+  let seen = 0;
+  const peace = (o: number) => o === f.id || g.diplo.status(g, f.id, o) === 'Alliance' || g.diplo.status(g, f.id, o) === 'NonAggressionPact';
+  for (const port of ports.slice(0, MAX_PORTS_SEARCHED)) {
+    // ponytail: launch() searches the same route again. Hand the path over if the navy ever shows up in profiles.
+    seaRoute(g, port.cell, transport.range, (water) => {
+      seen++;
+      g.eachNeighbor(water, (n) => {
+        if (!isLand(g.terrain[n])) return;
+        const o = g.owner[n];
+        if (o === NEUTRAL) {
+          if (!landTarget && weakest >= 0) {
+            shore = n;
+            weakest = -1; // free land beats any enemy: stop searching
+          }
+          return;
+        }
+        if (peace(o) || weakest < 0) return;
+        const v = g.factions[o];
+        if (!v.alive || (v.type === 'HUMAN_NATION' && g.tick < g.level.peaceTicks)) return;
+        if (landTarget && o !== enemy?.id) return;
+        // Attack only a victim we clearly outweigh, unless it is the war enemy.
+        if (o !== enemy?.id && f.troops * 10 <= v.troops * 12) return;
+        if (v.troops < weakest) {
+          shore = n;
+          weakest = v.troops;
+        }
+      });
+      return weakest < 0 || (shore >= 0 && seen > SEA_EXTRA_CELLS);
     });
-    return shore >= 0;
-  });
-  if (shore >= 0) launch(g, f.id, 'TransportShip', shore, 30);
+    if (shore >= 0) break;
+  }
+  if (shore >= 0) launch(g, f.id, 'TransportShip', shore, 35);
 }

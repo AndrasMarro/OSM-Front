@@ -87,7 +87,7 @@ describe('recall and repair', () => {
     const a = human(g, 24, 15, 'A');
     build(g, a.id, 'Port', at(g, 29, 15));
     expect(launch(g, a.id, 'Warship', at(g, 45, 15))).toBe('ok');
-    run(g, 120);
+    run(g, 50);
     const w = g.units[0];
     expect(w.x).toBe(45);
     w.hp = 1;
