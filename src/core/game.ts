@@ -34,6 +34,8 @@ const RALLY_DEFENSE_PCT = 50;
 const PROTECTED_DEFENSE_PCT = 115;
 /** Events older than this many ticks are dropped. */
 const EVENT_TICKS = 40;
+/** Lower bound for the capacity knee R, so small maps do not cap early. */
+const MIN_CAPACITY_KNEE = 60_000;
 /** Smallest free land mass a faction can start on. */
 export const MIN_START_CELLS = 4;
 
@@ -149,6 +151,8 @@ export class Game {
   attacks: Attack[] = [];
   tick = 0;
   readonly landCells: number;
+  /** Land capacity above this (R) counts with diminishing returns; fixed at game start from the map's total capacity. */
+  readonly capacityKnee: number;
   readonly rng: () => number;
   readonly level: Level;
   private readonly delay: number[];
@@ -200,8 +204,14 @@ export class Game {
     this.cities = options.cities ?? [];
     for (const c of this.cities) if (!this.cityAt.has(c.cell)) this.cityAt.set(c.cell, c);
     let land = 0;
-    for (let i = 0; i < terrain.length; i++) if (isLand(terrain[i])) land++;
+    let capSum = 0;
+    for (let i = 0; i < terrain.length; i++)
+      if (isLand(terrain[i])) {
+        land++;
+        capSum += CAPACITY[terrain[i]];
+      }
     this.landCells = land;
+    this.capacityKnee = Math.max(MIN_CAPACITY_KNEE, Math.floor(capSum / 25));
     this.factions.push(this.blankFaction(0, { name: '', type: 'AI_TRIBE' }, 0));
     this.factions[0].alive = false;
   }
@@ -221,7 +231,14 @@ export class Game {
   }
 
   maxTroops(f: Faction): number {
-    return rulesOf(f).baseCapacity + f.capacity + f.cityCapacity;
+    return rulesOf(f).baseCapacity + this.landCapacity(f) + f.cityCapacity;
+  }
+
+  /** Capacity from owned land: linear up to the knee R, then 2*sqrt(cap*R) - R (continuous, slope 1 at R). */
+  landCapacity(f: Faction): number {
+    const cap = f.capacity;
+    const r = this.capacityKnee;
+    return cap <= r ? cap : Math.floor(2 * Math.sqrt(cap * r) - r);
   }
 
   touchesWater(cell: number): boolean {

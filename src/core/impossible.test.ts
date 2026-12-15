@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { build } from './buildings';
 import { execute, type Command } from './commands';
-import { DIFFICULTY, Game, NEUTRAL, type Difficulty } from './game';
+import { DEFAULT_RULES, DIFFICULTY, Game, NEUTRAL, type Difficulty } from './game';
 import { Terrain } from './terrain';
 import { at, run } from './testkit';
 
@@ -36,6 +36,7 @@ function play(difficulty: Difficulty, clever: boolean, seed: number, ticks: numb
   let firstBlood = -1;
   for (let i = 0; i < ticks && me.alive && ai.alive; i++) {
     if (i % 20 === 0) {
+      cmd({ type: 'build', def: 'City', cell: at(g, 40, 20) }); // a city is worth 25000 troops: even the naive player builds one
       if (me.bordersNeutral && me.troops * 5 >= g.maxTroops(me) * 2) cmd({ type: 'attack', target: NEUTRAL, percent: 30 });
       if (clever) {
         const status = g.diplo.status(g, me.id, ai.id);
@@ -113,13 +114,13 @@ describe('the clever strategy on lower levels', () => {
 });
 
 describe('coalition against the leading player', () => {
-  /** A large island for the player, one too small for a port for an AI nation with a missile silo and money to spend. */
+  /** A large island for the player, one for an AI nation that may not build ports (it would otherwise invade by sea) with a missile silo and money to spend. */
   const islands = (difficulty: Difficulty) => {
     const w = 90;
     const h = 30;
     const t = new Uint8Array(w * h).fill(Terrain.WATER);
     for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) if (x < 50 || (x > 74 && x < 86 && y > 9 && y < 21)) t[y * w + x] = Terrain.PLAINS;
-    const g = new Game(w, h, t, { seed: 4, difficulty });
+    const g = new Game(w, h, t, { seed: 4, difficulty, rules: { ...DEFAULT_RULES, disabled: ['Port'] } });
     const me = g.addFaction({ name: 'Mensch', type: 'HUMAN_NATION' }, at(g, 25, 15))!;
     const ai = g.addFaction({ name: 'KI', type: 'AI_NATION' }, at(g, 80, 15))!;
     ai.gold = 4000;

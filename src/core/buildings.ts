@@ -80,7 +80,7 @@ export type BuildingRegistry = Registry<BuildingDefinition>;
 export const buildingRegistry: BuildingRegistry = new Registry<BuildingDefinition>();
 
 // Few, expensive buildings that each matter: about two and a half times the old price and effect.
-buildingRegistry.register({ id: 'City', name: 'Stadt', icon: '⌂', cost: 600, hp: 5, capacity: 6000, growthPct: 30, settles: true });
+buildingRegistry.register({ id: 'City', name: 'Stadt', icon: '⌂', cost: 600, hp: 5, capacity: 25000, growthPct: 30, settles: true });
 buildingRegistry.register({ id: 'Factory', name: 'Fabrik', icon: '⚙', cost: 500, hp: 4, income: 1, linkBonusPct: 50, supply: { radius: 14, pct: 25 } });
 // Coastal battery: the same reach as a warship's guns (7), so a fleet cannot shell a fortified shore unanswered.
 buildingRegistry.register({ id: 'Bunker', name: 'Bunker', icon: '♜', cost: 400, hp: 6, fort: { radius: 8, defensePct: 200, slow: 4 }, battery: { radius: 7, cooldown: 10, damage: 1 } });

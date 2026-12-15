@@ -65,7 +65,7 @@ describe('construction', () => {
     const start = me.troops;
     build(g, me.id, 'City', at(g, 20, 20));
     g.step();
-    expect(g.maxTroops(me)).toBe(max + 6000);
+    expect(g.maxTroops(me)).toBe(max + 25000);
     expect(me.growthPct).toBe(30);
     run(g, 50);
     expect(me.troops - start).toBeGreaterThan((twin.troops - start) * 1.3);
@@ -117,6 +117,6 @@ describe('construction', () => {
     expect(b.alive).toBe(false);
     expect(g.buildings.map((x) => x.owner)).toEqual([a.id, a.id]);
     expect(g.fortOwner[at(g, 19, 15)]).toBe(a.id);
-    expect(a.cityCapacity).toBe(6000);
+    expect(a.cityCapacity).toBe(25000);
   });
 });
