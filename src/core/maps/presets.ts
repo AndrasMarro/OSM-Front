@@ -218,7 +218,7 @@ const EUROPE_FOREIGN = new Set(['Iran', 'Irak', 'Israel', 'Syrien', 'Ägypten', 
 
 const EUROPE_INLAND: Record<string, [number, number]> = { Schweden: [15.2, 59.27], Portugal: [-8.6, 39.0], Dänemark: [12.4, 55.7] };
 
-const WORLD: BBox = [-180, -58, 180, 78];
+const WORLD: BBox = [-180, -85, 180, 85];
 // East to the Urals, west to the Azores, south to the Canary Islands (27 N). North Africa and the Near East inside the box are not
 // members and out of bounds, so the southern edge holds only Spanish and Portuguese islands, Malta and Cyprus.
 const EUROPE: BBox = [-32, 27, 60, 72];

@@ -143,7 +143,6 @@ const OUTSIDE_EXCEPTIONS: [pack: string, country: string, reason: string][] = [
   ['CentralEurope', '528', 'Netherlands: Caribbean Netherlands'],
   ['France', '250', 'France: overseas parts (Guiana, Reunion, ...)'],
   ['SovietUnion', '643', 'Russia: Franz Josef Land and Severnaya Zemlya (polar), Chukotka east of the date line'],
-  ['BritishEmpire', '124', 'Canada: Arctic archipelago north of 78'],
 ];
 
 describe('maps cut off no land of their own countries', () => {
