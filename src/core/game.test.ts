@@ -204,3 +204,18 @@ describe('troop growth', () => {
     expect(g.growthOf(me)).toBeLessThan(0);
   });
 });
+
+describe('AI spending', () => {
+  it('arms a nation with many cities instead of saving for the next one for ever', () => {
+    const g = world(200, 200);
+    const ai = g.addFaction({ name: 'KI', type: 'AI_NATION' }, at(g, 100, 100))!;
+    for (let c = 0; c < g.owner.length; c++) g.setOwner(c, ai.id);
+    ai.gold = 1_000_000;
+    for (let i = 0; i < 30; i++) expect(build(g, ai.id, 'City', at(g, 10 + (i % 10) * 12, 10 + Math.floor(i / 10) * 12))).toBe('ok');
+    ai.gold = 6000; // enough for the whole arsenal, not for a 31st city
+    run(g, 400);
+    const ids = g.buildings.map((b) => b.def.id);
+    expect(ids).toContain('MissileSilo');
+    expect(ids).toContain('SAMSite');
+  });
+});

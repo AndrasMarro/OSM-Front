@@ -97,6 +97,8 @@ const NATION_WISHES: [id: string, first: number, every: number][] = [
   ['SAMSite', 1000, 4000],
   ['MissileSilo', 1400, 6000],
 ];
+/** Land from which a nation wants at least one building of every kind. */
+const BIG_NATION = 1400;
 /** Elite tribes fortify: bunkers and cities, this many in total. */
 const ELITE_BUILDINGS = 5;
 
@@ -114,9 +116,12 @@ function develop(g: Game, f: Faction): void {
     } else if (g.rng() < 0.05 && count('Bunker') === 0) site(g, f, 'Bunker'); // rarely, and only ever one
     return;
   }
-  for (const [id, first, every] of NATION_WISHES) {
-    const arms = g.level.armsPct / 100;
-    if (f.cells < first * arms || count(id) > (f.cells - first * arms) / (every * arms)) continue;
+  const arms = g.level.armsPct / 100;
+  const wanted = NATION_WISHES.filter(([id, first, every]) => !g.rules.disabled.includes(id) && f.cells >= first * arms && count(id) <= (f.cells - first * arms) / (every * arms));
+  // A big nation first gets what it has none of. Walked top-down alone, the list never gets past the cities
+  // of a growing empire, and nobody has an air force, missiles or air defence.
+  const missing = ([id]: (typeof NATION_WISHES)[number]) => f.cells >= BIG_NATION && count(id) === 0;
+  for (const [id] of [...wanted.filter(missing), ...wanted.filter((w) => !missing(w))]) {
     const result = site(g, f, id);
     if (result === 'ok' || result === 'gold') return; // built it, or saving up for it
   }
