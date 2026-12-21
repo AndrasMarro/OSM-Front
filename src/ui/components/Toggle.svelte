@@ -16,10 +16,10 @@
     justify-items: center;
     gap: 4px;
     padding: 10px 6px 8px;
-    border-radius: 10px;
+    border-radius: var(--radius);
   }
   .toggle span {
-    font-size: 0.82em;
+    font-size: 0.86em;
     text-align: center;
   }
   .state {
@@ -27,12 +27,10 @@
     top: 6px;
     right: 6px;
     padding: 0 6px;
-    border-radius: 6px;
-    background: var(--ok);
-    color: #08130b;
-    font: 600 0.68em 'Oswald', system-ui, sans-serif;
-    font-style: normal;
-    text-transform: uppercase;
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: var(--ink);
+    font: 600 12px var(--font-body);
   }
   .off {
     opacity: 0.55;
@@ -41,7 +39,7 @@
     filter: grayscale(1);
   }
   .off .state {
-    background: var(--bad);
-    color: #fff;
+    background: var(--line);
+    color: var(--text);
   }
 </style>

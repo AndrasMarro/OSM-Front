@@ -67,7 +67,7 @@
     width: 30px;
     height: 30px;
     flex: none;
-    border-radius: 7px;
+    border-radius: var(--radius);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
   }
   .text {
@@ -89,9 +89,8 @@
     width: 232px;
     padding: 10px;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius-l);
     background: var(--panel-2);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 50%);
   }
   .grid {
     display: grid;
@@ -102,7 +101,7 @@
     aspect-ratio: 1;
     padding: 0;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--radius);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%);
   }
   .cell.on {
@@ -125,7 +124,7 @@
     place-items: center;
     padding: 0 10px;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius);
     cursor: pointer;
     white-space: nowrap;
   }

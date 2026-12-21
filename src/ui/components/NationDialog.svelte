@@ -16,7 +16,7 @@
 <Dialog open={ui.dialog === 'nation'} title="Deine Nation" wide onclose={() => (ui.dialog = null)}>
   <div class="layout">
     <section class="identity">
-      <div class="preview" style:--nation={n.primary} style:--border={n.secondary}>
+      <div class="preview" style:--nation={n.primary}>
         <FlagView flag={n.flag} width={210} title="Deine Flagge" />
         <strong>{n.name}</strong>
         <span>Herrscher: {n.ruler}</span>
@@ -54,8 +54,12 @@
     gap: 20px;
     align-items: start;
   }
+  section {
+    min-width: 0;
+  }
   .identity {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
   .preview {
@@ -63,9 +67,9 @@
     justify-items: center;
     gap: 4px;
     padding: 16px;
-    border-radius: 12px;
-    background: linear-gradient(160deg, color-mix(in srgb, var(--nation) 35%, var(--bg)), var(--bg));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 25%, transparent);
+    border-radius: var(--radius);
+    background: var(--bg);
+    border-bottom: 4px solid var(--nation);
   }
   .preview strong {
     margin-top: 8px;
@@ -83,12 +87,12 @@
   }
   .pair {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
   fieldset {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
     margin: 0;
     padding: 0;
@@ -104,7 +108,7 @@
     gap: 2px;
     padding: 8px 10px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--bg);
     color: var(--text);
     cursor: pointer;
@@ -121,7 +125,12 @@
     font-size: 0.82em;
   }
   .doctrine.on {
-    border-color: var(--accent);
+    border-color: var(--paper);
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .doctrine.on small {
+    color: var(--ink);
   }
   .actions {
     display: flex;
@@ -130,7 +139,7 @@
   }
   @media (max-width: 760px) {
     .layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

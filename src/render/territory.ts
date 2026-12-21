@@ -38,7 +38,8 @@ const OWNED_SHADE = [1, 1, 1.15, 0.82, 0.66, 1.3, 0.55, 1.4, 1];
  * Tint of free land. Plains and water stay transparent to show the map underneath. Land outside the map's borders
  * stays transparent too: the map dims it along the real country outlines (`outsideArea()`), beyond the grid as well.
  */
-const FREE_TINT = [0, 0, pack(130, 125, 135, 110), pack(46, 120, 60, 95), pack(120, 98, 80, 125), pack(235, 160, 30, 170), pack(70, 70, 80, 170), pack(240, 248, 255, 150), 0];
+// Order: urban warm grey, forest olive, mountain brown, highways a quiet red-brown, rail dark grey, ice.
+const FREE_TINT = [0, 0, pack(134, 120, 106, 115), pack(108, 116, 56, 105), pack(132, 98, 62, 125), pack(150, 78, 56, 105), pack(62, 60, 58, 140), pack(246, 244, 236, 150), 0];
 /** The whole grid is repainted at least this often, which is what lets expired fallout fade. */
 const FULL_REPAINT_TICKS = 100;
 /** Irradiated no-man's-land after a nuclear strike. */

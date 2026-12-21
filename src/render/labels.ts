@@ -4,10 +4,18 @@ import type { Game } from '../core/game';
 import type { GridProjection } from '../core/maps/projection';
 import { factionFlag, flagImage } from './flag';
 
-/** Compact troop count: 950, 12.3k, 1.2M. */
+/** A number with a German decimal comma. */
+export const decimal = (n: number, digits = 1): string => n.toFixed(digits).replace('.', ',');
+/** Share of the land in percent; small empires get a second decimal so they can be told apart. */
+export const landShare = (cells: number, land: number): string => {
+  const share = (100 * cells) / land;
+  return decimal(share, share < 1 ? 2 : 1);
+};
+
+/** Compact troop count: 950, 12,3k, 1,2M. */
 export function formatTroops(n: number): string {
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
-  if (n >= 1e4) return `${(n / 1e3).toFixed(1)}k`;
+  if (n >= 1e6) return `${decimal(n / 1e6)}M`;
+  if (n >= 1e4) return `${decimal(n / 1e3)}k`;
   return `${Math.floor(n)}`;
 }
 
@@ -42,15 +50,15 @@ export function drawLabels(ctx: CanvasRenderingContext2D, map: MapLibreMap, game
     const p = map.project(proj.lngLat(f.sumX / f.cells + 0.5, f.sumY / f.cells + 0.5));
     if (p.x < -100 || p.y < -50 || p.x > canvas.clientWidth + 100 || p.y > canvas.clientHeight + 50) continue;
 
-    const size = Math.max(10, Math.min(tribe ? 15 : 24, span * (tribe ? 0.14 : 0.2)));
+    const size = Math.max(12, Math.min(tribe ? 15 : 24, span * (tribe ? 0.14 : 0.2)));
     ctx.lineWidth = size / 4;
     ctx.fillStyle = tribe ? '#efe6cf' : '#ffffff';
     const flag = factionFlag(f);
     // A nation with a flag flies it in front of its name; everybody else has the icon of their kind.
     const name = tribe ? f.name : f.name.toUpperCase();
     const lines: [string, string][] = [
-      [`${tribe ? 'italic 500' : '700'} ${size}px system-ui, sans-serif`, flag ? name : `${factionIcon(f)} ${name}`],
-      [`600 ${size * 0.85}px system-ui, sans-serif`, formatTroops(f.troops)],
+      [`${tribe ? '600' : '700'} ${size * 1.1}px 'Barlow Condensed', sans-serif`, flag ? name : `${factionIcon(f)} ${name}`],
+      [`600 ${Math.max(12, size * 0.85)}px Barlow, sans-serif`, formatTroops(f.troops)],
     ];
     lines.forEach(([font, text], i) => {
       ctx.font = font;

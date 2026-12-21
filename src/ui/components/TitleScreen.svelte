@@ -12,76 +12,176 @@
     { icon: 'school', label: 'Tutorial', hint: 'Die Grundlagen in einer Minute', act: () => actions.tutorial(), disabled: ui.busy || ui.room !== null, suggest: ui.suggestTutorial },
     { icon: 'flag', label: 'Nation', hint: 'Name, Farben, Flagge, Doktrin', act: () => (ui.dialog = 'nation') },
   ]);
+  // The front line under the wordmark, as on a military map: a wavy line with teeth pointing at the enemy.
+  const wave = (x: number) => 14 + 5 * Math.sin(x / 34);
+  const line = Array.from({ length: 61 }, (_, i) => `${i ? 'L' : 'M'}${i * 4} ${wave(i * 4).toFixed(1)}`).join('');
+  const teeth = Array.from({ length: 11 }, (_, i) => 12 + i * 21.6).map((x) => `M${x - 5} ${wave(x - 5).toFixed(1)}L${x} ${(wave(x) - 9).toFixed(1)}L${x + 5} ${wave(x + 5).toFixed(1)}Z`).join('');
 </script>
 
 <div class="title-screen">
-  <header class="top">
-    <span class="version">v{__APP_VERSION__}</span>
-    {#if ui.accounts}
-      <button type="button" class="account" onclick={() => (ui.dialog = 'account')}>
-        {#if profile?.avatar_url}<img src={profile.avatar_url} alt="" width="28" height="28" referrerpolicy="no-referrer" />{:else}<Icon name="account_circle" size="1.5em" />{/if}
-        <span>{profile ? profile.display_name : 'Anmelden'}</span>
+  <div class="column">
+    <main>
+      <h1>OSM-Front</h1>
+      <svg class="front" viewBox="0 0 240 24" aria-hidden="true"><path d={line} class="line" /><path d={teeth} class="teeth" /></svg>
+      <p class="lead">Echtzeit-Strategie auf echten Karten von OpenStreetMap.</p>
+
+      <button type="button" class="nation" onclick={() => (ui.dialog = 'nation')} aria-label="Nation anpassen">
+        <FlagView flag={ui.nation.flag} width={60} />
+        <span class="text">
+          <strong>{ui.nation.name}</strong>
+          <small>{ui.nation.ruler} · {doctrineRegistry.get(ui.nation.doctrine)?.name ?? ''}</small>
+        </span>
       </button>
-    {/if}
-  </header>
 
-  <main>
-    <div class="logo">
-      <h1>OSM<span>Front</span></h1>
-      <p>Echtzeit-Strategie auf der echten Welt</p>
-    </div>
-
-    <div class="columns">
       <nav class="menu" aria-label="Hauptmenü">
         {#each entries as e (e.label)}
-          <button type="button" class:main={e.main} class:suggest={e.suggest} disabled={e.disabled} onclick={e.act}>
+          <button type="button" class:primary={e.main} disabled={e.disabled} onclick={e.act}>
             <Icon name={e.icon} size="1.6em" />
             <span class="text"><strong>{e.label}</strong><small>{e.hint}</small></span>
+            {#if e.suggest}<em>empfohlen</em>{/if}
             <Icon name="arrow_forward" />
           </button>
         {/each}
       </nav>
+      {#if ui.status}
+        <p class="status" role="status">{ui.status}</p>
+      {/if}
+    </main>
 
-      <button type="button" class="banner" style:--nation={ui.nation.primary} onclick={() => (ui.dialog = 'nation')} aria-label="Nation anpassen">
-        <FlagView flag={ui.nation.flag} width={132} />
-        <strong>{ui.nation.name}</strong>
-        <span>{ui.nation.ruler}</span>
-        <small>{doctrineRegistry.get(ui.nation.doctrine)?.name ?? ''}</small>
-      </button>
-    </div>
-    {#if ui.status}<p class="status" role="status">{ui.status}</p>{/if}
-  </main>
+    <footer>
+      <div class="meta">
+        <span>v{__APP_VERSION__}</span>
+        {#if ui.accounts}
+          <button type="button" class="account" onclick={() => (ui.dialog = 'account')}>
+            {#if profile?.avatar_url}<img src={profile.avatar_url} alt="" width="24" height="24" referrerpolicy="no-referrer" />{:else}<Icon name="account_circle" size="1.5em" />{/if}
+            <span>{profile ? profile.display_name : 'Anmelden'}</span>
+          </button>
+        {/if}
+      </div>
+      <p class="credits">
+        Karte: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>
+        <a href="https://openmaptiles.org" target="_blank" rel="noopener">© OpenMapTiles</a>
+        Daten: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+      </p>
+    </footer>
+  </div>
 </div>
 
 <style>
   .title-screen {
     position: absolute;
     inset: 0;
-    display: grid;
-    grid-template-rows: auto 1fr;
-    overflow-y: auto;
-    background:
-      linear-gradient(90deg, rgb(6 9 13 / 92%) 0%, rgb(6 9 13 / 70%) 45%, rgb(6 9 13 / 20%) 100%),
-      linear-gradient(0deg, rgb(6 9 13 / 60%), transparent 40%);
+    display: flex;
+    pointer-events: none;
   }
-  .top {
+  /* The same width as the setup panel, so the step to it does not jump. */
+  .column {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: var(--column);
+    box-sizing: border-box;
+    padding: 40px 32px 20px;
+    overflow-y: auto;
+    border-right: 1px solid var(--line);
+    background: var(--panel);
+    pointer-events: auto;
+  }
+  main {
+    flex: 1 0 auto;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(3.6rem, 9vw, 5.4rem);
+    line-height: 0.95;
+  }
+  .front {
+    display: block;
+    width: min(100%, 320px);
+    margin: 10px 0 8px;
+  }
+  .line {
+    fill: none;
+    stroke: var(--attack);
+    stroke-width: 2;
+  }
+  .teeth {
+    fill: var(--attack);
+  }
+  .lead {
+    margin: 0 0 28px;
+    color: var(--muted);
+    font-size: 1.1em;
+  }
+  .nation,
+  .menu button {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
     gap: 14px;
-    padding: 16px 24px;
+    width: 100%;
+    padding: 12px 14px;
+    text-align: left;
   }
-  .version {
+  .nation {
+    margin-bottom: 16px;
+    border-color: var(--line);
+    background: transparent;
+  }
+  .menu {
+    display: grid;
+  }
+  .menu button:not(.primary) {
+    border-width: 0 0 1px;
+    border-radius: 0;
+    border-color: var(--line);
+    background: transparent;
+  }
+  .menu button:not(.primary):hover:not(:disabled) {
+    background: var(--panel-2);
+  }
+  .menu button.primary {
+    margin-bottom: 8px;
+    padding-block: 16px;
+  }
+  .text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .text strong {
+    font: 700 1.45em/1.15 var(--font-display);
+  }
+  .text small {
     color: var(--muted);
-    font-size: 0.85em;
+  }
+  .primary .text small {
+    color: var(--ink);
+  }
+  em {
+    color: var(--paper);
+    font-size: 0.9em;
+    font-style: normal;
+    border-bottom: 2px solid var(--paper);
+  }
+  .status {
+    margin: 16px 0 0;
+    color: var(--muted);
+  }
+  .meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--muted);
   }
   .account {
     display: flex;
     align-items: center;
     gap: 8px;
     max-width: 240px;
-    border-radius: 999px;
-    padding: 5px 14px 5px 6px;
+    padding: 5px 12px 5px 6px;
+    color: var(--text);
   }
   .account img {
     border-radius: 50%;
@@ -91,118 +191,19 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  main {
-    align-self: center;
-    width: min(100% - 32px, 980px);
-    padding: 0 0 40px 6vw;
-  }
-  .logo h1 {
-    margin: 0;
-    font: 700 clamp(3em, 8vw, 5.6em) / 0.95 'Oswald', system-ui, sans-serif;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    text-shadow: 0 4px 30px rgb(0 0 0 / 70%);
-  }
-  .logo h1 span {
-    margin-left: 0.18em;
-    color: var(--gold);
-  }
-  .logo p {
-    margin: 6px 0 0;
-    color: #c9d2dd;
-    font: 500 1.05em 'Oswald', system-ui, sans-serif;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-  }
-  .columns {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 28px;
-    align-items: flex-start;
-    margin-top: 40px;
-  }
-  .menu {
-    display: grid;
-    gap: 10px;
-    width: min(100%, 420px);
-  }
-  .menu button {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 14px 18px;
-    border: 1px solid var(--line);
-    border-left: 3px solid transparent;
-    border-radius: 10px;
-    background: rgb(17 23 31 / 90%);
-    text-align: left;
-    transition:
-      transform 0.15s ease,
-      border-color 0.15s ease;
-  }
-  .menu button:hover:not(:disabled),
-  .menu button:focus-visible {
-    border-left-color: var(--gold);
-    background: rgb(26 34 46 / 95%);
-    transform: translateX(4px);
-  }
-  .menu button.main {
-    border-left-color: var(--gold);
-    background: linear-gradient(90deg, rgb(255 212 94 / 16%), rgb(17 23 31 / 92%) 70%);
-  }
-  .menu button.suggest {
-    box-shadow: 0 0 0 1px var(--gold);
-  }
-  .text {
-    display: grid;
-    flex: 1;
-  }
-  .text strong {
-    font: 600 1.25em 'Oswald', system-ui, sans-serif;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  .text small {
+  .credits {
+    margin: 10px 0 0;
     color: var(--muted);
+    font-size: 12px;
   }
-  .banner {
-    display: grid;
-    justify-items: center;
-    gap: 4px;
-    width: 220px;
-    padding: 18px 16px;
-    border: 1px solid var(--line);
-    border-top: 4px solid var(--nation);
-    border-radius: 12px;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--nation) 22%, rgb(17 23 31)), rgb(17 23 31 / 92%));
-  }
-  .banner strong {
-    margin-top: 10px;
-    font: 600 1.25em 'Oswald', system-ui, sans-serif;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    text-align: center;
-    overflow-wrap: anywhere;
-  }
-  .banner span,
-  .banner small {
-    color: var(--muted);
-  }
-  .status {
-    margin-top: 18px;
-    color: #cdd5df;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .menu button {
-      transition: none;
-    }
+  .credits a {
+    color: inherit;
+    margin-right: 6px;
   }
   @media (max-width: 640px) {
-    main {
-      padding-left: 0;
-    }
-    .banner {
-      width: 100%;
+    .column {
+      padding: 24px 18px 16px;
+      border-right: 0;
     }
   }
 </style>

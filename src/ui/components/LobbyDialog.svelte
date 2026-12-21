@@ -96,6 +96,7 @@
   }
   form {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: end;
   }
@@ -113,19 +114,19 @@
     justify-items: center;
     gap: 6px;
     padding: 14px;
-    border-radius: 12px;
+    border-radius: var(--radius);
     background: var(--bg);
   }
   .code small {
     color: var(--muted);
   }
   .code strong {
-    color: var(--gold);
     font: 700 2em ui-monospace, monospace;
     letter-spacing: 0.12em;
   }
   .row {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
   .row.end {
@@ -146,7 +147,7 @@
     align-items: center;
     gap: 10px;
     padding: 6px 10px;
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: var(--panel-2);
   }
   .players span {
@@ -154,12 +155,14 @@
   }
   em {
     padding: 1px 8px;
-    border-radius: 10px;
-    background: var(--accent);
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: var(--ink);
     font-size: 0.8em;
     font-style: normal;
   }
   em.you {
     background: var(--line);
+    color: var(--text);
   }
 </style>

@@ -6,7 +6,7 @@ import type { CommandResult } from './core/commands';
 import type { DiplomaticStatus, Treaty } from './core/diplomacy';
 import type { Faction } from './core/faction';
 import { sanitizeNation, type NationProfile } from './core/nation';
-import { MIN_START_CELLS, DIFFICULTY, NEUTRAL, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
+import { MIN_START_CELLS, DIFFICULTY, NEUTRAL, RETREAT_LOSS_PCT, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
 import { nearestLand } from './core/snap';
 import { GridProjection } from './core/maps/projection';
 import { mapRegistry, validateMapPack } from './core/maps/registry';
@@ -22,22 +22,26 @@ import { borderLines, outsideArea } from './osm/countries';
 import { loadTerrain } from './osm/terrain';
 import { factionFlag, flagElement, flagImage } from './render/flag';
 import { buildingIconUrl, unitIconUrl } from './render/icons';
-import { drawLabels, factionIcon, formatTroops } from './render/labels';
+import { fadeRegionLabels, styleBasemap } from './render/basemap';
+import { decimal, drawLabels, factionIcon, formatTroops, landShare } from './render/labels';
 import { addShot, addSink, drawOverlay, frontOf, type Ghost } from './render/overlay';
 import { factionColor, TerritoryPainter } from './render/territory';
 import { paintGround, themeOf } from './render/themes';
 import { generatePlanet } from './core/maps/planets';
 import { hash } from './core/maps/synth';
-import '@fontsource/oswald/500.css';
-import '@fontsource/oswald/600.css';
-import '@fontsource/oswald/700.css';
+import '@fontsource/barlow/latin-400.css';
+import '@fontsource/barlow/latin-500.css';
+import '@fontsource/barlow/latin-600.css';
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
 import { setCursor, type CursorKind } from './ui/cursors';
 import { mount } from 'svelte';
 import App from './ui/App.svelte';
+import Fronts from './ui/components/Fronts.svelte';
 import { icon } from './ui/icons';
 import { exportPack, store as storeMaps, stored as storedMaps } from './ui/custom-maps';
-import { actions, checkedSettings, mergeOptions, optionsFor, storeNation, storeOptions, storeRules, ui, withOptions, type OfferView } from './ui/store.svelte';
+import { actions, checkedSettings, mergeOptions, optionsFor, storeNation, storeOptions, storeRules, ui, withOptions, type FrontView, type OfferView } from './ui/store.svelte';
 import { Radial, type RadialItem, type RadialSpec } from './ui/radial';
 import { getVolume, play, played, setVolume, type Sound } from './ui/sound';
 import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
@@ -125,6 +129,7 @@ const map = new MapLibreMap({
   clickTolerance: 5,
   pitchWithRotate: false,
   touchPitch: false,
+  attributionControl: { compact: true },
   // One world only: zoomed far out, MapLibre would otherwise repeat it side by side.
   renderWorldCopies: false,
 });
@@ -137,6 +142,11 @@ map.doubleClickZoom.disable();
 let baseLayers: string[] = [];
 const mapReady = new Promise<void>((resolve) =>
   map.once('load', () => {
+    styleBasemap(map);
+    // The compact credits start folded; a tap on the "i" opens them.
+    const credits = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+    credits?.classList.remove('maplibregl-compact-show');
+    credits?.removeAttribute('open');
     baseLayers = map.getStyle().layers.map((l) => l.id);
     map.addLayer({ id: 'space', type: 'background', paint: { 'background-color': '#0b0f15' }, layout: { visibility: 'none' } }, baseLayers[0]);
     resolve();
@@ -222,15 +232,15 @@ async function showBorders(pack: MapPackDefinition | null, subdued: boolean): Pr
       map.addSource('outside', { type: 'geojson', data: empty });
       const before = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
       // Land that is not part of the map, dimmed evenly along real outlines: no dark rectangle around the grid.
-      map.addLayer({ id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#0b0f15', 'fill-opacity': 0.5 } }, before);
+      map.addLayer({ id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#4d6a6c', 'fill-opacity': 0.85 } }, before);
       // The sea is never dimmed: the basemap's water again on top of the dimming.
       const water = map.getStyle().layers.find((l) => l.type === 'fill' && l['source-layer'] === 'water');
       if (water && water.type === 'fill') map.addLayer({ ...water, id: 'outside-water' }, before);
-      map.addLayer({ id: 'borders-all', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'all'], paint: { 'line-color': '#9fd0ff', 'line-width': 0.8 } }, before);
-      map.addLayer({ id: 'borders-glow', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'pack'], paint: { 'line-color': '#ffd45e', 'line-width': 7, 'line-blur': 6 } }, before);
-      map.addLayer({ id: 'borders-pack', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'pack'], paint: { 'line-color': '#fff1c4', 'line-width': 1.6 } }, before);
+      map.addLayer({ id: 'borders-all', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'all'], paint: { 'line-color': '#8a7a5c', 'line-width': 0.8 } }, before);
+      map.addLayer({ id: 'borders-glow', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'pack'], paint: { 'line-color': '#f7f1de', 'line-width': 7, 'line-blur': 6 } }, before);
+      map.addLayer({ id: 'borders-pack', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'pack'], paint: { 'line-color': '#f7f1de', 'line-width': 1.6 } }, before);
       // Where the map's box cuts through land: dashed, so the edge reads as an edge.
-      map.addLayer({ id: 'borders-edge', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'edge'], paint: { 'line-color': '#fff1c4', 'line-width': 1.6, 'line-dasharray': [2, 2] } }, before);
+      map.addLayer({ id: 'borders-edge', type: 'line', source: 'borders', filter: ['==', ['get', 'kind'], 'edge'], paint: { 'line-color': '#f7f1de', 'line-width': 1.6, 'line-dasharray': [2, 2] } }, before);
     }
     if (bordersFor !== key) {
       bordersFor = key;
@@ -242,9 +252,8 @@ async function showBorders(pack: MapPackDefinition | null, subdued: boolean): Pr
       const data = await outsideArea(pack);
       if (outsideFor === pack?.id) map.getSource<GeoJSONSource>('outside')?.setData(data);
     }
-    const opacity = subdued ? [0.25, 0.3, 0.7, 0.55] : [0.6, 1, 1, 0.85];
-    map.setPaintProperty('outside', 'fill-opacity', subdued ? 0.62 : 0.45);
-    map.setPaintProperty('borders-glow', 'line-width', subdued ? 7 : 12);
+    const opacity = subdued ? [0.5, 0.18, 0.75, 0.65] : [0.7, 0.28, 0.9, 0.85];
+    map.setPaintProperty('borders-glow', 'line-width', subdued ? 6 : 9);
     map.setPaintProperty('borders-pack', 'line-width', subdued ? 1.6 : 2.4);
     map.setPaintProperty('borders-edge', 'line-width', subdued ? 1.4 : 2);
     BORDER_LAYERS.forEach((id, i) => map.setPaintProperty(id, 'line-opacity', opacity[i]));
@@ -356,7 +365,7 @@ function perfFrame(now: number, dt: number): void {
   a.frameMs += dt;
   if (now - a.since < 500) return;
   if (a.since > 0) {
-    const text = `${Math.round((1000 * a.frames) / a.frameMs)} FPS · Frame ${(a.frameMs / a.frames).toFixed(1)} ms · Sim ${(a.simMs / Math.max(1, a.sim)).toFixed(2)} ms · Malen ${(a.paintMs / Math.max(1, a.paint)).toFixed(2)} ms`;
+    const text = `${Math.round((1000 * a.frames) / a.frameMs)} FPS · Frame ${decimal(a.frameMs / a.frames)} ms · Sim ${decimal(a.simMs / Math.max(1, a.sim), 2)} ms · Malen ${decimal(a.paintMs / Math.max(1, a.paint), 2)} ms`;
     if (perfEl.textContent !== text) perfEl.textContent = text;
   }
   Object.assign(a, { frames: 0, frameMs: 0, sim: 0, simMs: 0, paint: 0, paintMs: 0, since: now });
@@ -387,7 +396,7 @@ function endGame(s: Session, won: boolean, mine: Faction): void {
   const rank = s.game.factions.filter((f) => f.alive && f.cells > mine.cells).length + 1;
   const stats: [string, string][] = [
     ['Spielzeit', `${Math.floor(seconds / 60)}:${`${seconds % 60}`.padStart(2, '0')} min`],
-    ['Größte Ausdehnung', `${s.peakCells} Zellen (${((100 * s.peakCells) / s.game.landCells).toFixed(1)} % der Landfläche)`],
+    ['Größte Ausdehnung', `${s.peakCells} Zellen (${landShare(s.peakCells, s.game.landCells)} % der Landfläche)`],
     ['Gebäude am Ende', `${s.game.buildings.filter((b) => b.owner === mine.id).length}`],
     ...(won ? [] : ([['Stärkste Macht', s.game.factions.filter((f) => f.alive).sort((a, b) => b.cells - a.cells)[0]?.name ?? '–']] as [string, string][])),
     ...(mine.alive ? ([['Rang', `${rank}`]] as [string, string][]) : []),
@@ -460,6 +469,8 @@ function showMenu(): void {
   ui.busy = false;
   if (map.getLayer(LAYER)) map.removeLayer(LAYER);
   if (map.getSource(LAYER)) map.removeSource(LAYER);
+  void mapReady.then(() => fadeRegionLabels(map, false));
+  ui.fronts = [];
   hud.hidden = true;
   $('hover').textContent = '';
   $('hotbar').hidden = $('troops').hidden = $('speed').hidden = $('ranking').hidden = $('game-menu').hidden = true;
@@ -505,6 +516,7 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   await mapReady;
   await applyTheme(pack, terrain);
   if (mine !== generation) return;
+  fadeRegionLabels(map, true);
   const [west, south, east, north] = pack.bbox;
   map.addSource(LAYER, {
     type: 'canvas',
@@ -584,7 +596,7 @@ function flyToSelected(): void {
   map.setMinZoom(0);
   map.setMaxZoom(22);
   // The setup panel covers the left side; fit the map into what stays visible (unless it covers almost all, as on phones).
-  const right = document.querySelector('.setup .panel')?.getBoundingClientRect().right ?? 0;
+  const right = document.querySelector('.setup .panel, .title-screen .column')?.getBoundingClientRect().right ?? 0;
   const left = right < innerWidth * 0.7 ? right + 40 : 40;
   map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left }, duration: 1500 });
   void applyTheme(pack);
@@ -635,7 +647,6 @@ function setNation(edited: NationProfile): void {
 // First visit: point at the tutorial.
 if (!localStorage.getItem('osm-front:seen-help')) {
   ui.suggestTutorial = true;
-  ui.status = 'Neu hier? Das Tutorial zeigt dir in einer Minute, wie gespielt wird.';
 }
 
 Object.assign(actions, {
@@ -657,6 +668,18 @@ Object.assign(actions, {
     publishSettings();
   },
   setNation,
+  retreat: (target: number, name: string) =>
+    order({ type: 'retreat', target }, (result) => {
+      if (result !== 'ok') return 'Dieser Angriff läuft nicht mehr.';
+      return target === NEUTRAL ? 'Truppen aus dem freien Land zurückgezogen.' : `Angriff auf ${name} abgebrochen: ${RETREAT_LOSS_PCT} % Verlust.`;
+    }),
+  showFront: (target: number) => {
+    const s = session;
+    const atk = s?.game.attacks.find((a) => a.attacker === me()?.id && a.target === target);
+    if (!s || !atk) return;
+    const { centre } = frontOf(s.game, atk);
+    if (centre >= 0) map.easeTo({ center: s.proj.lngLat((centre % s.game.width) + 0.5, Math.floor(centre / s.game.width) + 0.5), duration: 600 });
+  },
   createRoom: () => {
     const id = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => (b % 36).toString(36)).join('');
     sessionStorage.setItem(hostKey(id), '1');
@@ -684,6 +707,15 @@ Object.assign(actions, {
   },
 });
 mount(App, { target: $('ui') });
+// The player's own attacks sit in the HUD column, under the hover line.
+mount(Fronts, { target: hud });
+// The map's credits, banner and toast stay above the dock, whatever its height.
+new ResizeObserver(() => {
+  const dock = $('hotbar').offsetHeight;
+  document.documentElement.style.setProperty('--dock', `${dock ? dock + 16 : 0}px`);
+}).observe($('hotbar'));
+// On phones the clock and the ranking start below the speed bar and whatever alarms hang from it.
+new ResizeObserver(() => document.documentElement.style.setProperty('--top', `${$('top').offsetHeight}px`)).observe($('top'));
 for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) el.innerHTML = icon(el.dataset.icon!);
 
 $('to-menu').addEventListener('click', toTitle);
@@ -703,6 +735,7 @@ function setStrength(percent: number): void {
   strength.value = share.value = value;
   $('strength-value').textContent = $('share-value').textContent = `${value} %`;
   radial.refresh();
+  renderHover();
 }
 for (const slider of [strength, share]) slider.addEventListener('input', () => setStrength(Number(slider.value)));
 // The wheel sets the share over the slider, and anywhere with Shift held; otherwise it zooms the map.
@@ -982,7 +1015,7 @@ function describe(b: Building | null, def: BuildingDefinition, level: number): s
   const parts: string[] = [];
   const k = 1 + (level - 1) / 2;
   if (def.capacity) parts.push(`+${Math.round(def.capacity * k)} Bevölkerung`);
-  if (def.income) parts.push(`${(def.income * k).toFixed(1)} Gold/Tick`);
+  if (def.income) parts.push(`${decimal(def.income * k)} Gold/Tick`);
   if (def.fort) parts.push(`Radius ${def.fort.radius + level - 1}`);
   if (def.intercept) parts.push(`Abfangradius ${Math.round((def.intercept.radius * (3 + level)) / 4)}`);
   if (def.magazine) parts.push(`${level} ${level === 1 ? 'Schuss' : 'Schüsse'} je Ladung`);
@@ -1184,7 +1217,7 @@ function panCamera(now: number): void {
 
 // --- game speed -------------------------------------------------------------------------
 
-const SPEED_LABEL: Record<number, string> = { 0: 'Pause', 0.5: '0.5x', 1: '1x', 2: '2x', 4: '4x' };
+const SPEED_LABEL: Record<number, string> = { 0: 'Pause', 0.5: '0,5x', 1: '1x', 2: '2x', 4: '4x' };
 const speedButtons = SPEEDS.map((speed) => {
   const button = Object.assign(document.createElement('button'), { type: 'button', textContent: SPEED_LABEL[speed] });
   button.dataset.speed = `${speed}`;
@@ -1231,14 +1264,49 @@ addEventListener('keydown', (e) => {
   } else if (e.key === '+' || e.key === '.') setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]);
   else if (e.key === '-' || e.key === ',') setSpeed(SPEEDS[Math.max(1, i - 1)]);
 });
-// Right click: out of build or target mode - or the context menu, where the pointer is.
-map.on('contextmenu', (e) => {
-  e.originalEvent.preventDefault();
+// Right click or a long press: out of build or target mode - or the context menu, where the pointer is.
+function contextAt(x: number, y: number): void {
   if (mode) return setMode(null);
   if (!session || !me()?.alive) return;
-  const { lng, lat } = e.lngLat.wrap();
+  const { lng, lat } = map.unproject([x, y]).wrap();
   const cell = session.proj.cellAt(lng, lat);
-  if (cell >= 0) openMenu(cell, e.point.x, e.point.y);
+  if (cell >= 0) openMenu(cell, x, y);
+}
+/** A finger held still on the map. `used`: this press has opened the menu, so its click does nothing. */
+const press = { timer: 0, used: false, x: 0, y: 0, fingers: new Set<number>() };
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_SLOP = 10;
+map.getCanvasContainer().addEventListener('pointerdown', (e) => {
+  press.used = false;
+  clearTimeout(press.timer);
+  if (e.pointerType !== 'touch') return;
+  press.fingers.add(e.pointerId);
+  if (press.fingers.size > 1) return;
+  press.x = e.clientX;
+  press.y = e.clientY;
+  press.timer = window.setTimeout(() => {
+    press.used = true;
+    map.dragPan.disable(); // a wobbling finger must not move the map and close the menu
+    const box = map.getContainer().getBoundingClientRect();
+    contextAt(press.x - box.left, press.y - box.top);
+  }, LONG_PRESS_MS);
+});
+addEventListener('pointermove', (e) => {
+  if (press.fingers.has(e.pointerId) && Math.hypot(e.clientX - press.x, e.clientY - press.y) > LONG_PRESS_SLOP) clearTimeout(press.timer);
+});
+for (const type of ['pointerup', 'pointercancel'] as const)
+  addEventListener(type, (e) => {
+    if (!press.fingers.delete(e.pointerId)) return;
+    clearTimeout(press.timer);
+    map.dragPan.enable();
+  });
+map.on('contextmenu', (e) => {
+  e.originalEvent.preventDefault();
+  if (press.used) return; // the long press got there first
+  // Some browsers report the long press themselves, before our timer does.
+  clearTimeout(press.timer);
+  if (press.fingers.size) press.used = true;
+  contextAt(e.point.x, e.point.y);
 });
 // The middle button drags the map like the left one.
 {
@@ -1269,7 +1337,7 @@ const ownWarshipAt = (game: Game, owner: number, cell: number) => {
 
 map.on('click', (e) => {
   // The click that closes the context menu does nothing else.
-  if (!session || radial.justDismissed) return;
+  if (!session || radial.justDismissed || press.used) return;
   const s = session;
   const { game, proj } = s;
   const { lng, lat } = e.lngLat.wrap();
@@ -1348,23 +1416,37 @@ map.on('click', (e) => {
 
 map.on('mousemove', (e) => {
   if (!session) return;
-  const { game, proj } = session;
   const { lng, lat } = e.lngLat.wrap();
-  const cell = proj.cellAt(lng, lat);
+  const cell = session.proj.cellAt(lng, lat);
   if (cell !== hoverCell) {
     hoverCell = cell;
     updateGhost();
     updateCursor();
   }
-  const hover = $('hover');
-  if (cell < 0) hover.textContent = ' ';
-  else {
-    const f = game.factions[game.owner[cell]];
-    const who = f.id === NEUTRAL ? (isLand(game.terrain[cell]) ? 'Freies Land · ' : '') : `${f.nation ? `${f.nation.ruler} von ${f.name}` : `${factionIcon(f)} ${f.name}`} (${kindLabel(f)}) · ${formatTroops(f.troops)} Truppen · `;
-    const b = game.buildingAt.get(cell);
-    hover.textContent = `${who}${terrainNames()[game.terrain[cell]]}${b ? ` · ${b.city ? `${b.city.name} (${CITY_TIERS[b.city.tier].label})` : b.def.name} Stufe ${b.level}${b.armedAt > game.tick ? ` (aktiv in ${Math.ceil((b.armedAt - game.tick) / TICKS_PER_SECOND)} s)` : ''}${b.supplier >= 0 ? ' · versorgt' : ''}` : ''}${game.fallout[cell] > game.tick ? ' · verstrahlt' : ''}`;
-  }
+  renderHover();
 });
+/** Pact or alliance: a click there does not attack. */
+const hasTreaty = (game: Game, a: number, b: number) => ['NonAggressionPact', 'Alliance'].includes(game.diplo.status(game, a, b));
+/** The line under the clock: what is under the pointer, and what an attack there would cost. */
+function renderHover(): void {
+  if (!session) return;
+  const { game } = session;
+  const cell = hoverCell;
+  if (cell < 0) return put($('hover'), ' ');
+  const mine = me();
+  const f = game.factions[game.owner[cell]];
+  const land = isLand(game.terrain[cell]);
+  const name = f === mine ? 'Dein Reich' : f.nation ? `${f.nation.ruler} von ${f.name}` : `${factionIcon(f)} ${f.name}`;
+  const who = f.id === NEUTRAL ? (land ? 'Freies Land · ' : '') : `${name} (${kindLabel(f)}) · ${formatTroops(f.troops)} Truppen · `;
+  const b = game.buildingAt.get(cell);
+  let text = `${who}${terrainNames()[game.terrain[cell]]}${b ? ` · ${b.city ? `${b.city.name} (${CITY_TIERS[b.city.tier].label})` : b.def.name} Stufe ${b.level}${b.armedAt > game.tick ? ` (aktiv in ${Math.ceil((b.armedAt - game.tick) / TICKS_PER_SECOND)} s)` : ''}${b.supplier >= 0 ? ' · versorgt' : ''}` : ''}${game.fallout[cell] > game.tick ? ' · verstrahlt' : ''}`;
+  if (mine?.alive && land && f !== mine && (f.id === NEUTRAL ? mine.bordersNeutral : mine.neighbors.includes(f.id) && !hasTreaty(game, mine.id, f.id))) {
+    const cost = game.cost(cell, f.id);
+    const cells = Math.floor((mine.troops * Number(strength.value)) / 100 / cost);
+    text += ` · etwa ${Math.round(cost).toLocaleString('de-DE')} Mann je Feld, reicht für ~${cells.toLocaleString('de-DE')} Felder`;
+  }
+  put($('hover'), text);
+}
 map.on('mouseout', () => {
   hoverCell = -1;
   updateGhost();
@@ -1636,26 +1718,26 @@ function renderAlarms(game: Game, mine: Faction): void {
   // Quiet times: nothing to scan, nothing to build.
   if (alarmButtons.size === 0 && (!mine.alive || (game.attacks.length === 0 && game.units.length === 0))) return;
   const threats: Threat[] = [];
-  const name = (id: number) => game.factions[id].name.toUpperCase();
+  const name = (id: number) => game.factions[id].name;
   // Nothing threatens the fallen.
   for (const atk of mine.alive ? game.attacks : []) {
     if (atk.target !== mine.id) continue;
     const { centre } = frontOf(game, atk);
-    if (centre >= 0) threats.push({ key: `attack${atk.attacker}`, cell: centre, icon: '', title: 'ANGRIFF', from: name(atk.attacker), troops: atk.troops, eta: -1 });
+    if (centre >= 0) threats.push({ key: `attack${atk.attacker}`, cell: centre, icon: '', title: 'Angriff', from: name(atk.attacker), troops: atk.troops, eta: -1 });
   }
   for (const u of mine.alive ? game.units : []) {
     if (u.targetOwner !== mine.id || u.owner === mine.id) continue;
     const title = u.def.blast
       ? u.def.domain === 'missile'
         ? u.def.blast.neutralize
-          ? 'ATOMALARM'
-          : 'RAKETE'
-        : 'LUFTANGRIFF'
+          ? 'Atomalarm'
+          : 'Rakete'
+        : 'Luftangriff'
       : u.def.carriesTroops
         ? u.path
-          ? 'LANDUNG'
-          : 'LUFTLANDUNG'
-        : 'KRIEGSSCHIFF';
+          ? 'Landung'
+          : 'Luftlandung'
+        : 'Kriegsschiff';
     threats.push({ key: `unit${u.id}`, cell: u.to, icon: unitIconUrl(u.def.id, '#ff8a7a'), title, from: name(u.owner), troops: u.troops, eta: Math.ceil(etaTicks(u) / TICKS_PER_SECOND) });
   }
   // One of the player's ships being shot at.
@@ -1663,7 +1745,7 @@ function renderAlarms(game: Game, mine: Faction): void {
     const at = underFire.get(u.id);
     if (u.owner !== mine.id || at === undefined) continue;
     if (game.tick - at > FIRE_ALARM_TICKS || u.hp <= 0) underFire.delete(u.id);
-    else threats.push({ key: `fire${u.id}`, cell: Math.floor(u.y) * game.width + Math.floor(u.x), icon: unitIconUrl(u.def.id, '#ff8a7a'), title: 'SCHIFF UNTER BESCHUSS', from: '', troops: u.troops, eta: -1 });
+    else threats.push({ key: `fire${u.id}`, cell: Math.floor(u.y) * game.width + Math.floor(u.x), icon: unitIconUrl(u.def.id, '#ff8a7a'), title: 'Schiff unter Beschuss', from: '', troops: u.troops, eta: -1 });
   }
   // The most urgent first.
   threats.sort((a, b) => (a.eta < 0 ? 0 : a.eta) - (b.eta < 0 ? 0 : b.eta));
@@ -1695,7 +1777,7 @@ function renderAlarms(game: Game, mine: Faction): void {
     const p = map.project(session!.proj.lngLat((t.cell % game.width) + 0.5, Math.floor(t.cell / game.width) + 0.5));
     const inView = p.x >= 0 && p.y >= 0 && p.x <= clientWidth && p.y <= clientHeight;
     const [, eta, what, arrow] = button.children;
-    set(eta, t.eta < 0 ? 'JETZT' : `${t.eta} s`);
+    set(eta, t.eta < 0 ? 'jetzt' : `${t.eta} s`);
     set(what, `${t.title}${t.from ? ` von ${t.from}` : ''}${t.troops > 0 ? ` · ${Math.round(t.troops).toLocaleString('de-DE')} Mann` : ''}`);
     set(arrow, inView ? '◎' : ARROWS[(Math.round(Math.atan2(p.y - clientHeight / 2, p.x - clientWidth / 2) / (Math.PI / 4)) + 8) % 8]);
     button.classList.toggle('soon', t.eta >= 0 && t.eta <= 10);
@@ -1726,25 +1808,30 @@ function renderOffers(game: Game, mine: Faction): void {
   if (game.tick - ui.tick >= TICKS_PER_SECOND || game.tick < ui.tick) ui.tick = game.tick;
 }
 
+/** The player's running attacks for the panel on the left; handed over only when something shown changes. */
+function renderFronts(game: Game, mine: Faction): void {
+  const fronts: FrontView[] = [];
+  for (const atk of mine.alive ? game.attacks : []) {
+    if (atk.attacker !== mine.id) continue;
+    const f = atk.target === NEUTRAL ? null : game.factions[atk.target];
+    fronts.push({ target: atk.target, name: f?.name ?? 'Freies Land', flag: f ? factionFlag(f) : null, icon: f ? factionIcon(f) : '', troops: formatTroops(atk.troops) });
+  }
+  const key = (list: FrontView[]) => list.map((f) => `${f.target}:${f.name}:${f.troops}`).join();
+  if (key(fronts) !== key(ui.fronts)) ui.fronts = fronts;
+}
+
 /** Writes a text only when it changed, so the browser has nothing to re-layout. */
 const put = (el: HTMLElement, text: string) => {
   if (el.textContent !== text) el.textContent = text;
 };
-/** Troops and tick of the last growth sample; the growth shown is the net change per second. */
-let troopSample = { tick: 0, troops: 0, perSecond: 0 };
-
 /** Fills the dock's resource tiles: gold with income, troops with growth and a fill bar, and the land share. */
 function renderVitals(game: Game, mine: Faction, share: string): void {
-  if (game.tick < troopSample.tick || game.tick - troopSample.tick >= TICKS_PER_SECOND) {
-    const dt = game.tick - troopSample.tick;
-    troopSample = { tick: game.tick, troops: mine.troops, perSecond: dt > 0 && dt < 4 * TICKS_PER_SECOND ? ((mine.troops - troopSample.troops) * TICKS_PER_SECOND) / dt : 0 };
-  }
   const max = game.maxTroops(mine);
   const signed = (n: number) => `${n >= 0 ? '+' : '−'}${formatTroops(Math.abs(n))}/s`;
   put($('v-gold'), Math.floor(mine.gold).toLocaleString('de-DE'));
-  put($('v-income'), `+${(mine.income * TICKS_PER_SECOND).toFixed(1)}/s`);
+  put($('v-income'), `+${decimal(mine.income * TICKS_PER_SECOND)}/s`);
   put($('v-troops'), `${formatTroops(mine.troops)} / ${formatTroops(max)}`);
-  put($('v-growth'), signed(troopSample.perSecond));
+  put($('v-growth'), signed(game.growthOf(mine) * TICKS_PER_SECOND));
   const fill = `${Math.min(100, (100 * mine.troops) / Math.max(1, max)).toFixed(0)}%`;
   if ($('v-fill').style.width !== fill) $('v-fill').style.width = fill;
   put($('v-land'), `${share} %`);
@@ -1757,7 +1844,7 @@ function renderHud(): void {
   const mine = me();
   const stats = $('stats');
   if (mine) {
-    const share = ((100 * mine.cells) / game.landCells).toFixed(1);
+    const share = landShare(mine.cells, game.landCells);
     session.peakCells = Math.max(session.peakCells, mine.cells);
     const seconds = Math.floor(game.tick / TICKS_PER_SECOND);
     const d = game.diplo;
@@ -1782,9 +1869,11 @@ function renderHud(): void {
       ...(relations.length ? [Object.assign(document.createElement('span'), { className: 'diplo', textContent: relations.map(([label, value]) => `${label}: ${value}`).join(' · ') })] : []),
     );
     renderOffers(game, mine);
+    renderFronts(game, mine);
     renderAlarms(game, mine);
   } else stats.textContent = `${session.pack.name}: ${game.factions.filter((f) => f.alive).length} Fraktionen warten.`;
 
+  if (hoverCell >= 0) renderHover(); // troops and costs move while the pointer rests
   // The ranking is rebuilt twice a second: often enough to follow, rarely enough to stay cheap.
   if (game.tick % 5 === 0 || !$('leaderboard').hasChildNodes()) renderLeaderboard(game, mine);
 
@@ -1811,16 +1900,16 @@ function renderLeaderboard(game: Game, mine: Faction | null): void {
       if (i >= 5 && f.type !== 'HUMAN_NATION') return [];
       const row = Object.assign(document.createElement('button'), { type: 'button', className: f === mine ? 'me' : '' });
       row.dataset.faction = `${f.id}`;
-      const share = (100 * f.cells) / game.landCells;
+      const share = landShare(f.cells, game.landCells);
       const flag = factionFlag(f);
       const bar = el('i', 'bar');
       // Bars are relative to the leader, so that a race at 0.3 % still shows who is ahead.
       bar.style.width = `${Math.max(4, (100 * f.cells) / ranked[0].cells)}%`;
       bar.style.background = `rgb(${factionColor(f).join(' ')})`;
-      const land = el('span', 'land', `${share.toFixed(1)} %`);
+      const land = el('span', 'land', `${share} %`);
       land.prepend(bar);
       row.append(el('span', 'rank', `${i + 1}`), flag ? flagElement(flag) : el('span', 'flag icon', factionIcon(f)), el('span', 'name', f.name), land, el('span', 'troops', formatTroops(f.troops)));
-      row.title = `${f.name}: ${share.toFixed(1)} % der Landfläche · ${formatTroops(f.troops)} Truppen · ${Math.floor(f.gold)} Gold – Klick fliegt hin`;
+      row.title = `${f.name}: ${share} % der Landfläche · ${formatTroops(f.troops)} Truppen · ${Math.floor(f.gold)} Gold – Klick fliegt hin`;
       return [row];
     }),
   );

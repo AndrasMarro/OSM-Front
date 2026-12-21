@@ -29,16 +29,15 @@
     max-height: min(92vh, 900px);
     padding: 0;
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--radius-l);
     background: var(--panel);
     color: var(--text);
-    box-shadow: 0 20px 60px rgb(0 0 0 / 55%);
   }
   .ui-dialog.wide {
     width: min(96vw, 1040px);
   }
   .ui-dialog::backdrop {
-    background: rgb(6 9 13 / 70%);
+    background: rgb(14 32 39 / 75%);
   }
   .inner {
     padding: 18px 22px 22px;
@@ -51,8 +50,6 @@
   }
   h2 {
     margin: 0;
-    font: 600 1.45em 'Oswald', system-ui, sans-serif;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 1.8em;
   }
 </style>

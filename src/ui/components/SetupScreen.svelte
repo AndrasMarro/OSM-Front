@@ -200,18 +200,17 @@
     position: absolute;
     inset: 0;
     display: flex;
-    background: linear-gradient(90deg, rgb(6 9 13 / 85%) 0%, rgb(6 9 13 / 55%) 560px, rgb(6 9 13 / 0%) 900px);
     pointer-events: none;
   }
   .panel {
     display: flex;
     flex-direction: column;
-    width: min(100%, 600px);
+    width: var(--column);
     height: 100%;
     box-sizing: border-box;
     padding: 18px 22px 16px;
     border-right: 1px solid var(--line);
-    background: rgb(13 18 24 / 94%);
+    background: var(--panel);
     pointer-events: auto;
   }
   header {
@@ -221,9 +220,7 @@
   }
   h1 {
     margin: 0;
-    font: 600 1.8em 'Oswald', system-ui, sans-serif;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 2em;
   }
   .back {
     width: 40px;
@@ -236,7 +233,7 @@
     gap: 4px;
     margin: 14px 0 10px;
     padding: 4px;
-    border-radius: 12px;
+    border-radius: var(--radius);
     background: var(--bg);
   }
   .steps button {
@@ -247,23 +244,13 @@
     padding: 9px 4px;
     border: 0;
     background: transparent;
-    font: 500 0.95em 'Oswald', system-ui, sans-serif;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  .steps button.done {
-    color: var(--gold);
-  }
-  .steps button.on {
-    background: var(--panel-2);
-    color: var(--text);
-    box-shadow: inset 0 -2px 0 var(--gold);
+    font: 700 1.15em var(--font-display);
   }
   .note {
     display: flex;
     gap: 6px;
     margin: 0 0 8px;
-    color: var(--gold);
+    color: var(--muted);
   }
   .content {
     flex: 1;
@@ -276,10 +263,7 @@
     align-items: center;
     gap: 8px;
     margin: 16px 0 8px;
-    color: #c9d2dd;
-    font: 500 1.05em 'Oswald', system-ui, sans-serif;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 1.3em;
   }
   h2:first-child {
     margin-top: 4px;
@@ -293,12 +277,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    border-radius: 999px;
-    padding: 6px 14px;
-  }
-  .chips button[aria-selected='true'] {
-    border-color: var(--gold);
-    background: color-mix(in srgb, var(--gold) 14%, var(--panel-2));
+    padding: 6px 12px;
   }
   .grid {
     display: grid;
@@ -316,29 +295,7 @@
     justify-items: center;
     gap: 6px;
     padding: 14px 6px 10px;
-    border-radius: 12px;
-    font: 500 1em 'Oswald', system-ui, sans-serif;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .level.easy {
-    color: #7fd39a;
-  }
-  .level.normal {
-    color: #9fc6ff;
-  }
-  .level.hard {
-    color: #ffb36b;
-  }
-  .level.impossible {
-    color: #ff6b6b;
-  }
-  .level span {
-    color: var(--text);
-  }
-  .level[aria-checked='true'] {
-    border-color: currentColor;
-    background: color-mix(in srgb, currentColor 14%, var(--panel-2));
+    font: 700 1.15em var(--font-display);
   }
   .slider {
     display: grid;
@@ -352,18 +309,15 @@
   }
   .slider output {
     margin-left: auto;
-    color: var(--gold);
-    font: 600 1.2em 'Oswald', system-ui, sans-serif;
-  }
-  .slider input {
-    accent-color: var(--gold);
+    font: 700 1.3em var(--font-display);
+    font-variant-numeric: tabular-nums;
   }
   .segmented {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
     padding: 4px;
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--bg);
   }
   .segmented button {
@@ -372,11 +326,6 @@
     border: 0;
     background: transparent;
     white-space: nowrap;
-  }
-  .segmented button[aria-pressed='true'] {
-    background: var(--gold);
-    color: #1b1406;
-    font-weight: 700;
   }
   .toggles {
     display: grid;
@@ -405,11 +354,10 @@
   }
   footer progress {
     width: 100%;
-    accent-color: var(--gold);
   }
   .status {
     margin: 6px 0;
-    color: #cdd5df;
+    color: var(--muted);
   }
   .actions {
     display: flex;
@@ -423,13 +371,8 @@
   }
   .start {
     flex: 1;
-    padding: 13px;
-    border-color: #e0b84a !important;
-    background: linear-gradient(180deg, #ffd45e, #d9a72a) !important;
-    color: #1b1406 !important;
-    font: 600 1.2em 'Oswald', system-ui, sans-serif !important;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    padding: 12px;
+    font: 700 1.4em var(--font-display);
   }
   .muted {
     color: var(--muted);
@@ -445,15 +388,22 @@
     align-items: center;
     gap: 6px;
     margin: 0 0 12px;
-    color: var(--gold);
     font-weight: 600;
   }
   @media (max-width: 640px) {
     .levels {
       grid-template-columns: repeat(2, 1fr);
     }
-    .steps span {
-      display: none;
+    /* Only the step one is on keeps its label; the others keep it for screen readers. */
+    .steps {
+      grid-template-columns: repeat(4, auto);
+    }
+    .steps button:not(.on) span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
   }
 </style>

@@ -148,17 +148,14 @@
   .cats button {
     padding: 4px 12px;
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: var(--radius-l);
     background: var(--bg);
     color: var(--muted);
     cursor: pointer;
   }
-  .cats button.on {
-    border-color: var(--accent);
-    color: var(--text);
-  }
   .designer {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     min-width: 0;
   }
@@ -167,17 +164,12 @@
     grid-template-columns: 1fr 1fr;
     gap: 4px;
     padding: 4px;
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--bg);
   }
   .tabs button {
     border: 0;
     background: transparent;
-  }
-  .tabs button[aria-selected='true'] {
-    background: var(--panel-2);
-    color: var(--text);
-    box-shadow: 0 0 0 1px var(--line);
   }
   .search {
     width: 100%;
@@ -190,10 +182,7 @@
   h4 {
     margin: 10px 0 6px;
     color: var(--muted);
-    font-size: 0.8em;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 1.15em;
   }
   .presets {
     display: grid;
@@ -212,13 +201,17 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .on {
-    border-color: var(--accent) !important;
-    background: color-mix(in srgb, var(--accent) 16%, var(--panel-2)) !important;
+  .on:not([aria-selected]) {
+    border-color: var(--paper) !important;
+    background: var(--paper) !important;
+    color: var(--ink);
+  }
+  .on small {
+    color: var(--ink) !important;
   }
   details {
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius-l);
     background: var(--bg);
   }
   summary {
@@ -235,8 +228,8 @@
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: var(--accent);
-    font-size: 0.75em;
+    background: var(--line);
+    font-size: 12px;
   }
   .options {
     display: grid;
@@ -254,13 +247,13 @@
     overflow: hidden;
     max-width: 100%;
     color: var(--muted);
-    font-size: 0.72em;
+    font-size: 0.86em;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .colors {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
     gap: 6px;
     padding: 0 12px 12px;
   }
@@ -278,16 +271,12 @@
     display: flex;
     gap: 2px;
     padding: 3px;
-    border-radius: 9px;
+    border-radius: var(--radius);
     background: var(--panel);
   }
   .segmented button {
     padding: 5px 10px;
     border: 0;
     background: transparent;
-  }
-  .segmented button[aria-checked='true'] {
-    background: var(--accent);
-    color: #fff;
   }
 </style>

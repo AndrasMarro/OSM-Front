@@ -56,7 +56,7 @@
             <div><strong>{mine.games}</strong><small>Spiele</small></div>
             <div><strong>{mine.wins}</strong><small>Siege ({Math.round((100 * mine.wins) / mine.games)} %)</small></div>
             <div><strong>{mine.points}</strong><small>Punkte</small></div>
-            <div><strong>{mine.best_share.toFixed(1)} %</strong><small>größtes Reich</small></div>
+            <div><strong>{mine.best_share.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %</strong><small>größtes Reich</small></div>
           </div>
         {:else}
           <p class="muted">Noch keine Spiele – nach deinem ersten Spiel steht hier deine Bilanz.</p>
@@ -129,15 +129,14 @@
   }
   code {
     padding: 1px 8px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--bg);
-    color: var(--gold);
     font: 600 1.05em ui-monospace, monospace;
     letter-spacing: 0.08em;
   }
   h3 {
     margin: 18px 0 8px;
-    color: #b8c2cf;
+    color: var(--muted);
     font-size: 0.95em;
   }
   .stats {
@@ -148,7 +147,7 @@
   .stats div {
     display: grid;
     padding: 10px;
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--bg);
     text-align: center;
   }
@@ -173,7 +172,7 @@
     align-items: center;
     gap: 8px;
     padding: 5px 8px;
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: var(--panel-2);
   }
   .board li::before {

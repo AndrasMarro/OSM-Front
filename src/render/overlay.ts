@@ -343,7 +343,7 @@ function badge(id: string, icon: string, color: string, size: number, level: num
   if (art) c.drawImage(art, mid - r * 0.72, mid - r * 0.72, r * 1.44, r * 1.44);
   else {
     c.fillStyle = '#fff';
-    c.font = `${size}px system-ui, sans-serif`;
+    c.font = `${size}px Barlow, sans-serif`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(icon, mid, mid + 1);
@@ -366,7 +366,7 @@ function badge(id: string, icon: string, color: string, size: number, level: num
     c.strokeStyle = 'rgb(0 0 0 / 70%)';
     c.stroke();
     c.fillStyle = '#11161d';
-    c.font = '700 6.5px system-ui, sans-serif';
+    c.font = '700 6.5px Barlow, sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(ROMAN[level], sx, sy - 0.8);
@@ -471,7 +471,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
   };
   const caption = (text: string, x: number, y: number, color = '#fff', size = 12) => {
-    ctx.font = `600 ${size}px system-ui, sans-serif`;
+    ctx.font = `600 ${Math.max(12, size)}px Barlow, sans-serif`;
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgb(0 0 0 / 80%)';
     ctx.strokeText(text, x, y);
