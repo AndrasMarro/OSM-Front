@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { build } from './buildings';
 import { Game, NEUTRAL } from './game';
 import { mulberry32 } from './rng';
 import { Terrain } from './terrain';
@@ -186,5 +187,20 @@ describe('difficulty', () => {
     expect(normal).toBeLessThan(1200);
     expect(easy).toBeGreaterThanOrEqual(1200);
     expect(easy).toBeLessThan(2000);
+  });
+});
+
+describe('troop growth', () => {
+  it('is what one step adds below the cap, and negative above it', () => {
+    const g = world(30, 30);
+    const me = human(g, 15, 15);
+    run(g, 1); // the economy is in place
+    const grown = g.growthOf(me);
+    expect(grown).toBeGreaterThan(0);
+    const before = me.troops;
+    run(g, 1);
+    expect(me.troops).toBe(before + grown);
+    me.troops = g.maxTroops(me) * 2;
+    expect(g.growthOf(me)).toBeLessThan(0);
   });
 });
