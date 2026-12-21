@@ -31,6 +31,13 @@ alles andere im Browser prüfen – Desktop (1280 × 800) **und** Handy (390 × 
 - [ ] Zu schwache Landung: Meldung „Landung abgewehrt: X Mann gegen Y Verteidiger“.
 - [T] Landungen halten, 2×2-Feindinsel wird erobert, Inseln unter einer Zelle bleiben im Raster, Fang-Funktion.
 
+## Angriff und Rückzug
+
+- [ ] Angriff auf Nachbarn: links erscheint die Front; „Zurückziehen“ bringt 80 % der Truppen heim, aus freiem Land alle.
+- [ ] Hover über angreifbarem Nachbarland nennt Kosten je Feld und Reichweite; bei Pakt oder Bündnis nicht.
+- [ ] Handy: „Spiel starten“ reagiert auf Antippen; langes Tippen öffnet das Kontextmenü; Alarm verdeckt nichts.
+- [T] Rückzug: Verlust, ungültige Eingaben; Wachstumsanzeige; KI-Ausgaben.
+
 ## Seekampf
 
 - [ ] Transporter zielen (`t`): Route, Landering, „ETA … · … Mann“; Ziel tief im Landesinneren → rote Begründung.

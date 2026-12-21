@@ -224,6 +224,8 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
     schmales Land (Brücken), der erste Schritt aus einem Brückenkopf und Angriffe, die 6 Ticks lang nichts nahmen.
   - *Enklaven:* `smooth()` gibt nach jedem Kampf-Tick 1–2-Zellen-Taschen, die ganz von einer kämpfenden Fraktion
     (oder als freies Land von einer Fraktion) umschlossen sind, an den Umschließenden.
+- **Rückzug (`Game.retreat`, Kommando `retreat`):** beendet den eigenen Angriff auf ein Ziel. Aus freiem Land kommen alle
+  Truppen zurück, von einer Fraktion 80 % (`RETREAT_LOSS_PCT` = 20). Der Krieg bleibt bestehen.
 - **Truppen-Sammelpunkt:** ein Punkt auf eigenem Gebiet (Kommando `rally`); im Umkreis von 8 Zellen kostet
   eigenes Land den Angreifer 50 % mehr, solange der Punkt selbst gehalten wird.
 
@@ -233,6 +235,8 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
   Land oder die angeklickte Nachbarfraktion mit dem unten eingestellten Truppenanteil. Im Bau-/Zielmodus platziert
   bzw. feuert er. Auf eigenem Gebiet schließt er Menüs und wählt ein Gebäude an. Besteht ein Pakt oder Bündnis,
   greift der Linksklick **nicht** an – ein Vertragsbruch geht nur über das Radialmenü.
+- **Langes Tippen** (500 ms, höchstens 10 px Bewegung) wirkt auf Touch-Geräten wie der Rechtsklick; iOS sendet kein
+  `contextmenu`.
 - **Rechtsklick** öffnet am Mauszeiger das Radialmenü (`radial.ts`): auf eigenem Gebiet Bau-Rad, Sammelpunkt und
   stationierte Einheiten; auf fremdem Gebiet Bodenangriff, Schiffe, Luftwaffe, Raketen und das Diplomatie-Untermenü;
   auf Wasser Kriegsschiff und See-Invasion. Im Bau-/Zielmodus bricht er stattdessen den Modus ab.
@@ -269,7 +273,7 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
 - **Hausregeln (`Rules` in `game.ts`, `pack.rules`):** `startGold` (zusätzlich für jede Nation), `incomePct`, `growthPct`
   (für alle), `disabled` (Gebäude- oder Einheiten-IDs; Bau bzw. Start wird mit `disabled` abgelehnt). Reist mit dem Pack.
 - **Icons:** Material Symbols (`@material-symbols/svg-400`, nur die in `src/ui/icons.ts` gelisteten werden gebündelt),
-  Überschriften in Oswald (`@fontsource/oswald`). Keine Emojis in der Oberfläche.
+  Text in Barlow, Überschriften in Barlow Condensed (`@fontsource/…`). Keine Emojis in der Oberfläche.
 - **Gegnerzahl:** Der Regler setzt `pack.opponents`; `createGame` zählt nur wirklich gesetzte Nationen (eine Hauptstadt
   außerhalb der Ländermaske zählt nicht, die nächste rückt nach), Stämme zuerst benannte, dann zufällige. Im Raum stellt
   nur der Host ein; das Pack reist mit dem Start zu allen.
@@ -278,12 +282,19 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
   wenn die verlangte Aktion wirklich ausgeführt wurde. Läuft auf dem Balkan auf „Leicht“, nur im Einzelspiel;
   dort darf `main.ts` die Bühne direkt bereiten (Startgold, ein „Übungsstamm“ als Nachbar).
 - **Alarme:** oben mittig je Bedrohung ein Knopf mit Einheiten-Grafik, Countdown („30 s“, `etaTicks()`), Angreifer und
-  Mannstärke („LANDUNG von SCHWEDEN · 5.000 Mann“) und Richtungspfeil, das dringendste zuerst; unter 10 s kehrt sich
+  Mannstärke („Landung von Schweden · 5.000 Mann“) und Richtungspfeil, das dringendste zuerst; unter 10 s kehrt sich
   der Countdown um. Auf der Karte pulsiert ein roter Ring um alles, was auf den Spieler zuhält, mit Mann und Restzeit.
   Ein Klick zentriert die Karte auf die Front bzw. das Ziel.
+- **Laufende Angriffe (`Fronts.svelte`):** links unter der Hover-Zeile je Angriff Ziel, Truppen und „Zurückziehen“; ein
+  Klick auf den Namen fliegt zur Front. Handy: zwei Zeilen, der Rest hinter „+N weitere“.
+- **Prognose:** Die Hover-Zeile nennt auf angreifbarem Nachbarland Kosten je Feld (`Game.cost`) und wie viele Felder der
+  eingestellte Truppenanteil dort reicht – eine Schätzung aus dem Feld unter dem Zeiger.
 - **Angebote (`Offers.svelte`):** kleine Karten am rechten Rand über der Hotkey-Leiste – Flagge, Absender, Vertrag,
   Restzeit als Text und Balken, ✔/✕; höchstens drei, der Rest hinter „+N weitere“. Je Absender und Vertrag eine Karte,
   die beim Erneuern stehen bleibt (vorher wurde sie neu aufgebaut und schluckte Klicks). Ablehnen blendet nur aus.
+- **Look „Generalstabskarte“:** Farb-Tokens in `src/style.css` (`:root`): Petrol-Flächen, `--paper` für Ausgewähltes und
+  Hauptaktion, `--attack` nur für Angriff und Gefahr, `--gold` nur für Gold, `--troops` für Truppen, `--ok` für Land.
+  `src/render/basemap.ts` färbt die OSM-Basiskarte um, setzt deutsche Namen und blendet Ländernamen im Spiel ab.
 - **Grafik (`src/render/icons.ts`):** Gebäude und Einheiten als Vektorgrafiken in der Farbe des Besitzers – auf der
   Karte, in der Hotkey-Leiste, im Radialmenü und in den Alarmen. Stufen: Ring in Besitzerfarbe, Bronze, Silber, Gold
   (Stufe 4 doppelt und leuchtend) und ein Schild mit römischer Zahl.
@@ -378,8 +389,8 @@ läuft alles wie bisher aus dem `localStorage`.
 | `src/net/` | `lockstep.ts` (Host-Tick), `transport.ts` (Relay / trystero / BroadcastChannel), `lobby.ts` (Raum, Host, Namen, `parseRoom`), `account.ts` (Supabase: Anmeldung, Profil, Karten, Spiele, Rangliste, Freunde) |
 | `supabase/` | `schema.sql`: Tabellen, Sicht `leaderboard`, Zugriffsregeln – einmal im SQL-Editor von Supabase ausführen |
 | `src/osm/` | Terrain-Ableitung aus OSM-Kacheln und aus PNG-Masken; `countries.ts` (Ländermaske, Grenzlinien) |
-| `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `themes.ts` (Welten: Palette, Geländenamen, Boden), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost) |
-| `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, Dialog, Karten-Editor), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (Web-Audio-Effekte), `tutorial.ts` (Zustandsautomat des Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
+| `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `themes.ts` (Welten: Palette, Geländenamen, Boden), `basemap.ts` (Farben und Namen der Basiskarte), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost) |
+| `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, laufende Angriffe, Dialog, Karten-Editor), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (Web-Audio-Effekte), `tutorial.ts` (Zustandsautomat des Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
 | `src/main.ts` | Karte, Start-Bildschirm, Lobby, HUD, Maus- und Tastensteuerung, Radialmenü, Tutorial-Führung, Alarme, Angebote, Spielschleife |
 | `.claude/commands/` | Projekt-Skills: `/verify` (Tests, Build, Browser, Doku, Commit) und `/add-content` (neue Gebäude/Einheiten/Karten) |
 
@@ -822,7 +833,17 @@ Bekannte Grenzen nach Version 1.7:
 - [x] **„Zum Hauptmenü“:** warf einen Fehler am entfernten `#offers`-Element und führt jetzt zum Startbildschirm
       (im Mehrspieler-Raum zurück in den Raum).
 
-Bekannte Grenzen nach Version 1.8: siehe `docs/TODO.md`.
+### Nach 1.8 – Generalstabskarte, Rückzug, KI-Ausgaben (noch nicht veröffentlicht)
+
+- [x] **Neuer Look** über Tokens und `basemap.ts`; Titelbildschirm neu aufgebaut.
+- [x] **Rückzug, Prognose, Übersicht der Angriffe**; `Game.growthOf()` liefert das reine Truppenwachstum für das HUD und
+      wird von `step()` selbst benutzt.
+- [x] **KI-Ausgaben** (`develop()` in `ai.ts`): ab `BIG_NATION` = 1400 Zellen kommt zuerst je ein Gebäude jeder Art, die der
+      Nation noch fehlt; sonst gilt die Reihenfolge von `NATION_WISHES`. „Billigstes zuerst“ halbierte die Städte und
+      machte „Unmöglich“ zu schwach (`impossible.test.ts`).
+- [x] **Handy:** Quellenangabe eingeklappt, Uhr und Rangliste beginnen unter Tempo-Leiste und Alarmen (`--top`).
+
+Bekannte Grenzen: siehe `docs/TODO.md`.
 
 ## Welten (Themes): eine neue Welt hinzufügen
 
