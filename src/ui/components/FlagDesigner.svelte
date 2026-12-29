@@ -4,6 +4,7 @@
   import { flagUrl } from '../../render/flag-library';
   import ColorPicker from './ColorPicker.svelte';
   import FlagView from './FlagView.svelte';
+  import Icon from './Icon.svelte';
 
   /**
    * The flag in layers: a library flag, or a field (pattern and three colours), a second layer on top
@@ -29,11 +30,16 @@
     colors[i] = c;
     set({ colors });
   };
-  // Only presets with a real picture are offered; a category without any disappears.
-  const available = NATION_PRESETS.filter((p) => flagUrl(p.id));
+  // Only presets with a real picture are offered; a category without any disappears. States, regions and
+  // historic realms are listed alphabetically, the others in the list's own order.
+  const SORTED: NationPreset['category'][] = ['modern', 'region', 'historic'];
+  const byName = (a: NationPreset, b: NationPreset) => a.name.localeCompare(b.name, 'de');
+  const all = NATION_PRESETS.filter((p) => flagUrl(p.id));
+  const available = [...SORTED.flatMap((c) => all.filter((p) => p.category === c).sort(byName)), ...all.filter((p) => !SORTED.includes(p.category))];
   const CATEGORIES = (
     [
       ['modern', 'Heute'],
+      ['region', 'Regionen'],
       ['historic', 'Historisch'],
       ['ancient', 'Antike'],
       ['fantasy', 'Fantasy'],
@@ -43,7 +49,8 @@
   // svelte-ignore state_referenced_locally
   let category = $state<NationPreset['category']>(own0 ?? CATEGORIES[0]?.[0] ?? 'modern');
   // A search looks through every category; without one the chosen category is shown.
-  const presets = $derived(available.filter((p) => (query.trim() ? p.name.toLowerCase().includes(query.trim().toLowerCase()) : p.category === category)));
+  const needle = $derived(query.trim().toLocaleLowerCase('de'));
+  const presets = $derived(available.filter((p) => (needle ? p.name.toLocaleLowerCase('de').includes(needle) : p.category === category)));
   const groups = $derived(CATEGORIES.map(([id, label]) => [label, presets.filter((p) => p.category === id)] as const));
 </script>
 
@@ -54,30 +61,42 @@
   </div>
 
   {#if tab === 'library'}
-    <input class="search" type="search" placeholder="Staat, Reich oder Kolonie suchen …" bind:value={query} aria-label="Vorlage suchen" />
-    {#if !query.trim()}
+    <input class="search" type="search" placeholder="Staat, Region oder Reich suchen …" bind:value={query} aria-label="Vorlage suchen" />
+    {#if needle}
+      <p class="count" role="status">{presets.length === 1 ? '1 Treffer' : `${presets.length} Treffer`}</p>
+    {:else}
       <div class="cats" role="tablist" aria-label="Kategorie">
         {#each CATEGORIES as [id, label] (id)}
           <button type="button" role="tab" class:on={category === id} aria-selected={category === id} onclick={() => (category = id)}>{label}</button>
         {/each}
       </div>
     {/if}
-    <div class="library">
+    <div class="scroll">
       {#each groups as [label, list] (label)}
         {#if list.length}
-          <h4>{label}</h4>
+          {#if needle}<h4>{label}</h4>{/if}
           <div class="presets">
             {#each list as p (p.id)}
-              <button type="button" class="preset" class:on={flag.preset === p.id} onclick={() => onpreset(p)}>
-                <FlagView flag={{ ...own, preset: p.id }} width={54} />
+              <button type="button" class="preset" aria-pressed={flag.preset === p.id} onclick={() => onpreset(p)}>
+                <img src={flagUrl(p.id)} alt="" loading="lazy" decoding="async" />
                 <span>{p.name}</span>
               </button>
             {/each}
           </div>
         {/if}
+      {:else}
+        <p class="count">Keine Flagge verfügbar.</p>
       {/each}
+      {#if needle && !presets.length}
+        <div class="empty">
+          <Icon name="search" size="2.4em" />
+          <p>Keine Flagge passt zu „{query.trim()}“.</p>
+          <button type="button" onclick={() => (query = '')}>Suche leeren</button>
+        </div>
+      {/if}
     </div>
   {:else}
+    <div class="scroll own">
     <details open>
       <summary><span>1</span> Grundmuster und Farben</summary>
       <div class="options">
@@ -136,6 +155,7 @@
         </div>
       {/if}
     </details>
+    </div>
   {/if}
 </div>
 
@@ -154,10 +174,49 @@
     cursor: pointer;
   }
   .designer {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 10px;
+    height: 100%;
     min-width: 0;
+  }
+  .designer > * {
+    flex: none;
+  }
+  /* The only part that scrolls, down to the bottom edge of the dialog. */
+  .designer > .scroll {
+    flex: 1;
+    min-height: 0;
+    padding: 2px 6px 2px 2px;
+    overflow-y: auto;
+  }
+  .own {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .own details {
+    flex: none;
+  }
+  .count {
+    margin: 0;
+    color: var(--muted);
+  }
+  .empty {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 40px 16px;
+    color: var(--muted);
+    text-align: center;
+  }
+  .empty p {
+    margin: 0;
+  }
+  @media (max-width: 760px) {
+    .designer > .scroll {
+      overflow: visible;
+    }
   }
   .tabs {
     display: grid;
@@ -174,11 +233,6 @@
   .search {
     width: 100%;
   }
-  .library {
-    max-height: 430px;
-    overflow-y: auto;
-    padding-right: 4px;
-  }
   h4 {
     margin: 10px 0 6px;
     color: var(--muted);
@@ -186,20 +240,38 @@
   }
   .presets {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 8px;
   }
   .preset {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 8px 5px 5px;
-    text-align: left;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    align-content: start;
+    justify-items: center;
+    gap: 6px;
+    padding: 7px;
+    text-align: center;
+    /* Three hundred flags: those out of sight are neither laid out nor painted. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 132px;
+  }
+  .preset img {
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+    border-radius: var(--radius);
+    box-shadow: 0 0 0 1px var(--line);
   }
   .preset span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.2;
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+  .preset[aria-pressed='true'] {
+    border-color: var(--paper);
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--paper);
   }
   .on:not([aria-selected]) {
     border-color: var(--paper) !important;
@@ -239,17 +311,18 @@
   }
   .option {
     display: grid;
+    align-content: start;
     justify-items: center;
     gap: 4px;
     padding: 6px 4px;
   }
   .option small {
-    overflow: hidden;
     max-width: 100%;
     color: var(--muted);
     font-size: 0.86em;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.15;
+    overflow-wrap: break-word;
+    hyphens: auto;
   }
   .colors {
     display: grid;

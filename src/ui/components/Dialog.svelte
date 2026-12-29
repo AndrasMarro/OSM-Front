@@ -2,7 +2,8 @@
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
 
-  let { open, title, onclose, wide = false, children }: { open: boolean; title: string; onclose: () => void; wide?: boolean; children: Snippet } = $props();
+  /** `tall`: a fixed large size; header and footer stay put and the content fills the space between. */
+  let { open, title, onclose, wide = false, tall = false, footer, children }: { open: boolean; title: string; onclose: () => void; wide?: boolean; tall?: boolean; footer?: Snippet; children: Snippet } = $props();
   let el: HTMLDialogElement;
   $effect(() => {
     if (open && !el.open) el.showModal();
@@ -12,13 +13,14 @@
 
 <!-- A click on the backdrop (the dialog element itself, outside its content) closes it. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={el} class="ui-dialog" class:wide {onclose} onclick={(e) => e.target === el && onclose()} aria-label={title}>
+<dialog bind:this={el} class="ui-dialog" class:wide class:tall {onclose} onclick={(e) => e.target === el && onclose()} aria-label={title}>
   <div class="inner">
     <header>
       <h2>{title}</h2>
       <button type="button" class="ghost icon" aria-label="Schließen" onclick={onclose}><Icon name="close" size="1.3em" /></button>
     </header>
-    {@render children()}
+    <div class="body">{@render children()}</div>
+    {#if footer}<footer>{@render footer()}</footer>{/if}
   </div>
 </dialog>
 
@@ -35,6 +37,31 @@
   }
   .ui-dialog.wide {
     width: min(96vw, 1040px);
+  }
+  .ui-dialog.tall {
+    width: min(1180px, 94vw);
+    height: min(860px, 92vh);
+    height: min(860px, 92dvh);
+    max-height: none;
+    overflow: hidden;
+  }
+  .tall .inner {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    box-sizing: border-box;
+    padding-bottom: 14px;
+  }
+  .tall .body {
+    flex: 1;
+    min-height: 0;
+  }
+  footer {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 12px;
+    margin-top: 12px;
+    border-top: 1px solid var(--line);
   }
   .ui-dialog::backdrop {
     background: rgb(14 32 39 / 75%);

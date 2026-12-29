@@ -1,23 +1,28 @@
 <script lang="ts">
   import { doctrineRegistry, sanitizeNation, type Flag } from '../../core/nation';
   import { applyPreset, type NationPreset } from '../../core/nation-presets';
+  import { DOCTRINE_ICON } from '../icons';
   import { actions, ui } from '../store.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import Dialog from './Dialog.svelte';
+  import DoctrineDialog from './DoctrineDialog.svelte';
   import FlagDesigner from './FlagDesigner.svelte';
   import FlagView from './FlagView.svelte';
+  import Icon from './Icon.svelte';
 
   const n = $derived(ui.nation);
   const update = (patch: object) => actions.setNation(sanitizeNation({ ...$state.snapshot(ui.nation), ...patch }));
   const setFlag = (flag: Flag) => update({ flag });
   const usePreset = (p: NationPreset) => actions.setNation(applyPreset(p, $state.snapshot(ui.nation)));
+  const doctrine = $derived(doctrineRegistry.get(n.doctrine));
+  let choosing = $state(false);
 </script>
 
-<Dialog open={ui.dialog === 'nation'} title="Deine Nation" wide onclose={() => (ui.dialog = null)}>
+<Dialog open={ui.dialog === 'nation'} title="Deine Nation" tall onclose={() => (ui.dialog = null)}>
   <div class="layout">
     <section class="identity">
       <div class="preview" style:--nation={n.primary}>
-        <FlagView flag={n.flag} width={210} title="Deine Flagge" />
+        <FlagView flag={n.flag} width={180} title="Deine Flagge" />
         <strong>{n.name}</strong>
         <span>Herrscher: {n.ruler}</span>
       </div>
@@ -27,52 +32,66 @@
         <ColorPicker label="Gebietsfarbe" bind:value={() => n.primary, (primary) => update({ primary })} />
         <ColorPicker label="Grenzfarbe" bind:value={() => n.secondary, (secondary) => update({ secondary })} />
       </div>
-      <fieldset>
-        <legend>Doktrin</legend>
-        {#each doctrineRegistry.list() as d (d.id)}
-          <label class="doctrine" class:on={n.doctrine === d.id}>
-            <input type="radio" name="doctrine" value={d.id} checked={n.doctrine === d.id} onchange={() => update({ doctrine: d.id })} />
-            <strong>{d.name}</strong>
-            <small>{d.text}</small>
-          </label>
-        {/each}
-      </fieldset>
+      <div class="field">
+        <span>Doktrin</span>
+        <button type="button" class="doctrine" aria-haspopup="dialog" aria-label="Doktrin wählen, gewählt: {doctrine?.name}" onclick={() => (choosing = true)}>
+          <Icon name={DOCTRINE_ICON[n.doctrine] ?? 'flag'} size="2em" />
+          <span class="text"><strong>{doctrine?.name}</strong><small>{doctrine?.text}</small></span>
+          <Icon name="arrow_forward" />
+        </button>
+      </div>
     </section>
-    <section>
+    <section class="flags">
       <FlagDesigner flag={n.flag} onchange={setFlag} onpreset={usePreset} />
     </section>
   </div>
-  <div class="actions">
-    <button type="button" class="primary" onclick={() => (ui.dialog = null)}>Fertig</button>
-  </div>
+  {#snippet footer()}
+    <button type="button" class="primary done" onclick={() => (ui.dialog = null)}><Icon name="check" /> Fertig</button>
+  {/snippet}
 </Dialog>
+<DoctrineDialog
+  open={choosing && ui.dialog === 'nation'}
+  value={n.doctrine}
+  onpick={(id) => {
+    update({ doctrine: id });
+    choosing = false;
+  }}
+  onclose={() => (choosing = false)}
+/>
 
 <style>
   .layout {
     display: grid;
     grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 20px;
-    align-items: start;
+    height: 100%;
   }
   section {
     min-width: 0;
+    min-height: 0;
   }
   .identity {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 10px;
+    /* Only on a window too low for it; at the usual sizes everything fits. */
+    overflow-y: auto;
+  }
+  .identity > * {
+    flex: none;
   }
   .preview {
     display: grid;
     justify-items: center;
     gap: 4px;
-    padding: 16px;
+    padding: 14px;
     border-radius: var(--radius);
     background: var(--bg);
     border-bottom: 4px solid var(--nation);
   }
   .preview strong {
-    margin-top: 8px;
+    margin-top: 6px;
     font-size: 1.2em;
     text-align: center;
     overflow-wrap: anywhere;
@@ -80,7 +99,8 @@
   .preview span {
     color: var(--muted);
   }
-  label {
+  label,
+  .field {
     display: grid;
     gap: 4px;
     color: var(--muted);
@@ -90,56 +110,37 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  fieldset {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  legend {
-    grid-column: 1 / -1;
-    margin-bottom: 6px;
-    color: var(--muted);
-  }
   .doctrine {
-    position: relative;
-    gap: 2px;
-    padding: 8px 10px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--bg);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    text-align: left;
     color: var(--text);
-    cursor: pointer;
   }
-  .doctrine input {
-    position: absolute;
-    opacity: 0;
-  }
-  .doctrine:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
+  .doctrine .text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
   }
   .doctrine small {
     color: var(--muted);
-    font-size: 0.82em;
   }
-  .doctrine.on {
-    border-color: var(--paper);
-    background: var(--paper);
-    color: var(--ink);
-  }
-  .doctrine.on small {
-    color: var(--ink);
-  }
-  .actions {
+  .done {
     display: flex;
-    justify-content: flex-end;
-    margin-top: 16px;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 28px;
   }
   @media (max-width: 760px) {
+    /* One column, one scrollbar. */
     .layout {
-      grid-template-columns: minmax(0, 1fr);
+      display: block;
+      overflow-y: auto;
+    }
+    .identity {
+      margin-bottom: 16px;
+      overflow: visible;
     }
   }
 </style>

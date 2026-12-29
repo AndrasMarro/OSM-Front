@@ -4,13 +4,16 @@
  */
 // prettier-ignore
 const files = import.meta.glob<string>(
-  '/node_modules/@material-symbols/svg-400/rounded/{account_balance,public,groups,school,flag,tune,swords,map,military_tech,skull,settings,arrow_back,arrow_forward,play_arrow,person,logout,add,close,check,content_copy,link,group_add,search,volume_up,help,download,home,paid,trending_up,block,rocket_launch,factory,castle,anchor,flight,radar,location_city,shield,bolt,account_circle,handshake,trophy,info,edit,menu,pause,restart_alt,upload,delete,crop_free,landscape,hub,stars,coronavirus,explosion,upgrade,shield_with_heart,volunteer_activism,do_not_disturb_on,undo,mail,favorite,balance,brush,format_color_fill,redo,save,fact_check,location_on,zoom_in,zoom_out,fit_screen,speed,crown,diversity_3,timer,view_module,target}.svg',
+  '/node_modules/@material-symbols/svg-400/rounded/{account_balance,public,groups,school,flag,tune,swords,map,military_tech,skull,settings,arrow_back,arrow_forward,play_arrow,person,logout,add,close,check,content_copy,link,group_add,search,volume_up,help,download,home,paid,trending_up,block,rocket_launch,factory,castle,anchor,flight,radar,location_city,shield,bolt,account_circle,handshake,trophy,info,edit,menu,pause,restart_alt,upload,delete,crop_free,landscape,hub,stars,coronavirus,explosion,upgrade,shield_with_heart,volunteer_activism,do_not_disturb_on,undo,mail,favorite,balance,brush,format_color_fill,redo,save,fact_check,location_on,zoom_in,zoom_out,fit_screen,speed,crown,diversity_3,timer,view_module,target,casino,stadia_controller}.svg',
   { query: '?raw', import: 'default', eager: true },
 );
 const SVG: Record<string, string> = {};
 for (const [path, svg] of Object.entries(files)) {
   SVG[path.slice(path.lastIndexOf('/') + 1, -4)] = svg.replace(/width="48" height="48"/, 'width="1em" height="1em" fill="currentColor" aria-hidden="true"');
 }
+
+/** One symbol per doctrine, for the title screen and the doctrine picker. */
+export const DOCTRINE_ICON: Record<string, string> = { industry: 'factory', navy: 'anchor', fortress: 'castle', expansion: 'trending_up', airpower: 'flight', missile: 'rocket_launch', trade: 'handshake' };
 
 export type IconName = keyof typeof SVG & string;
 export const icon = (name: string): string => SVG[name] ?? '';
