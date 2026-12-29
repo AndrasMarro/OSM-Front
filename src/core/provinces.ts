@@ -1,6 +1,7 @@
 import type { OrderResult } from './buildings';
 import type { Faction } from './faction';
 import type { Game } from './game';
+import { mulberry32 } from './rng';
 import { isLand, Terrain } from './terrain';
 
 /**
@@ -13,9 +14,8 @@ export const ROUND_TICKS = 300;
 /** Troops of a nation's first province, and what it may place in the first round. */
 export const START_TROOPS = 5;
 export const START_RESERVE = 3;
-/** Provinces under this many cells are merged into their largest neighbour; islands under MIN_ISLAND stay unownable. */
-const MIN_PROVINCE = 30;
-const MIN_ISLAND = 12;
+/** Provinces under this share of the mean province size are merged into their largest neighbour; islands that small stay unownable. */
+const MIN_SHARE = 0.25;
 /** Two coasts this many water cells apart (or fewer) are linked by sea. */
 const SEA_LINK = 10;
 
@@ -76,15 +76,20 @@ export function buildProvinces(g: Game): ProvinceMap {
     compSize.push(tail);
   }
 
-  // Seeds on a regular grid, each at the land cell nearest its grid point; then one flood from all of them.
-  const target = clamp(Math.round(g.landCells / 900), 24, 160);
+  // Seeds on a jittered grid (so provinces are irregular, not squares), each at the land cell nearest its point; then
+  // one flood from all of them. Few, large provinces: a board of a few dozen, not hundreds.
+  const target = clamp(Math.round(g.landCells / 3000), 16, 64);
   const step = Math.sqrt(g.landCells / target);
+  const minSize = Math.max(12, Math.floor((g.landCells / target) * MIN_SHARE));
+  const jitter = mulberry32(w * 7919 + h * 104729 + g.landCells);
   const cp = new Int32Array(n).fill(-1);
   let count = 0;
   let tail = 0;
   for (let gy = step / 2; gy < h; gy += step) {
     for (let gx = step / 2; gx < w; gx += step) {
-      const c = g.nearest(Math.floor(gy) * w + Math.floor(gx), Math.ceil(step / 2), (x) => land(x) && cp[x] < 0);
+      const jx = clamp(Math.floor(gx + (jitter() - 0.5) * step * 0.8), 0, w - 1);
+      const jy = clamp(Math.floor(gy + (jitter() - 0.5) * step * 0.8), 0, h - 1);
+      const c = g.nearest(jy * w + jx, Math.ceil(step / 2), (x) => land(x) && cp[x] < 0);
       if (c >= 0) {
         cp[c] = count++;
         queue[tail++] = c;
@@ -100,7 +105,7 @@ export function buildProvinces(g: Game): ProvinceMap {
   // A land mass without a seed becomes one province of its own, if it is big enough.
   const own = new Map<number, number>();
   for (let c = 0; c < n; c++) {
-    if (cp[c] >= 0 || !land(c) || seeded.has(comp[c]) || compSize[comp[c]] < MIN_ISLAND) continue;
+    if (cp[c] >= 0 || !land(c) || seeded.has(comp[c]) || compSize[comp[c]] < minSize) continue;
     if (!own.has(comp[c])) own.set(comp[c], count++);
     cp[c] = own.get(comp[c])!;
   }
@@ -113,7 +118,7 @@ export function buildProvinces(g: Game): ProvinceMap {
   const gone = new Array<boolean>(count).fill(false);
   for (;;) {
     let small = -1;
-    for (let i = 0; i < count; i++) if (!gone[i] && size[i] < MIN_PROVINCE && adj[i].size > 0 && (small < 0 || size[i] < size[small])) small = i;
+    for (let i = 0; i < count; i++) if (!gone[i] && size[i] < minSize && adj[i].size > 0 && (small < 0 || size[i] < size[small])) small = i;
     if (small < 0) break;
     let big = -1;
     for (const m of [...adj[small]].sort((a, b) => a - b)) if (big < 0 || size[m] > size[big]) big = m;
@@ -129,7 +134,7 @@ export function buildProvinces(g: Game): ProvinceMap {
   // Compact ids; what is still tiny (a lone island) stays free.
   const newId = new Array<number>(count).fill(-1);
   let total = 0;
-  for (let i = 0; i < count; i++) if (!gone[i] && size[i] >= MIN_ISLAND) newId[i] = total++;
+  for (let i = 0; i < count; i++) if (!gone[i] && size[i] >= minSize) newId[i] = total++;
   const root = (i: number): number => (gone[i] ? root(into[i]) : i);
   const provinces: Province[] = Array.from({ length: total }, (_, id) => ({ id, name: `Provinz ${id + 1}`, cells: [], label: 0, region: 0, neighbors: [], sea: [], owner: 0, troops: 0 }));
   for (let c = 0; c < n; c++) {

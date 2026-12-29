@@ -6,11 +6,11 @@ import { Terrain } from './terrain';
 import { at, human, run, world } from './testkit';
 
 const rules = { mode: 'provinces' as const };
-/** 46 columns of mainland, a 4-cell strait, a 5x5 island, a 2x2 island and a single cell. */
+/** 46 columns of mainland, a 4-cell strait, a 6x6 island, a 2x2 island and a single cell. */
 const archipelago = (gap = 4) => (x: number, y: number) => {
   if (x < 46) return Terrain.PLAINS;
   const ix = x - 46 - gap;
-  if (ix >= 0 && ix < 5 && y >= 5 && y < 10) return Terrain.PLAINS;
+  if (ix >= 0 && ix < 6 && y >= 5 && y < 11) return Terrain.PLAINS;
   if (x >= 56 && x < 58 && y >= 20 && y < 22) return Terrain.PLAINS;
   if (x === 58 && y === 30) return Terrain.PLAINS;
   return Terrain.WATER;
@@ -28,7 +28,7 @@ describe('province map', () => {
       const tiny = (x >= 56 && y >= 20 && y < 22) || (x === 58 && y === 30);
       expect(cp[c] >= 0, `cell ${x},${y}`).toBe(land && !tiny);
     }
-    expect(provinces.length).toBeGreaterThanOrEqual(24);
+    expect(provinces.length).toBeGreaterThanOrEqual(16);
     for (const p of provinces) {
       expect(p.cells.length).toBeGreaterThanOrEqual(12);
       expect(cp[p.label]).toBe(p.id);
@@ -36,7 +36,7 @@ describe('province map', () => {
       expect(p.troops).toBeLessThanOrEqual(3);
     }
     const island = cp[at(g, 52, 7)];
-    expect(provinces[island].cells.length).toBe(25);
+    expect(provinces[island].cells.length).toBe(36);
     expect(cp[at(g, 10, 10)]).not.toBe(island);
   });
 
