@@ -45,6 +45,8 @@ export interface Ghost {
   links: number[];
   /** Sea route preview of a ship order: the water cells to sail and the shore cell the troops land on (-1: none). */
   route?: { path: number[] | null; landing: number };
+  /** Faction outlined as a whole: the victim a MIRV is aimed at. */
+  nation?: number;
 }
 
 /**
@@ -412,6 +414,111 @@ export function frontOf(game: Game, atk: Attack): { cells: number[]; centre: num
   return { cells, centre };
 }
 
+/** The highlighted nation as a picture of the grid, one pixel per cell; repainted about once a second. */
+let nationCanvas: HTMLCanvasElement | null = null;
+let nationPixels: ImageData | null = null;
+let nationKey = '';
+let nationGame: Game | null = null;
+function nationMask(game: Game, id: number): HTMLCanvasElement {
+  const { width: w, height: h, owner } = game;
+  const canvas = (nationCanvas ??= document.createElement('canvas'));
+  const key = `${id}:${Math.floor(game.tick / 10)}`;
+  if (key === nationKey && game === nationGame) return canvas;
+  nationKey = key;
+  nationGame = game;
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+    nationPixels = null;
+  }
+  const g = canvas.getContext('2d')!;
+  nationPixels ??= g.createImageData(w, h);
+  const px = new Uint32Array(nationPixels.data.buffer);
+  for (let c = 0; c < px.length; c++) {
+    if (owner[c] !== id) {
+      px[c] = 0;
+      continue;
+    }
+    const x = c % w;
+    const edge = x === 0 || x === w - 1 || owner[c - 1] !== id || owner[c + 1] !== id || owner[c - w] !== id || owner[c + w] !== id;
+    // Little-endian ABGR: a solid red outline around a light red field.
+    px[c] = edge ? 0xff3c50ff : 0x663c50ff;
+  }
+  g.putImageData(nationPixels, 0, 0);
+  return canvas;
+}
+
+/** The last cell a unit's straight flight is drawn from, towards where it is now: a streak `length` pixels long at most. */
+function tailOf(from: { x: number; y: number }, to: { x: number; y: number }, length: number): { x: number; y: number } {
+  const dx = from.x - to.x;
+  const dy = from.y - to.y;
+  const k = Math.min(1, length / (Math.hypot(dx, dy) || 1));
+  return { x: to.x + dx * k, y: to.y + dy * k };
+}
+
+/** A MIRV carrier: a long smoke trail back towards the silo, a flickering flame and the big missile itself. */
+function drawCarrier(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null, from: { x: number; y: number }, p: { x: number; y: number }, ahead: { x: number; y: number }, now: number): void {
+  const heading = Math.atan2(ahead.y - p.y, ahead.x - p.x);
+  const tail = tailOf(from, p, 280);
+  const smoke = ctx.createLinearGradient(tail.x, tail.y, p.x, p.y);
+  smoke.addColorStop(0, 'rgb(110 118 130 / 0%)');
+  smoke.addColorStop(1, 'rgb(120 128 140 / 80%)');
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = smoke;
+  ctx.beginPath();
+  ctx.moveTo(tail.x, tail.y);
+  ctx.lineTo(p.x, p.y);
+  ctx.lineWidth = 9;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgb(240 243 246 / 55%)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  // Puffs that swell and thin out the older they are; they stand still while the missile moves on.
+  const length = Math.hypot(p.x - tail.x, p.y - tail.y);
+  const travelled = Math.hypot(p.x - from.x, p.y - from.y);
+  for (let d = 26 + (travelled % 18); d < length; d += 18) {
+    const k = d / length;
+    ctx.fillStyle = `rgb(150 157 168 / ${0.6 * (1 - k)})`;
+    ctx.beginPath();
+    ctx.arc(p.x + ((tail.x - p.x) * d) / length, p.y + ((tail.y - p.y) * d) / length, 4 + 8 * k, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.translate(p.x, p.y);
+  ctx.rotate(heading);
+  const flame = 18 + 6 * Math.sin(now / 40) + 3 * Math.sin(now / 17);
+  for (const [color, size] of [['rgb(255 122 40 / 90%)', 1], ['rgb(255 236 170)', 0.55]] as const) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(-24, -6 * size);
+    ctx.lineTo(-24 - flame * size, 0);
+    ctx.lineTo(-24, 6 * size);
+    ctx.fill();
+  }
+  if (art) ctx.drawImage(art, -36, -36, 72, 72);
+  ctx.restore();
+}
+
+/** One warhead on re-entry: a thin bright streak and a glowing head. Plain strokes, so two dozen cost next to nothing. */
+function drawWarhead(ctx: CanvasRenderingContext2D, from: { x: number; y: number }, p: { x: number; y: number }): void {
+  ctx.lineCap = 'round';
+  for (const [length, width, color] of [[70, 4, 'rgb(255 120 40 / 25%)'], [44, 2.2, 'rgb(255 180 90 / 70%)'], [18, 1.6, 'rgb(255 244 214)']] as const) {
+    const tail = tailOf(from, p, length);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(tail.x, tail.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  }
+  for (const [radius, color] of [[6.5, 'rgb(255 90 30 / 40%)'], [3.4, 'rgb(255 178 70)'], [1.6, '#fff']] as const) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 /** Land masses smaller than this get a ring when a cell is too small to see them. */
 const SMALL_ISLAND = 12;
 const RING_BELOW_CELL_PX = 4;
@@ -523,10 +630,35 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     }
   }
 
+  if (ghost?.nation !== undefined) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.75 + 0.25 * pulse;
+    ctx.drawImage(nationMask(game, ghost.nation), corner.x, corner.y, w * kx, game.height * ky);
+    ctx.restore();
+    // A circle round the whole nation, big enough that a tiny one is not lost under the cursor.
+    const f = game.factions[ghost.nation];
+    ring(at((f.minX + f.maxX) / 2, (f.minY + f.maxY) / 2), Math.max(34, (Math.hypot((f.maxX - f.minX) * kx, (f.maxY - f.minY) * ky) / 2) + 8));
+    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgb(255 80 60)';
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
   // Where a bomb or missile will come down: a blinking danger zone from the moment it is under way.
   for (const u of game.units) {
     if (!u.def.blast || u.path) continue;
     const p = ofCell(u.to);
+    // Two dozen warheads: a small mark each, not two dozen blinking zones.
+    if (u.def.id === 'Warhead') {
+      if (!visible(p)) continue;
+      ring(p, Math.max(3, u.def.blast.radius * cellPx));
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = `rgb(255 80 60 / ${0.35 + 0.35 * pulse})`;
+      ctx.stroke();
+      continue;
+    }
     const r = Math.max(8, u.def.blast.radius * cellPx);
     if (!visible(p, r)) continue;
     ring(p, r);
@@ -678,12 +810,30 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
   }
   trackFrame++;
   const alpha = Math.min(1, Math.max(0, view.alpha ?? 1));
+  /** Where warheads have just separated from their carrier: one flash for all of them. */
+  let flashFrom = -1;
   for (const u of game.units) {
     const g = glide(game, u, alpha);
     const p = at(g.x, g.y);
     const end = ofCell(u.path ? u.path[u.path.length - 1] : u.to);
     if (!visible(p, 200) && !visible(end, 200)) continue;
     const color = rgb(u.owner);
+    if (u.def.id === 'Warhead') {
+      const from = ofCell(u.from);
+      drawWarhead(ctx, from, p);
+      const age = (u.progress + alpha) / 9;
+      if (age < 1 && u.from !== flashFrom) {
+        flashFrom = u.from;
+        ctx.fillStyle = `rgb(255 250 225 / ${0.9 * (1 - age)})`;
+        ring(from, 8 + 34 * age);
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = `rgb(255 190 90 / ${1 - age})`;
+        ring(from, 14 + 60 * age);
+        ctx.stroke();
+      }
+      continue;
+    }
     // The patrol area of a picked or hovered own warship, and a line to the ship it chases.
     if (u.owner === me && u.def.guns && u.centre >= 0 && (u.id === view.ship || (view.hover !== undefined && view.hover >= 0 && Math.abs(u.x - (view.hover % w)) <= 2 && Math.abs(u.y - Math.floor(view.hover / w)) <= 2))) {
       const c = ofCell(u.centre);
@@ -745,6 +895,11 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ctx.strokeStyle = `rgb(255 70 50 / ${0.55 + 0.45 * pulse})`;
       ctx.stroke();
     }
+    if (u.def.mirv) {
+      drawCarrier(ctx, unitImage(u.def.id, hexOf(color)), ofCell(u.from), p, ahead, now);
+      if (incoming) caption(`MIRV · ${Math.ceil(etaTicks(u) / 10)} s`, p.x, p.y - 30, '#ff8a7a', 13);
+      continue;
+    }
     ctx.save();
     ctx.translate(p.x, p.y);
     if (ahead.x !== p.x || ahead.y !== p.y) ctx.rotate(Math.atan2(ahead.y - p.y, ahead.x - p.x));
@@ -803,6 +958,12 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     ctx.lineWidth = 2;
     ctx.strokeStyle = `rgb(${color} / ${1 - age})`;
     ctx.stroke();
+    // The first instant of a blast is white hot.
+    if (e.type === 'explosion' && age < 0.4) {
+      ring(p, r * 0.6);
+      ctx.fillStyle = `rgb(255 248 220 / ${1 - age / 0.4})`;
+      ctx.fill();
+    }
     if (e.type === 'intercept' || e.type === 'repelled' || e.type === 'sunk') {
       ctx.beginPath();
       ctx.moveTo(p.x - 6, p.y - 6);
