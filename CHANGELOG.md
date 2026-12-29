@@ -2,6 +2,20 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [Unveröffentlicht] · Generalstabskarte
+
+- **Neuer Look:** sandfarbenes Land, petrolfarbenes Meer, deutsche Ortsnamen und eine neue Schrift. Ausgewähltes
+  sieht aus wie Papier, Rot steht nur noch für Angriff und Gefahr.
+- **Angriffe zurückziehen:** links stehen deine laufenden Angriffe mit den Truppen darin. „Zurückziehen“ holt sie
+  heim – aus freiem Land ohne Verlust, von einem Gegner mit 20 % Verlust. Ein Klick auf den Namen fliegt zur Front.
+- **Prognose vor dem Angriff:** unter dem Mauszeiger steht, was ein Feld kostet und für wie viele die Truppen reichen.
+- **Klarere Zahlen:** echtes Truppenwachstum statt der Nettoänderung, zwei Nachkommastellen bei kleinen Reichen,
+  deutsches Komma.
+- **Handy:** „Spiel starten“ wird nicht mehr von der Quellenangabe verdeckt, langes Tippen öffnet das Kontextmenü,
+  Dialoge ragen nicht mehr hinaus und Alarme verdecken Uhr und Rangliste nicht mehr.
+- **KI baut vielseitiger:** große Nationen bauen auch Raketensilos, SAM-Stellungen und Fliegerhorste statt fast nur
+  Städte.
+
 ## [1.8.0] – 2026-12-15 · Ganze Welt und Flotten
 
 - **Die ganze Welt:** die Weltkarte reicht jetzt bis zur Antarktis (als Eis) und bis zur Nordspitze Grönlands. Beim

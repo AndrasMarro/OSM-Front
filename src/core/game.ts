@@ -39,6 +39,8 @@ const EVENT_TICKS = 40;
 const OVERFLOW_DECAY = 100;
 /** Lower bound for the capacity knee R, so small maps do not cap early. */
 const MIN_CAPACITY_KNEE = 60_000;
+/** Share of the troops lost when an attack on a faction is called off (free land costs nothing). */
+export const RETREAT_LOSS_PCT = 20;
 /** Smallest free land mass a faction can start on. */
 export const MIN_START_CELLS = 4;
 
@@ -310,6 +312,16 @@ export class Game {
     return cap <= r ? cap : Math.floor(2 * Math.sqrt(cap * r) - r);
   }
 
+  /** How much a faction's troops change in one tick: growth below the cap, decay above it. */
+  growthOf(f: Faction): number {
+    const max = this.maxTroops(f);
+    // Troops back from a campaign cannot be fed for long above the cap.
+    if (f.troops >= max) return -(f.troops - max) / OVERFLOW_DECAY;
+    // Logistic growth, fastest at half capacity, plus a base rate so a drained empire recovers.
+    const grown = ((max / 50 + (f.troops * (max - f.troops)) / max) * rulesOf(f).growth * (100 + f.growthPct + f.bonus.growthPct)) / 100000;
+    return ((f.type === 'HUMAN_NATION' ? grown : (grown * this.level.aiGrowthPct) / 100) * this.rules.growthPct) / 100;
+  }
+
   touchesWater(cell: number): boolean {
     let water = false;
     this.eachNeighbor(cell, (n) => (water ||= this.terrain[n] === Terrain.WATER));
@@ -456,6 +468,18 @@ export class Game {
   }
 
   /**
+   * Calls off the running attack on `targetId`: the troops go home, minus a loss if the enemy was
+   * a faction. A war stays a war. False if there is no such attack.
+   */
+  retreat(attackerId: number, targetId: number): boolean {
+    const i = this.attacks.findIndex((a) => a.attacker === attackerId && a.target === targetId);
+    if (i < 0) return false;
+    const [atk] = this.attacks.splice(i, 1);
+    this.factions[attackerId].troops += targetId === NEUTRAL ? atk.troops : Math.floor((atk.troops * (100 - RETREAT_LOSS_PCT)) / 100);
+    return true;
+  }
+
+  /**
    * Puts `troops` of a faction ashore on `cell`, from a ship or from the air.
    * They take the cell and flood on from it. False if they were too few to take it.
    */
@@ -550,12 +574,7 @@ export class Game {
         if (f.type !== 'HUMAN_NATION' && (this.tick + f.id * 3) % (2 * TICKS_PER_SECOND) === 0) decide(this, f);
         continue;
       }
-      const max = this.maxTroops(f);
-      // Logistic growth, fastest at half capacity, plus a base rate so a drained empire recovers.
-      if (f.troops < max) {
-        const grown = ((max / 50 + (f.troops * (max - f.troops)) / max) * rulesOf(f).growth * (100 + f.growthPct + f.bonus.growthPct)) / 100000;
-        f.troops += ((f.type === 'HUMAN_NATION' ? grown : (grown * this.level.aiGrowthPct) / 100) * this.rules.growthPct) / 100;
-      } else f.troops -= (f.troops - max) / OVERFLOW_DECAY; // troops back from a campaign cannot be fed for long above the cap
+      f.troops += this.growthOf(f);
       // Each AI thinks every two seconds, staggered by id.
       if (f.type !== 'HUMAN_NATION' && (this.tick + f.id * 3) % (2 * TICKS_PER_SECOND) === 0) decide(this, f);
     }

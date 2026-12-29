@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execute, type Command } from './commands';
-import { NEUTRAL } from './game';
+import { NEUTRAL, RETREAT_LOSS_PCT } from './game';
 import { Terrain } from './terrain';
 import { at, human, world } from './testkit';
 
@@ -47,6 +47,26 @@ describe('commands', () => {
     expect(g.diplo.trading(a.id, tribe.id)).toBe(false);
   });
 
+  it('call off an attack: everything comes back from free land, 80 % from an enemy, and the war stays', () => {
+    const { g, a, b } = setup();
+    expect(execute(g, a.id, { type: 'retreat', target: NEUTRAL })).toBe('target'); // nothing running
+    const start = a.troops;
+    expect(execute(g, a.id, { type: 'attack', target: NEUTRAL, percent: 50 })).toBe('ok');
+    expect(execute(g, a.id, { type: 'retreat', target: NEUTRAL })).toBe('ok');
+    expect(a.troops).toBe(start);
+    expect(g.attacks).toEqual([]);
+
+    for (let x = 0; x < 60; x++) for (let y = 0; y < 30; y++) g.setOwner(at(g, x, y), x < 30 ? a.id : b.id);
+    expect(execute(g, a.id, { type: 'attack', target: b.id, percent: 50 })).toBe('ok');
+    const left = a.troops;
+    expect(execute(g, a.id, { type: 'retreat', target: b.id })).toBe('ok');
+    expect(RETREAT_LOSS_PCT).toBe(20);
+    expect(a.troops).toBe(left + Math.floor((start - left) * 0.8));
+    expect(g.attacks).toEqual([]);
+    expect(g.diplo.status(g, a.id, b.id)).toBe('War');
+    expect(execute(g, a.id, { type: 'retreat', target: b.id })).toBe('target');
+  });
+
   it('refuse anything malformed without throwing or changing the game', () => {
     const { g, a } = setup();
     const before = g.hash();
@@ -60,6 +80,10 @@ describe('commands', () => {
       { type: 'attack', target: 9999, percent: 50 },
       { type: 'attack', target: 0, percent: 1e9 },
       { type: 'attack', target: 0, percent: NaN },
+      { type: 'retreat', target: -1 },
+      { type: 'retreat', target: 9999 },
+      { type: 'retreat', target: 1.5 },
+      { type: 'retreat' },
       { type: 'build', def: 7, cell: 3 },
       { type: 'build', def: 'City', cell: -1 },
       { type: 'build', def: 'City', cell: 1.5 },

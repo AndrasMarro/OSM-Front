@@ -15,6 +15,8 @@ const PROVINCE_WAR: readonly string[] = ['place', 'strike', 'shift'];
  */
 export type Command =
   | { type: 'attack'; target: number; percent: number }
+  /** Calls off the running attack on `target` (a faction id, or 0 for free land). */
+  | { type: 'retreat'; target: number }
   | { type: 'build'; def: string; cell: number }
   /** Raises the faction's building on this cell one level. */
   | { type: 'upgrade'; cell: number }
@@ -58,6 +60,9 @@ export function execute(g: Game, factionId: number, cmd: Command): CommandResult
     case 'attack':
       if (!int(cmd.target, 0, lastFaction) || !int(cmd.percent, 1, 100)) return 'refused';
       return g.attack(factionId, cmd.target, cmd.percent) ? 'ok' : 'target';
+    case 'retreat':
+      if (!int(cmd.target, 0, lastFaction)) return 'refused';
+      return g.retreat(factionId, cmd.target) ? 'ok' : 'target';
     case 'build':
       if (typeof cmd.def !== 'string' || !int(cmd.cell, 0, lastCell)) return 'refused';
       return build(g, factionId, cmd.def, cmd.cell);

@@ -593,7 +593,7 @@
     z-index: 100;
     display: flex;
     flex-direction: column;
-    background: #0b0f15;
+    background: var(--bg);
     color: var(--text);
   }
   .card {
@@ -603,16 +603,16 @@
     margin: auto;
     padding: 18px;
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--radius-l);
     background: var(--panel);
   }
   h1,
   h2 {
     margin: 0;
-    font-size: 1.15em;
+    font-size: 1.6em;
   }
   h2 {
-    font-size: 1em;
+    font-size: 1.25em;
   }
   label {
     display: grid;
@@ -650,7 +650,7 @@
     gap: 8px;
     margin: 0;
     padding: 6px 10px;
-    background: color-mix(in srgb, var(--gold) 18%, var(--panel));
+    background: var(--panel-2);
   }
   .body {
     display: flex;
@@ -691,8 +691,8 @@
     bottom: 6px;
     left: 8px;
     padding: 2px 6px;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.6);
+    border-radius: var(--radius);
+    background: var(--panel);
     pointer-events: none;
   }
   aside {
@@ -718,10 +718,6 @@
     min-height: 40px;
     padding: 4px 6px;
   }
-  [aria-checked='true'] {
-    border-color: var(--gold);
-    background: color-mix(in srgb, var(--gold) 14%, var(--panel-2));
-  }
   .chips {
     display: flex;
     flex-wrap: wrap;
@@ -737,7 +733,7 @@
     display: inline-block;
     width: 12px;
     height: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.4);
+    border: 1px solid var(--muted);
     border-radius: 3px;
   }
   .slider {
@@ -751,7 +747,7 @@
     gap: 6px;
     padding: 8px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius);
   }
   .hint {
     margin: 0;
@@ -763,13 +759,13 @@
     padding-left: 18px;
   }
   .check li.error {
-    color: #ff8a80;
+    color: var(--bad);
   }
   .check li.warn {
-    color: #ffd45e;
+    color: var(--gold);
   }
   .check li.ok {
-    color: #8fe08f;
+    color: var(--ok);
   }
   .check li.info {
     color: var(--muted);

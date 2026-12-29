@@ -86,7 +86,7 @@
   </div>
   <strong>{pack.name}</strong>
   <small>{opts.nations} Nationen · {opts.tribes} Stämme</small>
-  <small class="players"><Icon name="groups" /> {playersFor(pack)} Spieler empfohlen</small>
+  <small><Icon name="groups" /> {playersFor(pack)} Spieler empfohlen</small>
 </button>
 
 <style>
@@ -94,22 +94,16 @@
     display: grid;
     align-content: start;
     gap: 2px;
-    padding: 8px 8px 10px;
+    padding: 6px 6px 8px;
     text-align: left;
-    border-radius: 12px;
-  }
-  .tile.selected {
-    border-color: var(--gold);
-    background: color-mix(in srgb, var(--gold) 10%, var(--panel-2));
-    box-shadow: 0 0 0 1px var(--gold);
   }
   .shape {
     display: grid;
     place-items: center;
     height: 78px;
     margin-bottom: 6px;
-    border-radius: 8px;
-    background: radial-gradient(ellipse at 50% 40%, #13304d, #0b1622);
+    border-radius: var(--radius);
+    background: var(--sea);
     overflow: hidden;
   }
   img {
@@ -123,40 +117,31 @@
     height: 100%;
   }
   .own {
-    fill: #ffd45e;
+    fill: var(--land);
     fill-rule: evenodd;
-    stroke: #fff1c4;
-    stroke-width: 0.3;
   }
   .cut {
     fill: none;
-    stroke: #fff1c4;
+    stroke: var(--paper);
     stroke-width: 0.8;
     stroke-dasharray: 2 1.5;
     vector-effect: non-scaling-stroke;
   }
   .other {
-    fill: #3d5a78;
+    fill: var(--out);
     fill-rule: evenodd;
-  }
-  .tile:not(.selected) .own {
-    fill: #c9b26a;
-    stroke: none;
   }
   .placeholder {
     width: 60%;
     height: 50%;
-    border-radius: 6px;
-    background: #1d3550;
+    border-radius: var(--radius);
+    background: var(--out);
   }
   strong {
-    line-height: 1.2;
+    font: 700 1.2em/1.15 var(--font-display);
   }
   small {
     color: var(--muted);
-    font-size: 0.78em;
-  }
-  .players {
-    color: #9fc6ff;
+    font-size: 0.86em;
   }
 </style>

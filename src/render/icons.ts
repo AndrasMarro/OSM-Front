@@ -58,7 +58,7 @@ export const hasBuildingArt = (id: string) => id in BUILDINGS;
 export const hasUnitArt = (id: string) => id in UNITS;
 
 /** A building's art in a colour (#rrggbb), as an image URL for the HUD and menus. */
-export const buildingIconUrl = (id: string, color = '#d7dee8') => (BUILDINGS[id] ? svg(paint(BUILDINGS[id], color), '0 0 32 32') : '');
+export const buildingIconUrl = (id: string, color = '#f3efe2') => (BUILDINGS[id] ? svg(paint(BUILDINGS[id], color), '0 0 32 32') : '');
 
 const images = new Map<string, HTMLImageElement>();
 function image(key: string, url: string): HTMLImageElement | null {
@@ -74,4 +74,4 @@ export const buildingImage = (id: string, color: string) => (BUILDINGS[id] ? ima
 export const unitImage = (id: string, color: string) => (UNITS[id] ? image(`u|${id}|${color}`, svg(paint(UNITS[id], color), '-16 -16 32 32')) : null);
 
 /** A unit's art as an image URL, for alarms and menus. */
-export const unitIconUrl = (id: string, color = '#d7dee8') => (UNITS[id] ? svg(paint(UNITS[id], color), '-16 -16 32 32') : '');
+export const unitIconUrl = (id: string, color = '#f3efe2') => (UNITS[id] ? svg(paint(UNITS[id], color), '-16 -16 32 32') : '');

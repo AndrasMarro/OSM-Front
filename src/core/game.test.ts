@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { build } from './buildings';
 import { Game, NEUTRAL } from './game';
 import { mulberry32 } from './rng';
 import { Terrain } from './terrain';
@@ -186,5 +187,35 @@ describe('difficulty', () => {
     expect(normal).toBeLessThan(1200);
     expect(easy).toBeGreaterThanOrEqual(1200);
     expect(easy).toBeLessThan(2000);
+  });
+});
+
+describe('troop growth', () => {
+  it('is what one step adds below the cap, and negative above it', () => {
+    const g = world(30, 30);
+    const me = human(g, 15, 15);
+    run(g, 1); // the economy is in place
+    const grown = g.growthOf(me);
+    expect(grown).toBeGreaterThan(0);
+    const before = me.troops;
+    run(g, 1);
+    expect(me.troops).toBe(before + grown);
+    me.troops = g.maxTroops(me) * 2;
+    expect(g.growthOf(me)).toBeLessThan(0);
+  });
+});
+
+describe('AI spending', () => {
+  it('arms a nation with many cities instead of saving for the next one for ever', () => {
+    const g = world(200, 200);
+    const ai = g.addFaction({ name: 'KI', type: 'AI_NATION' }, at(g, 100, 100))!;
+    for (let c = 0; c < g.owner.length; c++) g.setOwner(c, ai.id);
+    ai.gold = 1_000_000;
+    for (let i = 0; i < 30; i++) expect(build(g, ai.id, 'City', at(g, 10 + (i % 10) * 12, 10 + Math.floor(i / 10) * 12))).toBe('ok');
+    ai.gold = 6000; // enough for the whole arsenal, not for a 31st city
+    run(g, 400);
+    const ids = g.buildings.map((b) => b.def.id);
+    expect(ids).toContain('MissileSilo');
+    expect(ids).toContain('SAMSite');
   });
 });

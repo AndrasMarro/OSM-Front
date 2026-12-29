@@ -35,6 +35,16 @@ export interface OfferView {
   icon: string;
   until: number;
 }
+/** One of the player's running attacks. */
+export interface FrontView {
+  /** Faction under attack, 0 = free land. */
+  target: number;
+  name: string;
+  flag: Flag | null;
+  icon: string;
+  /** Troops still in the attack, formatted. */
+  troops: string;
+}
 /** How many AI nations and tribes a map gets; the host's choice travels with the map. */
 export interface MapOptions {
   nations: number;
@@ -152,6 +162,7 @@ export const ui = $state({
   accounts: false,
   profile: null as Profile | null,
   offers: [] as OfferView[],
+  fronts: [] as FrontView[],
   /** The game tick, for the countdown on offers. */
   tick: 0,
   suggestTutorial: false,
@@ -173,6 +184,10 @@ export const actions = {
   createRoom: () => {},
   leaveRoom: () => {},
   acceptOffer: (_offer: OfferView) => {},
+  /** Calls off the attack on `target`. */
+  retreat: (_target: number, _name: string) => {},
+  /** Moves the camera to the front of that attack. */
+  showFront: (_target: number) => {},
   /** The current view of the background map, for a custom map's box. */
   viewBox: (): BBox => [0, 0, 0, 0],
   addMap: (_pack: MapPackDefinition): boolean => true,

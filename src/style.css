@@ -1,24 +1,44 @@
+/*
+ * "Generalstabskarte": a printed staff map on the plotting table. The interface is petrol like the sea;
+ * whatever is selected or primary is a piece of paper. Vermilion means attack or danger, yellow means gold,
+ * light blue troops, green land.
+ */
 :root {
   color-scheme: dark;
-  font: 14px/1.4 system-ui, sans-serif;
-  color: #eef1f5;
-  --bg: #0d1218;
-  --panel: #141a23;
-  --panel-2: #1b2330;
-  --line: #2c3748;
-  --text: #eef1f5;
-  --muted: #8f9bab;
-  --accent: #3d86f5;
-  --gold: #ffd45e;
-  --ok: #3fbf6a;
-  --bad: #e0574f;
+  --bg: #0e2027;
+  --panel: #15292f;
+  --panel-2: #1e383f;
+  --line: #34525a;
+  --text: #f3efe2;
+  --muted: #a3b5b3;
+  --paper: #efe7d2;
+  --ink: #1b2a2c;
+  --attack: #e4572e;
+  --gold: #f2c14e;
+  --troops: #8fc7e8;
+  --ok: #7fc08a;
+  --bad: #e4572e;
+  --accent: var(--paper);
+  /* The map itself, for pictures of it. */
+  --sea: #34626e;
+  --land: #e9dfc6;
+  --out: #4d6a6c;
+  --radius: 3px;
+  --radius-l: 6px;
+  --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --font-body: 'Barlow', system-ui, sans-serif;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Width of the title and setup column: one width, so the step from one to the other does not jump. */
+  --column: min(100%, 520px);
+  font: 14px/1.4 var(--font-body);
+  color: var(--text);
 }
 html,
 body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #10141a;
+  background: var(--bg);
 }
 #map,
 #labels {
@@ -27,15 +47,31 @@ body {
   width: 100%;
   height: 100%;
 }
+/* A stacking context of its own: MapLibre's controls can never climb above the interface. */
+#map {
+  isolation: isolate;
+  z-index: 0;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
 #labels {
   pointer-events: none;
+}
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.1;
 }
 .panel {
   margin: 0;
   padding: 10px 14px;
-  border-radius: 10px;
-  background: rgb(16 20 26 / 88%);
-  box-shadow: 0 2px 12px rgb(0 0 0 / 40%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
 }
 /* The HUD panels are drawn a fifth larger than the browser default (phones less so; see the media query). */
 #hud,
@@ -63,7 +99,7 @@ body {
 #stats .diplo {
   display: block;
   margin-top: 4px;
-  color: #b8c2cf;
+  color: var(--muted);
   font-size: 0.92em;
 }
 #stats .diplo:empty {
@@ -75,7 +111,7 @@ body {
   object-fit: cover;
   flex: none;
   vertical-align: -0.12em;
-  border-radius: 2px;
+  border-radius: 1px;
 }
 #top {
   position: absolute;
@@ -102,35 +138,33 @@ body {
   align-items: center;
   width: min(92vw, 520px);
   box-sizing: border-box;
-  border: 1px solid #ffd45e;
+  border-color: var(--paper);
 }
 #guide[hidden],
 #troops[hidden] {
   display: none;
 }
 #guide small {
-  color: #ffd45e;
+  color: var(--muted);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 #guide strong {
   grid-column: 1;
-  font-size: 1.15em;
+  font: 700 1.25em/1.1 var(--font-display);
 }
 #guide p {
   grid-column: 1;
   margin: 0;
-  color: #cdd5df;
 }
 #guide button {
   grid-column: 2;
   grid-row: 1 / 4;
 }
 #guide.finished button {
-  border-color: #8fe39a;
-  background: #1f3a2a;
-  font-weight: 700;
+  border-color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
 }
 #troops {
   display: grid;
@@ -143,12 +177,13 @@ body {
 #troops input {
   width: 100%;
   margin: 2px 0 0;
+  accent-color: var(--attack);
 }
 #troops output {
   display: inline-block;
   min-width: 2.8em;
   color: var(--text);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 #alarms button {
@@ -156,12 +191,12 @@ body {
   gap: 10px;
   align-items: center;
   padding: 6px 14px 6px 8px;
-  border: 2px solid #ff5a3d;
-  background: rgb(92 16 10 / 92%);
-  color: #fff;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  animation: alarm 0.9s ease-in-out infinite alternate;
+  border: 2px solid var(--attack);
+  background: var(--panel);
+  font-weight: 600;
+}
+#alarms button:hover {
+  background: var(--panel-2);
 }
 #alarms button img,
 #alarms button .art {
@@ -174,42 +209,37 @@ body {
 #alarms button .eta {
   min-width: 3.2em;
   padding: 2px 6px;
-  border-radius: 6px;
-  background: #ff5a3d;
-  color: #fff;
-  font-size: 1.15em;
+  border-radius: var(--radius);
+  background: var(--attack);
+  color: var(--ink);
+  font: 700 1.2em var(--font-display);
   font-variant-numeric: tabular-nums;
   text-align: center;
+  animation: alarm 0.9s var(--ease) infinite alternate;
 }
 #alarms button.soon .eta {
-  background: #fff;
-  color: #b51c0e;
-}
-#alarms button:hover {
-  background: rgb(140 26 16 / 95%);
+  background: var(--paper);
 }
 @keyframes alarm {
   to {
-    border-color: #ffb347;
-    box-shadow: 0 0 14px rgb(255 90 61 / 70%);
+    opacity: 0.55;
   }
 }
-/* The dock: resources, attack strength and the build/unit slots in one panel at the bottom centre. */
+/* The dock: resources, attack strength and the build/unit slots on one petrol sheet at the bottom centre. */
 #hotbar {
   position: absolute;
   bottom: 12px;
   left: 50%;
   display: grid;
-  gap: 10px;
+  gap: 8px;
   width: max-content;
   max-width: calc(100vw - 16px);
   box-sizing: border-box;
-  padding: 10px 14px 12px;
+  padding: 10px 14px;
   transform: translateX(-50%);
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: rgb(16 20 26 / 92%);
-  box-shadow: 0 4px 18px rgb(0 0 0 / 50%);
+  border-radius: var(--radius-l);
+  background: var(--panel);
   font-size: 16px;
 }
 #hotbar[hidden] {
@@ -221,6 +251,8 @@ body {
   gap: 8px 20px;
   align-items: center;
   justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
 }
 #hotbar .stat {
   display: flex;
@@ -229,14 +261,14 @@ body {
   font-variant-numeric: tabular-nums;
 }
 #hotbar .stat > span {
-  font-size: 2em;
+  font-size: 1.8em;
   line-height: 1;
 }
 #hotbar .stat.gold > span {
   color: var(--gold);
 }
 #hotbar .stat.troops > span {
-  color: #7db4ff;
+  color: var(--troops);
 }
 #hotbar .stat.land > span {
   color: var(--ok);
@@ -246,34 +278,44 @@ body {
   line-height: 1.15;
 }
 #hotbar .stat strong {
-  font: 600 1.35em/1.1 Oswald, system-ui, sans-serif;
-  letter-spacing: 0.02em;
+  font: 700 1.4em/1.1 var(--font-display);
 }
 #hotbar .stat small {
   color: var(--muted);
-  font-size: 0.8em;
+  font-size: max(12px, 0.8em);
 }
 #hotbar .fill {
+  position: relative;
   display: block;
   width: 100%;
   height: 4px;
   margin-top: 3px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: #2c3748;
+  background: var(--line);
 }
 #hotbar .fill b {
   display: block;
   height: 100%;
-  background: #7db4ff;
-  transition: width 0.3s;
+  background: var(--troops);
+}
+/* Troops grow fastest at half capacity. */
+#hotbar .fill::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--paper);
 }
 #slots {
   display: flex;
-  gap: 5px;
+  gap: 3px;
   align-items: stretch;
   justify-content: center;
   overflow-x: auto;
+  /* Room for the focus ring. */
+  padding: 2px;
 }
 #slots button {
   display: grid;
@@ -283,17 +325,22 @@ body {
   position: relative;
   width: 54px;
   padding: 16px 2px 4px;
+  border-color: transparent;
+  background: transparent;
   line-height: 1.1;
+}
+#slots button:hover:not(:disabled) {
+  background: var(--panel-2);
 }
 #slots kbd {
   position: absolute;
-  top: 3px;
-  left: 4px;
-  padding: 0 4px;
+  top: 2px;
+  left: 3px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--muted);
-  font: 600 0.7em system-ui, sans-serif;
+  font: 600 12px var(--font-body);
 }
 #slots img.art {
   width: 30px;
@@ -306,23 +353,33 @@ body {
 }
 #slots small {
   color: var(--gold);
-  font-size: 0.8em;
+  font-size: max(12px, 0.8em);
   font-variant-numeric: tabular-nums;
 }
-#slots button.poor {
-  opacity: 0.55;
+#slots button.poor img,
+#slots button.poor b {
+  opacity: 0.35;
 }
 #slots button.poor small {
-  color: #ff8a7a;
+  color: var(--muted);
 }
+#ui #slots button[aria-pressed='true'],
 #slots button[aria-pressed='true'] {
-  border-color: #8fe39a;
-  background: #1f3a2a;
+  border-color: var(--paper);
+  background: var(--paper);
+}
+#slots button[aria-pressed='true'] :is(kbd, small) {
+  color: var(--ink);
+}
+#slots button[aria-pressed='true'] img {
   opacity: 1;
+  filter: brightness(0.25);
 }
 #slots .gap {
   flex: none;
-  width: 8px;
+  width: 1px;
+  margin: 4px 6px;
+  background: var(--line);
 }
 #radial {
   position: absolute;
@@ -340,10 +397,14 @@ body {
   margin: -22px;
   padding: 0;
   border-radius: 50%;
-  background: rgb(22 29 39 / 96%);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 50%);
+  background: var(--panel);
   font-size: 1.45em;
   line-height: 1;
+}
+#radial .ring button:hover,
+#radial .ring button:focus-visible {
+  background: var(--panel-2);
+  border-color: var(--paper);
 }
 #radial .ring button img {
   width: 30px;
@@ -366,16 +427,16 @@ body {
   padding: 6px;
   box-sizing: border-box;
   overflow: hidden;
-  border: 1px solid #3a4658;
+  border: 1px solid var(--line);
   border-radius: 50%;
-  background: rgb(12 16 22 / 94%);
+  background: var(--bg);
   text-align: center;
-  font-size: 0.8em;
+  font-size: 12px;
   line-height: 1.2;
   pointer-events: none;
 }
 #radial .hub span {
-  color: #b8c2cf;
+  color: var(--muted);
   white-space: pre-line;
 }
 #radial .hub strong:empty {
@@ -397,6 +458,7 @@ body {
 }
 #radial .share input {
   grid-column: 1 / -1;
+  accent-color: var(--attack);
 }
 #ranking {
   position: absolute;
@@ -413,12 +475,12 @@ body {
 #ranking summary {
   padding: 2px 4px;
   cursor: pointer;
-  font-weight: 700;
+  font: 700 1.2em var(--font-display);
 }
 #ranking summary small {
   float: right;
-  color: #8f9bab;
-  font-weight: 400;
+  color: var(--muted);
+  font: 400 12px var(--font-body);
 }
 #leaderboard {
   display: grid;
@@ -435,16 +497,16 @@ body {
   margin-top: 4px;
   padding: 3px;
   border: 0;
-  border-radius: 5px;
-  background: #1c2735;
-  color: #8f9bab;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--muted);
   font: inherit;
   cursor: pointer;
 }
 #rank-more:hover,
 #rank-more:focus-visible {
-  background: #263447;
-  color: #e6edf6;
+  background: var(--line);
+  color: var(--text);
 }
 #leaderboard button {
   display: grid;
@@ -453,22 +515,20 @@ body {
   align-items: center;
   padding: 3px 4px;
   border: 0;
-  border-radius: 5px;
   background: none;
   text-align: left;
-  cursor: pointer;
 }
 #leaderboard button:hover,
 #leaderboard button:focus-visible {
-  background: #263447;
+  background: var(--panel-2);
 }
 #leaderboard button.me {
-  background: rgb(36 120 255 / 28%);
-  box-shadow: inset 3px 0 #7db4ff;
-  font-weight: 700;
+  background: var(--panel-2);
+  box-shadow: inset 3px 0 var(--paper);
+  font-weight: 600;
 }
 #leaderboard .rank {
-  color: #8f9bab;
+  color: var(--muted);
   text-align: right;
 }
 #leaderboard .flag.icon {
@@ -490,14 +550,13 @@ body {
   left: 0;
   bottom: 0;
   height: 3px;
-  border-radius: 2px;
 }
 #leaderboard .troops,
 #leaderboard .gold {
   text-align: right;
 }
 #leaderboard .gold {
-  color: #ffd45e;
+  color: var(--gold);
 }
 #speed {
   display: flex;
@@ -507,12 +566,8 @@ body {
 #speed button {
   min-width: 42px;
   padding: 4px 8px;
+  border-color: transparent;
   font-variant-numeric: tabular-nums;
-}
-#speed button[aria-pressed='true'] {
-  border-color: #7db4ff;
-  background: #23406b;
-  font-weight: 700;
 }
 #speed button:disabled {
   cursor: default;
@@ -523,7 +578,7 @@ body {
 #hover {
   min-height: 1.4em;
   padding: 6px 12px;
-  color: #b8c2cf;
+  color: var(--muted);
   font-size: 0.9em;
 }
 #top .bar {
@@ -551,7 +606,9 @@ body {
   display: none;
 }
 #game-menu[open] summary {
-  color: #7db4ff;
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
 }
 #game-menu .drop {
   position: absolute;
@@ -561,9 +618,9 @@ body {
   gap: 6px;
   width: 220px;
   padding: 10px 12px;
-  border-radius: 10px;
-  background: rgb(16 20 26 / 96%);
-  box-shadow: 0 4px 18px rgb(0 0 0 / 50%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
 }
 #game-menu label {
   display: flex;
@@ -572,20 +629,16 @@ body {
 #game-menu button {
   text-align: left;
 }
-#game-menu #perf-toggle[aria-pressed='true'] {
-  border-color: var(--gold);
-  color: var(--gold);
-}
 #perf {
   position: fixed;
   left: 8px;
   bottom: 8px;
   z-index: 5;
   padding: 3px 6px;
-  border-radius: 4px;
-  background: rgb(0 0 0 / 60%);
-  color: #cfe;
-  font: 11px/1.3 ui-monospace, monospace;
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--muted);
+  font: 12px/1.3 ui-monospace, monospace;
   pointer-events: none;
 }
 #game-menu .label {
@@ -604,11 +657,6 @@ body {
   text-align: center;
   white-space: nowrap;
 }
-#game-menu .seg button[aria-pressed='true'] {
-  border-color: var(--gold);
-  background: color-mix(in srgb, var(--gold) 20%, var(--panel-2));
-  color: var(--gold);
-}
 #banner,
 #toast {
   /* Messages must never swallow a click meant for the map underneath. */
@@ -616,16 +664,17 @@ body {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
   max-width: min(90vw, 560px);
+  box-sizing: border-box;
   text-align: center;
 }
 #banner {
-  bottom: 230px;
-  font-size: 1.15em;
-  font-weight: 600;
+  bottom: calc(var(--dock, 0px) + 56px);
+  font: 700 1.3em/1.2 var(--font-display);
 }
 #toast {
-  bottom: 188px;
+  bottom: calc(var(--dock, 0px) + 12px);
 }
 /* While the menu is open the map behind it drifts slowly. */
 body:has(.start) #map {
@@ -639,44 +688,33 @@ body:has(.start) #map {
     transform: scale(1.14) translate(1.5%, 1%);
   }
 }
-#map-picker {
-  grid-area: maps;
-  min-width: 0;
-}
-#loading {
-  width: 100%;
-  margin-top: 10px;
-  accent-color: #4a90ff;
-}
 dialog:not(.ui-dialog) {
   max-width: min(92vw, 560px);
   padding: 20px 24px;
-  border: 1px solid #3a4658;
-  border-radius: 12px;
-  background: #121821;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
   color: inherit;
-  box-shadow: 0 8px 40px rgb(0 0 0 / 60%);
 }
 dialog:not(.ui-dialog)::backdrop {
-  background: rgb(8 10 14 / 65%);
+  background: rgb(14 32 39 / 75%);
 }
 dialog:not(.ui-dialog) h2 {
   margin: 0 0 10px;
+  font-size: 1.7em;
 }
 dialog:not(.ui-dialog) dl {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 6px 14px;
   margin: 0;
 }
 dialog:not(.ui-dialog) dt {
-  color: #7db4ff;
   font-weight: 600;
-  white-space: nowrap;
 }
 dialog:not(.ui-dialog) dd {
   margin: 0;
-  color: #cdd5df;
+  color: var(--muted);
 }
 dialog:not(.ui-dialog) form {
   display: flex;
@@ -686,132 +724,163 @@ dialog:not(.ui-dialog) form {
 }
 kbd {
   padding: 1px 6px;
-  border: 1px solid #3a4658;
-  border-radius: 4px;
-  background: #1d2633;
-  font: 600 0.85em system-ui, sans-serif;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  font: 600 max(12px, 0.85em) var(--font-body);
 }
-/* People who asked their system for less motion get steady warnings instead of pulsing ones. */
-@media (prefers-reduced-motion: reduce) {
-  #alarms button,
-  body:has(.start) #map {
-    animation: none;
-  }
-}
-/* Small screens: the HUD gives the map its room back. */
-/* The map's credits sit above the hotbar instead of under it. */
-body:has(#hotbar:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) {
-  bottom: 150px;
-}
-@media (max-width: 720px) {
-  :root {
-    --ui: 1.1;
-  }
-  /* Stats and leaderboard sit side by side below the speed bar, not on top of it. */
-  #hud {
-    top: 56px;
-    width: 150px;
-    font-size: 12px;
-  }
-  body:has(#hotbar:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) {
-    bottom: 190px;
-  }
-  #ranking {
-    top: 56px;
-    right: 8px;
-    width: min(230px, calc(100vw - 150px));
-  }
-  #leaderboard button {
-    grid-template-columns: 1.3em 1.6em minmax(0, 1fr) 4.2em;
-  }
-  #leaderboard .troops {
-    display: none;
-  }
-  #hotbar {
-    gap: 6px;
-    padding: 8px 8px 10px;
-    font-size: 14px;
-  }
-  #dock-top {
-    gap: 6px 12px;
-  }
-  #slots button {
-    width: 46px;
-  }
-  #troops {
-    min-width: 0;
-    flex: 1 1 100%;
-  }
-  #nation-form {
-    grid-template-columns: 1fr;
-  }
-  .hero {
-    grid-template-columns: 1fr;
-    grid-template-areas: 'head' 'nation' 'maps' 'launch';
-  }
-  #launch {
-    grid-template-columns: 1fr;
-  }
-  #menu {
-    place-items: start center;
-  }
+/* The map's credits sit above the dock instead of under it (main.ts keeps --dock at its height). */
+.maplibregl-ctrl-bottom-left,
+.maplibregl-ctrl-bottom-right {
+  bottom: var(--dock, 0px);
 }
 button {
   padding: 9px 12px;
-  border: 1px solid #3a4658;
-  border-radius: 8px;
-  background: #1d2633;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
   color: inherit;
   font: inherit;
   cursor: pointer;
+  transition:
+    background-color 0.14s var(--ease),
+    border-color 0.14s var(--ease),
+    color 0.14s var(--ease),
+    opacity 0.14s var(--ease),
+    transform 0.14s var(--ease);
 }
-button:hover:not(:disabled),
-button:focus-visible {
-  border-color: #7db4ff;
-  background: #263447;
+button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 button.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
+  border-color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
   font-weight: 600;
 }
 button.primary:hover:not(:disabled) {
-  background: #5598ff;
+  border-color: var(--text);
+  background: var(--text);
 }
 button.ghost {
   border-color: transparent;
   background: transparent;
 }
 button.danger {
-  border-color: #6b2b2b;
-  background: #2c1a1d;
+  border-color: var(--attack);
+  background: transparent;
 }
 button.icon {
   width: 32px;
   height: 32px;
   padding: 0;
 }
-:is(.start, .ui-dialog) :is(input:not([type='range'], [type='radio'], [type='color'], [type='file']), select) {
+/* Selected is paper: tiles, tabs, segments, tools, speeds. The id gives it precedence over component styles. */
+:is(#ui, body) button:is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true']:not([role='switch']), [aria-current='step']) {
+  border-color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+}
+:is(#ui, body) button:is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true']:not([role='switch']), [aria-current='step']) :is(small, span, output) {
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+:is(.setup, .ui-dialog) :is(input:not([type='range'], [type='radio'], [type='color'], [type='file']), select),
+.editor :is(input:not([type='range'], [type='file']), select),
+.ui-dialog select {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--bg);
   color: var(--text);
   font: inherit;
 }
-:is(.start, .ui-dialog) :is(input, select):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
 input[type='range'] {
   width: 100%;
-  accent-color: #4a90ff;
+  accent-color: var(--paper);
+}
+progress {
+  accent-color: var(--paper);
+}
+/* Small screens: the HUD gives the map its room back. */
+@media (max-width: 720px) {
+  :root {
+    --ui: 1.1;
+  }
+  /* Stats and leaderboard sit side by side below the speed bar, not on top of it. */
+  #hud {
+    top: calc(var(--top, 38px) + 20px);
+    width: 150px;
+    font-size: 12px;
+  }
+  #ranking {
+    top: calc(var(--top, 38px) + 20px);
+    right: 8px;
+    box-sizing: border-box;
+    width: calc(100vw / var(--ui) - 178px);
+    max-width: 230px;
+  }
+  #ranking summary small {
+    display: none;
+  }
+  #leaderboard button {
+    grid-template-columns: 1.2em 1.5em minmax(0, 1fr) 3.6em;
+    gap: 4px;
+  }
+  #toast {
+    max-width: calc(100vw - 96px);
+  }
+  #leaderboard .troops {
+    display: none;
+  }
+  #hotbar {
+    gap: 6px;
+    padding: 8px;
+    font-size: 14px;
+  }
+  #dock-top {
+    gap: 6px 12px;
+    padding-bottom: 6px;
+  }
+  #slots button {
+    width: 46px;
+  }
+  /* Scroll from the first slot: centred content would hide it off the left edge. */
+  #slots {
+    justify-content: safe center;
+  }
+  #troops {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  :is(.setup, .ui-dialog) :is(button, summary, select, input:not([type='radio'], [type='file'])),
+  .title-screen button {
+    min-height: 40px;
+  }
+  .ui-dialog button.icon {
+    width: 40px;
+    height: 40px;
+  }
+}
+/* People who asked their system for less motion get a still interface. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

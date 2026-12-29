@@ -75,7 +75,7 @@
   .custom {
     margin-top: 8px;
     border: 1px dashed var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius-l);
   }
   summary {
     padding: 10px 12px;
@@ -84,7 +84,7 @@
   }
   form {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     padding: 0 12px 12px;
   }
@@ -100,12 +100,13 @@
   }
   fieldset {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    min-width: 0;
     gap: 6px;
     margin: 0;
     padding: 6px 10px 10px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius);
   }
   legend {
     color: var(--muted);
@@ -129,7 +130,7 @@
     place-items: center;
     padding: 0 12px;
     border: 1px solid var(--line);
-    border-radius: 9px;
+    border-radius: var(--radius);
     color: var(--text);
     cursor: pointer;
   }
