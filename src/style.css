@@ -540,9 +540,9 @@ h4 {
   line-height: 1;
 }
 #leaderboard .name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  line-height: 1.2;
 }
 #leaderboard .land {
   position: relative;
