@@ -23,6 +23,10 @@
   --sea: #34626e;
   --land: #e9dfc6;
   --out: #4d6a6c;
+  --team-1: #e4572e;
+  --team-2: #4aa3df;
+  --team-3: #7fc08a;
+  --team-4: #c58be0;
   --radius: 3px;
   --radius-l: 6px;
   --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
@@ -883,4 +887,69 @@ progress {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Game modes */
+#hotbar:not(.provinces) .only-prov,
+#hotbar.provinces .stat.gold,
+#hotbar.provinces #slots,
+#hotbar.provinces .fill {
+  display: none;
+}
+#hotbar .stat.reserve > span {
+  color: var(--gold);
+}
+#stats .clock.low {
+  color: var(--bad);
+  font-weight: 700;
+}
+#leaderboard .team {
+  display: inline-block;
+  min-width: 1.3em;
+  margin-right: 5px;
+  border-radius: var(--radius);
+  background: var(--line);
+  color: var(--ink);
+  font-size: 0.8em;
+  text-align: center;
+}
+#team-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+#team-summary .chip {
+  padding: 2px 6px;
+  border-left: 3px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  font-size: 0.85em;
+}
+#team-summary .chip.mine {
+  outline: 1px solid var(--gold);
+}
+.t1 {
+  --team: var(--team-1);
+}
+.t2 {
+  --team: var(--team-2);
+}
+.t3 {
+  --team: var(--team-3);
+}
+.t4 {
+  --team: var(--team-4);
+}
+#leaderboard .team.t1,
+#leaderboard .team.t2,
+#leaderboard .team.t3,
+#leaderboard .team.t4 {
+  background: var(--team);
+}
+#team-summary .chip.t1,
+#team-summary .chip.t2,
+#team-summary .chip.t3,
+#team-summary .chip.t4 {
+  border-left-color: var(--team);
 }

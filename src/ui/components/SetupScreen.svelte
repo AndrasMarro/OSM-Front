@@ -4,6 +4,7 @@
   import { PRESETS } from '../../core/maps/presets';
   import { unitRegistry } from '../../core/units';
   import { buildingIconUrl, unitIconUrl } from '../../render/icons';
+  import type { GameMode } from '../../core/game';
   import { actions, customRules, defaultRules, locked, maxOptions, optionsFor, playersFor, storeOptions, storeRules, ui } from '../store.svelte';
   import CustomMaps from './CustomMaps.svelte';
   import DifficultyIcon from './DifficultyIcon.svelte';
@@ -77,6 +78,14 @@
   const playLabel = $derived(ui.room === null ? 'Spiel starten' : ui.lobby?.isHost ? 'Spiel für alle starten' : 'Warte auf den Host');
   const level = $derived(LEVELS.find(([l]) => l === ui.difficulty)![1]);
   const pct = (v: number) => `${v} %`;
+  const mode = $derived(ui.rules.mode ?? 'ffa');
+  const MODES: { id: GameMode; label: string; icon: string; text: string }[] = [
+    { id: 'ffa', label: 'Jeder gegen jeden', icon: 'swords', text: 'Klassisch: Wer zuerst das Siegziel erreicht, gewinnt.' },
+    { id: 'teams', label: 'Teams', icon: 'diversity_3', text: 'Feste Bündnisse: Das Team mit dem größten Reich gewinnt.' },
+    { id: 'capitals', label: 'Hauptstadt', icon: 'crown', text: 'Fällt deine Hauptstadt, fällt dein Reich.' },
+    { id: 'timed', label: 'Zeitlimit', icon: 'timer', text: 'Nach Ablauf der Zeit gewinnt das größte Reich.' },
+    { id: 'provinces', label: 'Provinzen', icon: 'view_module', text: 'Gebiete statt Zellen: Truppen setzen, angreifen, Großregionen für Bonus halten.' },
+  ];
 </script>
 
 <div class="setup">
@@ -130,13 +139,46 @@
             <span><Icon name="flag" /> KI-Nationen <output>{opts.nations}</output></span>
             <input type="range" min="0" max={max.nations} value={opts.nations} disabled={isLocked} oninput={(e) => setOpt('nations', +e.currentTarget.value)} />
           </label>
+          {#if mode !== 'provinces'}
           <label class="slider">
             <span><Icon name="castle" /> Stämme <output>{opts.tribes}</output></span>
             <input type="range" min="0" max={max.tribes} value={opts.tribes} disabled={isLocked} oninput={(e) => setOpt('tribes', +e.currentTarget.value)} />
           </label>
+          {/if}
           <p class="muted"><Icon name="groups" /> Empfohlen für {playersFor(pack)} Spieler.</p>
         {/if}
       {:else if step === 'rules'}
+        <h2><Icon name="stadia_controller" /> Spielmodus</h2>
+        <div class="modes" role="radiogroup" aria-label="Spielmodus">
+          {#each MODES as m (m.id)}
+            <button type="button" role="radio" class="mode" aria-checked={mode === m.id} disabled={isLocked} onclick={() => setRule({ mode: m.id })}>
+              <Icon name={m.icon} size="1.6em" />
+              <strong>{m.label}</strong>
+              <span>{m.text}</span>
+            </button>
+          {/each}
+        </div>
+        {#if mode === 'teams'}
+          <div class="segmented" role="group" aria-label="Anzahl der Teams">
+            {#each [2, 3, 4] as v (v)}
+              <button type="button" aria-pressed={ui.rules.teams === v} disabled={isLocked} onclick={() => setRule({ teams: v })}>{v} Teams</button>
+            {/each}
+          </div>
+        {:else if mode === 'timed'}
+          <div class="segmented" role="group" aria-label="Spieldauer">
+            {#each [10, 20, 30, 45] as v (v)}
+              <button type="button" aria-pressed={ui.rules.minutes === v} disabled={isLocked} onclick={() => setRule({ minutes: v })}>{v} min</button>
+            {/each}
+          </div>
+        {/if}
+        <h2><Icon name="target" /> Siegziel</h2>
+        <div class="segmented" role="group" aria-label="Siegziel">
+          {#each [50, 60, 70, 80, 90, 100] as v (v)}
+            <button type="button" aria-pressed={ui.rules.victoryPct === v} disabled={isLocked} onclick={() => setRule({ victoryPct: v })}>{v} %</button>
+          {/each}
+        </div>
+        <p class="muted">{mode === 'provinces' ? 'Anteil der Provinzen' : 'Anteil der Landfläche'}, ab dem das Spiel entschieden ist.</p>
+        {#if mode !== 'provinces'}
         <h2><Icon name="paid" /> Startgold für jede Nation</h2>
         <div class="segmented">
           {#each GOLD as v (v)}
@@ -161,6 +203,7 @@
             <Toggle on={!ui.rules.disabled.includes(s.id)} art={s.art} label={s.label} disabled={isLocked} ontoggle={() => toggle(s.id)} />
           {/each}
         </div>
+        {/if}
         <button type="button" class="reset" disabled={isLocked || !custom} onclick={() => setRule(defaultRules())}><Icon name="restart_alt" /> Standard wiederherstellen</button>
       {:else}
         <h2>Bereit?</h2>
@@ -171,7 +214,9 @@
           <dt><Icon name="military_tech" /> Schwierigkeit</dt>
           <dd>{level}</dd>
           <dt><Icon name="swords" /> Gegner</dt>
-          <dd>{opts?.nations ?? 0} Nationen, {opts?.tribes ?? 0} Stämme</dd>
+          <dd>{opts?.nations ?? 0} Nationen{mode === 'provinces' ? '' : `, ${opts?.tribes ?? 0} Stämme`}</dd>
+          <dt><Icon name="stadia_controller" /> Modus</dt>
+          <dd>{MODES.find((m) => m.id === mode)?.label}{mode === 'teams' ? ` (${ui.rules.teams})` : mode === 'timed' ? ` (${ui.rules.minutes} min)` : ''} · Ziel {ui.rules.victoryPct ?? 80} %</dd>
           <dt><Icon name="paid" /> Startgold</dt>
           <dd>{ui.rules.startGold ? `+${ui.rules.startGold.toLocaleString('de-DE')}` : 'normal'}</dd>
           <dt><Icon name="trending_up" /> Einkommen · Wachstum</dt>
@@ -326,6 +371,33 @@
     border: 0;
     background: transparent;
     white-space: nowrap;
+  }
+  .modes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .mode {
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+    padding: 10px;
+    border-radius: var(--radius);
+    text-align: left;
+  }
+  .mode strong {
+    font-family: var(--font-display);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .mode span {
+    color: var(--muted);
+    font-size: 0.85em;
+  }
+  .mode[aria-checked='true'] {
+    border-color: var(--gold);
+    background: color-mix(in srgb, var(--gold) 14%, var(--panel-2));
   }
   .toggles {
     display: grid;

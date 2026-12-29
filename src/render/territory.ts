@@ -68,6 +68,11 @@ export class TerritoryPainter {
   private fill = new Uint32Array(0);
   private border = new Uint32Array(0);
   private dotted = new Uint8Array(0);
+  /** Outline colour per owner id as RGBA bytes, 256 owners per row; alpha 0 = darken the fill. Read by the WebGL layer. */
+  outline = new Uint8Array(0);
+  outlineRows = 1;
+  /** Bumped whenever `outline` changes, so the layer uploads it again. */
+  outlineVersion = 0;
   /** Tick of the last repaint of the whole grid. */
   private fullAt = -Infinity;
   /** The owners as shown on screen; lags `game.owner` by the cells still queued in `pending`. */
@@ -133,8 +138,15 @@ export class TerritoryPainter {
     this.fill = new Uint32Array(factions.length * TERRAIN_COUNT);
     this.border = new Uint32Array(factions.length);
     this.dotted = new Uint8Array(factions.length);
+    this.outlineRows = Math.ceil(factions.length / 256);
+    this.outline = new Uint8Array(this.outlineRows * 256 * 4);
+    this.outlineVersion++;
     for (const f of factions) {
       const rgb = factionColor(f);
+      if (f.nation) {
+        const [r, g, b] = hex(f.nation.secondary);
+        this.outline.set([r, g, b, 255], f.id * 4);
+      }
       for (let t = 0; t < TERRAIN_COUNT; t++) this.fill[f.id * TERRAIN_COUNT + t] = shade(rgb, OWNED_SHADE[t], 205);
       // Players: border in their second colour. AI nations: solid dark border. Tribes: dotted border.
       this.border[f.id] = f.nation ? pack(...hex(f.nation.secondary), 255) : f.type === 'HUMAN_NATION' ? pack(255, 255, 255, 255) : shade(rgb, 0.4, 255);

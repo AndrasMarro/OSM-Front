@@ -1,5 +1,5 @@
 import type { Treaty } from '../core/diplomacy';
-import { DEFAULT_RULES, DIFFICULTY, type Difficulty, type Rules } from '../core/game';
+import { DEFAULT_RULES, DIFFICULTY, normalizeRules, type Difficulty, type Rules } from '../core/game';
 import { GridProjection } from '../core/maps/projection';
 import { mapRegistry, validateMapPack } from '../core/maps/registry';
 import type { BBox, MapPackDefinition } from '../core/maps/types';
@@ -86,10 +86,16 @@ export function checkedSettings(raw: { rules?: unknown; opponents?: unknown }): 
   const ok = (patch: object) => validateMapPack({ ...probe, ...patch } as MapPackDefinition).length === 0;
   const out: { rules?: Rules; opponents?: MapOptions } = {};
   const r = raw.rules as Rules | undefined;
-  if (r && ok({ rules: r })) out.rules = { ...DEFAULT_RULES, startGold: r.startGold, incomePct: r.incomePct, growthPct: r.growthPct, disabled: [...r.disabled] };
+  if (r && ok({ rules: r })) out.rules = { ...DEFAULT_RULES, ...ruleFields(r) };
   const o = raw.opponents as MapOptions | undefined;
   if (o && ok({ opponents: o })) out.opponents = { nations: o.nations, tribes: o.tribes };
   return out;
+}
+
+/** The rule fields that travel (storage, account, room, game): the old four plus the mode ones, each clamped by `normalizeRules`. */
+export function ruleFields(r: Rules): Rules {
+  const n = normalizeRules(r);
+  return { startGold: r.startGold, incomePct: r.incomePct, growthPct: r.growthPct, disabled: [...r.disabled], mode: n.mode, teams: n.teams, victoryPct: n.victoryPct, minutes: n.minutes };
 }
 
 /** The house rules last used in this browser. */
@@ -109,9 +115,9 @@ export function storeRules(rules: Rules): void {
     // Storage full or disabled: the rules hold for this visit.
   }
 }
-export const defaultRules = (): Rules => ({ ...DEFAULT_RULES, disabled: [] });
+export const defaultRules = (): Rules => ({ ...DEFAULT_RULES, disabled: [], mode: 'ffa', teams: 2, victoryPct: 80, minutes: 20 });
 /** Do the rules differ from the defaults? Then the game is not a standard one. */
-export const customRules = (r: Rules): boolean => r.startGold !== 0 || r.incomePct !== 100 || r.growthPct !== 100 || r.disabled.length > 0;
+export const customRules = (r: Rules): boolean => (r.mode ?? 'ffa') !== 'ffa' || (r.victoryPct ?? 80) !== 80 || r.startGold !== 0 || r.incomePct !== 100 || r.growthPct !== 100 || r.disabled.length > 0;
 
 /** The opponents picked per map, as saved in this browser. */
 function loadOptions(): Record<string, MapOptions> {
@@ -218,7 +224,7 @@ export function withOptions(pack: MapPackDefinition, o: MapOptions): MapPackDefi
   return {
     ...pack,
     ...(ui.options[pack.id] ? { opponents: { nations: o.nations, tribes: o.tribes } } : {}),
-    ...(custom ? { rules: { startGold: r.startGold, incomePct: r.incomePct, growthPct: r.growthPct, disabled: [...r.disabled] } } : {}),
+    ...(custom ? { rules: ruleFields(r) } : {}),
   };
 }
 

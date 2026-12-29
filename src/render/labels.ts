@@ -40,6 +40,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, map: MapLibreMap, game
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = 'rgb(0 0 0 / 80%)';
+  if (game.provinces) return; // the troop badges of the province layer take the place of the names
 
   const cellPx = (map.project(proj.lngLat(proj.width, 0)).x - map.project(proj.lngLat(0, 0)).x) / proj.width;
   for (const f of game.factions) {

@@ -6,7 +6,7 @@ import type { CommandResult } from './core/commands';
 import type { DiplomaticStatus, Treaty } from './core/diplomacy';
 import type { Faction } from './core/faction';
 import { sanitizeNation, type NationProfile } from './core/nation';
-import { MIN_START_CELLS, DIFFICULTY, NEUTRAL, RETREAT_LOSS_PCT, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
+import { CAPITAL_RADIUS, MIN_START_CELLS, DIFFICULTY, NEUTRAL, RETREAT_LOSS_PCT, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
 import { nearestLand } from './core/snap';
 import { GridProjection } from './core/maps/projection';
 import { mapRegistry, validateMapPack } from './core/maps/registry';
@@ -25,6 +25,7 @@ import { buildingIconUrl, unitIconUrl } from './render/icons';
 import { fadeRegionLabels, styleBasemap } from './render/basemap';
 import { decimal, drawLabels, factionIcon, formatTroops, landShare } from './render/labels';
 import { addShot, addSink, drawOverlay, frontOf, type Ghost } from './render/overlay';
+import { addFlash, clearFlashes, drawModes } from './render/modes';
 import { factionColor, TerritoryPainter } from './render/territory';
 import { TerritoryLayer } from './render/territory-layer';
 import { paintGround, themeOf } from './render/themes';
@@ -42,7 +43,7 @@ import App from './ui/App.svelte';
 import Fronts from './ui/components/Fronts.svelte';
 import { icon } from './ui/icons';
 import { exportPack, store as storeMaps, stored as storedMaps } from './ui/custom-maps';
-import { actions, checkedSettings, mergeOptions, optionsFor, storeNation, storeOptions, storeRules, ui, withOptions, type FrontView, type OfferView } from './ui/store.svelte';
+import { actions, checkedSettings, mergeOptions, optionsFor, ruleFields, storeNation, storeOptions, storeRules, ui, withOptions, type FrontView, type OfferView } from './ui/store.svelte';
 import { Radial, type RadialItem, type RadialSpec } from './ui/radial';
 import { getVolume, play, played, setVolume, type Sound } from './ui/sound';
 import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
@@ -50,7 +51,6 @@ import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
 const BASEMAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const LAYER = 'territory';
 /** The player wins by holding this share of all land. */
-const VICTORY_SHARE = 0.8;
 /** In multiplayer the world starts moving once everybody has picked a start, or after this long. */
 const SPAWN_WAIT_MS = 30_000;
 const STATUS_LABEL: Record<DiplomaticStatus, string> = { War: 'Krieg', Neutral: 'Neutral', NonAggressionPact: 'Nichtangriffspakt', Alliance: 'Bündnis' };
@@ -109,6 +109,11 @@ interface Session {
   /** The most land the player ever held, for the summary at the end. */
   peakCells: number;
   difficulty: Difficulty;
+  /** Provinces mode: the selected province, or -1; and the one under the pointer. */
+  province: number;
+  hoverProvince: number;
+  /** The team toast has been shown. */
+  teamNoted: boolean;
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -292,7 +297,7 @@ function snapToLand(cell: number): number {
 
 /** What a successful order sounds like, by kind; anything else gets the plain confirmation. */
 const ORDER_SOUND: Partial<Record<PlayerCommand['type'], Sound>> = { build: 'build', attack: 'attack', spawn: 'build' };
-const EVENT_SOUND: Record<GameEvent['type'], Sound> = { explosion: 'explosion', nuke: 'nuke', intercept: 'intercept', landing: 'landing', repelled: 'hit', hit: 'hit', sunk: 'explosion', captured: 'offer', battle: 'hit', capital: 'offer' };
+const EVENT_SOUND: Record<GameEvent['type'], Sound> = { explosion: 'explosion', nuke: 'nuke', intercept: 'intercept', landing: 'landing', repelled: 'hit', hit: 'hit', sunk: 'explosion', captured: 'offer', battle: 'battle', capital: 'capital' };
 
 const volumeSlider = $<HTMLInputElement>('volume');
 /** The volume before muting, to come back to. */
@@ -388,6 +393,24 @@ gameover.addEventListener('close', () => {
 });
 
 /** The game is decided for this player: say so, with what they achieved. */
+function resultText(game: Game): string {
+  const r = game.result!;
+  const first = game.factions[r.winners[0]];
+  const names = r.winners.map((id) => game.factions[id].name).join(', ');
+  const who = game.rules.mode === 'teams' ? `Team ${first.team} (${names})` : (first?.name ?? '?');
+  const verb = game.rules.mode === 'teams' ? 'beherrschen' : 'beherrscht';
+  switch (r.reason) {
+    case 'share':
+      return `${who} ${verb} ${game.rules.victoryPct} % ${game.provinces ? 'der Provinzen' : 'der Karte'}.${game.rules.mode === 'teams' ? ' Team ' + first.team + ' gewinnt.' : ''}`;
+    case 'last':
+      return game.rules.mode === 'teams' ? `Team ${first.team} gewinnt: ${names} ${r.winners.length > 1 ? 'sind' : 'ist'} als Letzte übrig.` : `${who} ist als Letzter übrig.`;
+    case 'capital':
+      return `${who} ${game.rules.mode === 'teams' ? 'haben' : 'hat'} alle Hauptstädte erobert.`;
+    case 'time':
+      return `Die Zeit ist um – ${who} ${game.rules.mode === 'teams' ? 'haben' : 'hat'} das größte Reich.`;
+  }
+}
+
 function endGame(s: Session, won: boolean, mine: Faction): void {
   s.over = true;
   radial.close();
@@ -413,7 +436,7 @@ function endGame(s: Session, won: boolean, mine: Faction): void {
       rank: mine.alive ? rank : null,
     });
   $('gameover-title').textContent = won ? 'Sieg!' : 'Niederlage';
-  $('gameover-text').textContent = won ? `${mine.name} beherrscht die Karte.` : `Das Reich ${mine.name} ist gefallen.`;
+  $('gameover-text').textContent = s.game.result ? `${resultText(s.game)}${mine.alive || won ? '' : ` Dein Reich ${mine.name} war schon gefallen.`}` : `Das Reich ${mine.name} ist gefallen.`;
   $('gameover-stats').replaceChildren(...stats.flatMap(([label, value]) => [Object.assign(document.createElement('dt'), { textContent: label }), Object.assign(document.createElement('dd'), { textContent: value })]));
   showBanner('');
   gameover.showModal();
@@ -501,7 +524,7 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   const game = createGame(pack, proj, terrain, seed, difficulty);
   const lockstep = new Lockstep(game, lobby?.net ?? null, hostId);
   const painter = new TerritoryPainter(proj.width, proj.height);
-  const s: Session = { pack, proj, game, lockstep, painter, over: false, running: false, startedAt: performance.now(), selected: -1, ship: -1, wars: new Set(), offers: '', feedback: [], heardTick: -1, peakCells: 0, difficulty };
+  const s: Session = { pack, proj, game, lockstep, painter, over: false, running: false, startedAt: performance.now(), selected: -1, ship: -1, wars: new Set(), offers: '', feedback: [], heardTick: -1, peakCells: 0, difficulty, province: -1, hoverProvince: -1, teamNoted: false };
   lockstep.onResult = (cmd, result) => {
     toast(s.feedback.shift()?.(result) ?? '');
     watchTutorial(s, cmd, result);
@@ -513,6 +536,8 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   if (map.getSource(LAYER)) map.removeSource(LAYER);
   session = s;
   painter.paint(game);
+  clearFlashes();
+  fillHelpMode(game);
 
   await mapReady;
   await applyTheme(pack, terrain);
@@ -894,7 +919,7 @@ const isGuest = () => ui.room !== null && !ui.lobby?.isHost;
 /** Difficulty, last map, volume, supply lines, house rules and the opponents per map go with the account. */
 function saveSettings(): void {
   if (!account.currentProfile() || isGuest()) return;
-  const rules = { startGold: ui.rules.startGold, incomePct: ui.rules.incomePct, growthPct: ui.rules.growthPct, disabled: [...ui.rules.disabled] };
+  const rules = ruleFields(ui.rules);
   account.saveProfile({ settings: { difficulty: ui.difficulty, map: ui.mapId, volume: getVolume(), supplyLines: supplyMode, rules, opponents: JSON.parse(JSON.stringify(ui.options)) } });
 }
 
@@ -905,7 +930,7 @@ function publishSettings(): void {
   lobby.publish({
     map: ui.mapId,
     difficulty: ui.difficulty,
-    rules: { startGold: ui.rules.startGold, incomePct: ui.rules.incomePct, growthPct: ui.rules.growthPct, disabled: [...ui.rules.disabled] },
+    rules: ruleFields(ui.rules),
     opponents: o ? { nations: o.nations, tribes: o.tribes } : null,
   });
 }
@@ -1184,7 +1209,10 @@ function refreshHotbar(): void {
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     setMode(null);
-    if (session) session.ship = -1;
+    if (session) {
+      session.ship = -1;
+      session.province = -1;
+    }
   }
   if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.('input:not([type=range]), select, textarea, dialog')) return;
   if (e.key === 'm' || e.key === 'M') {
@@ -1195,7 +1223,7 @@ addEventListener('keydown', (e) => {
   if (!session || ui.menu) return;
   if (e.key === 'h' || e.key === 'H') help.showModal();
   if (!me()?.alive) return;
-  const slot = slots.find((s) => s.key === e.key);
+  const slot = session.game.provinces ? undefined : slots.find((s) => s.key === e.key);
   if (slot) toggleSlot(slot);
   const turn = { q: -10, e: 10 }[e.key.toLowerCase()];
   if (turn) setStrength(Number(strength.value) + turn);
@@ -1281,6 +1309,10 @@ addEventListener('keydown', (e) => {
 });
 // Right click or a long press: out of build or target mode - or the context menu, where the pointer is.
 function contextAt(x: number, y: number): void {
+  if (session?.game.provinces) {
+    session.province = -1;
+    return;
+  }
   if (mode) return setMode(null);
   if (!session || !me()?.alive) return;
   const { lng, lat } = map.unproject([x, y]).wrap();
@@ -1367,7 +1399,7 @@ map.on('click', (e) => {
     spawning = true;
     order({ type: 'spawn', cell, nation }, (result) => {
       spawning = false;
-      if (result === 'ok') return 'Linksklick auf Nachbarland greift an, Rechtsklick öffnet das Menü.';
+      if (result === 'ok') return game.provinces ? 'Klicke auf deine Provinz, um Truppen zu setzen – dann auf eine Nachbarprovinz zum Angreifen.' : 'Linksklick auf Nachbarland greift an, Rechtsklick öffnet das Menü.';
       // Free land right here, but too little of it: say so instead of "no land".
       const free = game.nearest(cell, 2, (c) => game.isFreeLand(c));
       return free >= 0 && game.freeRegion(free, MIN_START_CELLS).length < MIN_START_CELLS
@@ -1377,6 +1409,7 @@ map.on('click', (e) => {
     return;
   }
   if (!mine.alive) return;
+  if (game.provinces) return provinceClick(s, mine, rawCell);
   if (!mode) {
     // A warship is picked by a click on it; the next click on water re-stations it.
     const ship = ownWarshipAt(game, mine.id, rawCell);
@@ -1433,6 +1466,7 @@ map.on('mousemove', (e) => {
   if (!session) return;
   const { lng, lat } = e.lngLat.wrap();
   const cell = session.proj.cellAt(lng, lat);
+  if (session.game.provinces) session.hoverProvince = cell >= 0 ? session.game.provinces.cellProvince[cell] : -1;
   if (cell !== hoverCell) {
     hoverCell = cell;
     updateGhost();
@@ -1449,6 +1483,7 @@ function renderHover(): void {
   const cell = hoverCell;
   if (cell < 0) return put($('hover'), ' ');
   const mine = me();
+  if (game.provinces) return put($('hover'), provinceHover(game, cell, mine));
   const f = game.factions[game.owner[cell]];
   const land = isLand(game.terrain[cell]);
   const name = f === mine ? 'Dein Reich' : f.nation ? `${f.nation.ruler} von ${f.name}` : `${factionIcon(f)} ${f.name}`;
@@ -1460,12 +1495,83 @@ function renderHover(): void {
     const cells = Math.floor((mine.troops * Number(strength.value)) / 100 / cost);
     text += ` · etwa ${Math.round(cost).toLocaleString('de-DE')} Mann je Feld, reicht für ~${cells.toLocaleString('de-DE')} Felder`;
   }
+  if (mine && f.team > 0) text += ` · Team ${f.team}`;
+  const crown = game.factions.find((c) => c.alive && c.capital >= 0 && Math.abs((c.capital % game.width) - (cell % game.width)) <= CAPITAL_RADIUS && Math.abs(Math.floor(c.capital / game.width) - Math.floor(cell / game.width)) <= CAPITAL_RADIUS);
+  if (crown) text += ` · Hauptstadt von ${crown.name}`;
   put($('hover'), text);
 }
 map.on('mouseout', () => {
   hoverCell = -1;
+  if (session) session.hoverProvince = -1;
   updateGhost();
 });
+
+
+// --- provinces mode: click to place, strike and shift ------------------------------------
+
+const PROVINCE_REFUSAL: Partial<Record<CommandResult, string>> = {
+  troops: 'Zu wenige Truppen.',
+  target: 'Nicht erreichbar oder verbündet.',
+  place: 'Dort kannst du keine Truppen setzen.',
+  disabled: 'Das geht in diesem Spielmodus nicht.',
+};
+const provinceSay = (ok: string) => (result: CommandResult) => (result === 'ok' ? ok : result === 'pending' ? '' : (PROVINCE_REFUSAL[result] ?? 'Das geht gerade nicht.'));
+
+/** A click on the map in provinces mode: select, place troops, strike or shift. */
+function provinceClick(s: Session, mine: Faction, cell: number): void {
+  const pm = s.game.provinces!;
+  let id = pm.cellProvince[cell];
+  if (id < 0) id = pm.cellProvince[snapToLand(cell)] ?? -1;
+  const p = pm.provinces[id];
+  const sel = pm.provinces[s.province];
+  const percent = Number(strength.value);
+  if (!p) {
+    s.province = -1;
+    return;
+  }
+  if (sel && sel.owner === mine.id && p.id !== sel.id && sel.neighbors.includes(p.id)) {
+    const from = sel.id;
+    if (p.owner === mine.id) order({ type: 'shift', from, to: p.id, percent }, provinceSay(`${percent} % der Truppen von ${sel.name} nach ${p.name} verlegt.`));
+    else order({ type: 'strike', from, to: p.id, percent }, provinceSay(`Angriff auf ${p.name} mit ${percent} % der Truppen von ${sel.name}.`));
+    return;
+  }
+  if (p.owner !== mine.id) {
+    s.province = -1;
+    return;
+  }
+  s.province = p.id;
+  if (mine.reserve > 0) {
+    const amount = Math.min(mine.reserve, Math.max(1, Math.round((mine.reserve * percent) / 100)));
+    order({ type: 'place', province: p.id, amount }, provinceSay(`${amount} Truppen in ${p.name} gesetzt.`));
+  } else play('click');
+}
+
+function provinceHover(game: Game, cell: number, mine: Faction | null): string {
+  const pm = game.provinces!;
+  const p = pm.provinces[pm.cellProvince[cell]];
+  if (!p) return ' ';
+  const owner = p.owner === NEUTRAL ? 'Neutral' : p.owner === mine?.id ? 'Dein Reich' : game.factions[p.owner].name;
+  const team = p.owner !== NEUTRAL && game.factions[p.owner].team > 0 ? ` (Team ${game.factions[p.owner].team})` : '';
+  const r = pm.regions[p.region];
+  const held = r.provinces.filter((id) => pm.provinces[id].owner === p.owner && p.owner !== NEUTRAL).length;
+  return `${p.name} · ${owner}${team} · ${p.troops} Truppen · ${r.name}: ${held}/${r.provinces.length} Provinzen, Bonus +${r.bonus}`;
+}
+
+/** The mode's own paragraph in the help dialog (the mode never changes during a game). */
+function fillHelpMode(game: Game): void {
+  const text: Record<string, string> = {
+    ffa: 'Jeder gegen jeden: Wer zuerst das Siegziel an Landfläche hält oder als Letzter übrig bleibt, gewinnt.',
+    teams: 'Teams: Teamkollegen sind dauerhaft verbündet und nicht angreifbar. Das Team, das das Siegziel erreicht oder als einziges übrig bleibt, gewinnt gemeinsam.',
+    capitals: 'Hauptstadt: Jede Nation hat eine Hauptstadt (Krone). Wer sie verliert, verliert sein ganzes Reich. Wer alle fremden Hauptstädte erobert, gewinnt.',
+    timed: 'Zeitlimit: Die Uhr oben links läuft rückwärts. Wenn sie abläuft, gewinnt das größte Reich – oder früher, wer das Siegziel erreicht.',
+    provinces:
+      'Provinzen: Das Land besteht aus Provinzen mit Truppenzahlen. Alle paar Sekunden gibt es Verstärkung für deine Reserve (mehr bei gehaltenen Großregionen). Klicke auf eine eigene Provinz, um sie zu wählen und Reserve zu setzen. Dann: Nachbarprovinz des Gegners anklicken = Angriff, eigene Nachbarprovinz = Truppen verschieben. Der Regler bestimmt den Anteil. Esc oder ein Klick daneben hebt die Wahl auf. Bauen, Einheiten und Rechtsklick-Menü gibt es hier nicht.',
+  };
+  const el = $('help-mode');
+  el.replaceChildren(
+    ...(game.rules.mode === 'ffa' ? [] : [Object.assign(document.createElement('dt'), { textContent: 'Spielmodus' }), Object.assign(document.createElement('dd'), { textContent: text[game.rules.mode] })]),
+  );
+}
 
 // --- context menu at the click: build wheel, target selection, diplomacy -------------
 
@@ -1841,6 +1947,24 @@ const put = (el: HTMLElement, text: string) => {
 };
 /** Fills the dock's resource tiles: gold with income, troops with growth and a fill bar, and the land share. */
 function renderVitals(game: Game, mine: Faction, share: string): void {
+  const pm = game.provinces;
+  const hotbar = $('hotbar');
+  if (hotbar.classList.contains('provinces') !== !!pm) {
+    hotbar.classList.toggle('provinces', !!pm);
+    put($('strength-label'), pm ? 'Truppen' : 'Angriff');
+    $('troops').title = pm ? 'Anteil der Truppen für Setzen, Angriff und Verschieben (Q / E)' : 'Angriffsstärke (Q / E)';
+  }
+  if (pm) {
+    const own = pm.provinces.filter((p) => p.owner === mine.id).length;
+    const secs = Math.ceil(game.roundTicksLeft() / TICKS_PER_SECOND);
+    put($('v-reserve'), `${Math.floor(mine.reserve)}`);
+    put($('v-round'), `Verstärkung in ${Math.floor(secs / 60)}:${`${secs % 60}`.padStart(2, '0')}`);
+    put($('v-troops'), formatTroops(mine.troops));
+    put($('v-growth'), 'in Provinzen');
+    put($('v-land'), `${decimal(pm.provinces.length ? (100 * own) / pm.provinces.length : 0)} %`);
+    put($('v-cells'), `${own}/${pm.provinces.length} Provinzen`);
+    return;
+  }
   const max = game.maxTroops(mine);
   const signed = (n: number) => `${n >= 0 ? '+' : '−'}${formatTroops(Math.abs(n))}/s`;
   put($('v-gold'), Math.floor(mine.gold).toLocaleString('de-DE'));
@@ -1879,8 +2003,15 @@ function renderHud(): void {
       ['Verräter-Malus', traitor > 0 ? `noch ${Math.ceil(traitor / TICKS_PER_SECOND)} s (−30 % Verteidigung)` : ''],
     ].filter(([, value]) => value);
     renderVitals(game, mine, share);
+    const left = game.timeLeftTicks();
+    const clockSeconds = left === null ? seconds : Math.ceil(left / TICKS_PER_SECOND);
+    const clockText = `${left === null ? '' : 'Noch '}${Math.floor(clockSeconds / 60)}:${`${clockSeconds % 60}`.padStart(2, '0')}`;
+    if (mine.team > 0 && !session.teamNoted) {
+      session.teamNoted = true;
+      toast(`Du spielst in Team ${mine.team}.`);
+    }
     stats.replaceChildren(
-      `${Math.floor(seconds / 60)}:${`${seconds % 60}`.padStart(2, '0')}`,
+      Object.assign(document.createElement('span'), { className: left !== null && left < 600 ? 'clock low' : 'clock', textContent: clockText }),
       ...(relations.length ? [Object.assign(document.createElement('span'), { className: 'diplo', textContent: relations.map(([label, value]) => `${label}: ${value}`).join(' · ') })] : []),
     );
     renderOffers(game, mine);
@@ -1901,7 +2032,7 @@ function renderHud(): void {
   } else if (netNote || behind > 10) showBanner(netNote || `Hole auf … (${behind.toLocaleString('de-DE')} Züge)`);
   else if (!mine) showBanner(tutorial ? '' : 'Wähle dein Startgebiet: Klicke auf freies Land.');
   else if (!mine.alive) endGame(session, false, mine);
-  else if (!game.factions.some((f) => f.alive && f !== mine) || mine.cells >= game.landCells * VICTORY_SHARE) endGame(session, true, mine);
+  else if (game.result) endGame(session, game.result.winners.includes(mine.id), mine);
   else showBanner(session.lockstep.speed === 0 ? 'Pausiert – Karte, Bau-Planung und Diplomatie bleiben bedienbar.' : game.tick === 0 && lobby ? 'Warte auf die Mitspieler – gleich geht es los.' : '');
 }
 
@@ -1933,6 +2064,22 @@ $('rank-more').addEventListener('click', () => {
 /** Land share for the leaderboard; a sliver of land reads "<0,01 %", never "0,00 %". */
 const formatShare = (cells: number, land: number): string => (cells > 0 && (100 * cells) / land < 0.01 ? '<0,01 %' : `${landShare(cells, land)} %`);
 
+/** Teams mode: one chip per team with its share of the land. */
+function renderTeamSummary(game: Game, mine: Faction | null): void {
+  const el = $('team-summary');
+  el.hidden = game.rules.mode !== 'teams';
+  if (el.hidden) return;
+  const cells = new Map<number, number>();
+  for (const f of game.factions) if (f.team > 0) cells.set(f.team, (cells.get(f.team) ?? 0) + f.cells);
+  const total = game.landCells;
+  el.replaceChildren(
+    ...[...cells].sort((a, b) => a[0] - b[0]).map(([team, c]) => {
+      const chip = Object.assign(document.createElement('span'), { className: `chip t${team}${mine?.team === team ? ' mine' : ''}`, textContent: `Team ${team} · ${formatShare(c, total)}` });
+      return chip;
+    }),
+  );
+}
+
 function renderLeaderboard(game: Game, mine: Faction | null): void {
   $('ranking').hidden = false;
   const board = $('leaderboard');
@@ -1954,12 +2101,15 @@ function renderLeaderboard(game: Game, mine: Faction | null): void {
       bar.style.background = `rgb(${factionColor(f).join(' ')})`;
       const land = el('span', 'land', share);
       land.prepend(bar);
-      row.append(el('span', 'rank', `${i + 1}`), flag ? flagElement(flag) : el('span', 'flag icon', factionIcon(f)), el('span', 'name', f.name), land, el('span', 'troops', formatTroops(f.troops)));
+      const name = el('span', 'name', f.name);
+      if (f.team > 0) name.prepend(el('b', `team t${f.team}`, `${f.team}`));
+      row.append(el('span', 'rank', `${i + 1}`), flag ? flagElement(flag) : el('span', 'flag icon', factionIcon(f)), name, land, el('span', 'troops', formatTroops(f.troops)));
       row.title = `${f.name}: ${share} der Landfläche · ${formatTroops(f.troops)} Truppen · ${Math.floor(f.gold)} Gold – Klick fliegt hin`;
       return [row];
     }),
   );
   board.scrollTop = scroll;
+  renderTeamSummary(game, mine);
 }
 // A click on a row flies to that faction's land.
 // Offers sit directly under the ranking, whatever its height.
@@ -2002,6 +2152,18 @@ function hearEvents(s: Session): void {
     if (e.tick <= s.heardTick) continue;
     const inView = onScreen(e.cell);
     const aborted = e.type === 'repelled' && e.aborted;
+    if (e.type === 'capital') {
+      const fallen = game.factions.find((f) => !f.alive && f.capital === e.cell);
+      toast(`Die Hauptstadt von ${fallen?.name ?? '?'} ist gefallen – ${game.factions[e.owner ?? 0]?.name ?? '?'} übernimmt das Reich.`);
+    }
+    if (e.type === 'battle' && game.provinces) {
+      const to = game.provinces.provinces[game.provinces.cellProvince[e.cell]];
+      const flipped = to?.owner === e.owner;
+      const lost = Math.max(0, (e.attack ?? 0) - (e.troops ?? 0));
+      const mineAttack = e.owner === mineId;
+      const color = flipped ? (mineAttack ? '110 230 140' : '255 150 60') : mineAttack ? '255 110 90' : '255 212 94';
+      addFlash(e.cell, flipped ? 'Erobert!' : `−${lost} / −${Math.max(0, (e.defense ?? 0) - (to?.troops ?? 0))}`, color);
+    }
     // A nuclear blast is heard everywhere.
     if (!aborted) play(EVENT_SOUND[e.type], inView ? 1 : e.type === 'nuke' ? 0.6 : 0.15);
     if ((e.type === 'hit' || e.type === 'sunk') && e.from !== undefined) {
@@ -2128,6 +2290,7 @@ function frame(now: number): void {
   }
   drawLabels(labels, map, session.game, session.proj);
   drawOverlay(labels, map, session.game, session.proj, { me: me()?.id ?? -1, selected: session.selected, ghost, hint: tutorialHint, cities: cityMarks, hover: hoverCell, supply: supplyMode, ship: session.ship, alpha: lockstep.alpha }, now);
+  drawModes(labels, map, session.game, session.proj, { me: me()?.id ?? -1, province: session.province, hoverProvince: session.hoverProvince }, now);
 }
 requestAnimationFrame(frame);
 

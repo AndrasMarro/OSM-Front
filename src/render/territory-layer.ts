@@ -21,6 +21,7 @@ precision highp int;
 precision highp usampler2D;
 uniform sampler2D u_color;
 uniform usampler2D u_owner;
+uniform sampler2D u_outline;
 uniform ivec2 u_size;
 uniform float u_opacity;
 in vec2 v_cell;
@@ -28,7 +29,10 @@ out vec4 outColor;
 
 vec4 look(vec4 c, uint o, uint other, float px) {
   float line = (o != 0u && o != other) ? 1.0 - smoothstep(1.0, 2.0, px) : 0.0;
-  vec4 col = mix(c, vec4(c.rgb * 0.45, 1.0), line);
+  // The nation's own border colour when it has one (alpha 255 in the palette), else the fill darkened.
+  vec4 pal = texelFetch(u_outline, ivec2(int(o & 255u), int(o >> 8)), 0);
+  vec4 edge = pal.a > 0.5 ? vec4(pal.rgb, 1.0) : vec4(c.rgb * 0.45, 1.0);
+  vec4 col = mix(c, edge, line);
   return vec4(col.rgb * col.a, col.a);
 }
 
@@ -84,6 +88,8 @@ export class TerritoryLayer implements CustomLayerInterface {
   private buffer: WebGLBuffer | null = null;
   private colorTex: WebGLTexture | null = null;
   private ownerTex: WebGLTexture | null = null;
+  private outlineTex: WebGLTexture | null = null;
+  private outlineSeen = -1;
   private owners: Uint16Array | null = null;
   private loc: Record<string, WebGLUniformLocation | null> = {};
   private origin: [number, number, number, number];
@@ -126,7 +132,7 @@ export class TerritoryLayer implements CustomLayerInterface {
       console.warn('territory shader failed, using raster fallback', e);
       return this.fail();
     }
-    for (const n of ['u_matrix', 'u_color', 'u_owner', 'u_size', 'u_opacity']) this.loc[n] = gl.getUniformLocation(this.program, n);
+    for (const n of ['u_matrix', 'u_color', 'u_owner', 'u_outline', 'u_size', 'u_opacity']) this.loc[n] = gl.getUniformLocation(this.program, n);
     const { w, h } = this;
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
@@ -148,7 +154,24 @@ export class TerritoryLayer implements CustomLayerInterface {
     };
     this.colorTex = tex(gl.RGBA8);
     this.ownerTex = tex(gl.R16UI);
+    this.uploadOutline();
     this.upload(0, 0, w, h);
+  }
+
+  /** The per-owner outline palette: 256 owners per row, one row per 256 ids. */
+  private uploadOutline(): void {
+    const gl = this.gl!;
+    const p = this.painter;
+    this.outlineSeen = p.outlineVersion;
+    if (p.outline.length === 0) return;
+    if (this.outlineTex) gl.deleteTexture(this.outlineTex);
+    this.outlineTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.outlineTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, p.outlineRows, 0, gl.RGBA, gl.UNSIGNED_BYTE, p.outline);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   }
 
   private fail(): void {
@@ -187,6 +210,7 @@ export class TerritoryLayer implements CustomLayerInterface {
     // A full repaint swaps the owner array: upload everything again.
     if (this.painter.owners !== this.owners) this.upload(0, 0, this.w, this.h);
     else if (dirty) this.upload(dirty.x, dirty.y, dirty.w, dirty.h);
+    if (this.painter.outlineVersion !== this.outlineSeen) this.uploadOutline();
     const a = args as Args;
     const m = a.defaultProjectionData?.mainMatrix ?? a.modelViewProjectionMatrix ?? (args as ArrayLike<number>);
     const [ox, oy, sx, sy] = this.origin;
@@ -201,12 +225,15 @@ export class TerritoryLayer implements CustomLayerInterface {
     gl.uniformMatrix4fv(this.loc.u_matrix, false, mat);
     gl.uniform1i(this.loc.u_color, 0);
     gl.uniform1i(this.loc.u_owner, 1);
+    gl.uniform1i(this.loc.u_outline, 2);
     gl.uniform2i(this.loc.u_size, this.w, this.h);
     gl.uniform1f(this.loc.u_opacity, this.opacity);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.colorTex);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.ownerTex);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.outlineTex);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.STENCIL_TEST);
     gl.enable(gl.BLEND);
@@ -225,6 +252,7 @@ export class TerritoryLayer implements CustomLayerInterface {
     if (this.buffer) g.deleteBuffer(this.buffer);
     if (this.colorTex) g.deleteTexture(this.colorTex);
     if (this.ownerTex) g.deleteTexture(this.ownerTex);
+    if (this.outlineTex) g.deleteTexture(this.outlineTex);
     this.program = null;
     this.gl = null;
   }
