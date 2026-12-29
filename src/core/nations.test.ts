@@ -27,9 +27,9 @@ describe('nation presets', () => {
     }
   });
 
-  it('cover four categories, with the ancient states and one colony per planet nation', () => {
+  it('cover the categories, with the ancient states and one colony per planet nation', () => {
     const count = (c: string) => NATION_PRESETS.filter((p) => p.category === c).length;
-    expect(count('ancient')).toBe(14);
+    expect(count('ancient')).toBe(11);
     const names = (k: 'mars' | 'moon') => PLANET_SITES[k].filter((s) => s.kind === 'nation').map((s) => s.name);
     expect(count('fantasy')).toBe(names('mars').length + names('moon').length);
     for (const n of [...names('mars'), ...names('moon')]) expect(flagFor(n), n).toBe(`f-${n.toLowerCase().replace(/ /g, '-')}`);

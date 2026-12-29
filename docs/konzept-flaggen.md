@@ -76,7 +76,6 @@ historisch nicht sicher bin, steht „nachsehen“.
 | --- | --- | --- | --- |
 | `h-macedon` | Makedonien | #1f4fa3 · #ffd700 | Stern von Vergina (16 Strahlen), Gold auf Königsblau |
 | `h-carthage` | Karthago | #5b2a86 · #f5f0e1 | Zeichen der Tanit (Dreieck, Querbalken, Kreis) in Elfenbein auf Purpur; keine Flagge überliefert |
-| `h-jerusalem` | Königreich Jerusalem | #e8e2cf · #d4af37 | Jerusalemkreuz: goldenes Krückenkreuz mit vier kleinen Kreuzen auf Silberweiß |
 
 ### Antike Staaten
 
@@ -93,7 +92,6 @@ historisch nicht sicher bin, steht „nachsehen“.
 | `h-maya` | Maya | #2e7d32 · #f2c230 | Stufenpyramide unter der Sonne, Gold auf Jadegrün |
 | `h-mali` | Reich von Mali | #d9a400 · #7a3b12 | Lehmmoschee mit Balkenköpfen, Braun auf Gold |
 | `h-aksum` | Aksum | #8b1a1a · #d4af37 | Stele von Aksum, Gold auf Rot |
-| `h-venice` | Republik Venedig | #c8102e · #d4af37 | Geflügelter Markuslöwe mit Buch, Gold auf Karmesin |
 | `h-hanse` | Hanse | #d4181f · #ffffff | Weiß über Rot (Lübeck); zwei Streifen, dafür braucht es kein Modell |
 | `h-golden-horde` | Goldene Horde | #d4a017 · #a31515 | Rotes Tamga-Zeichen auf hellem Grund nach der Katalanischen Weltkarte (1375), nachsehen |
 

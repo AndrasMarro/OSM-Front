@@ -103,6 +103,9 @@ const HISTORIC: Row[] = [
   ['h-goryeo', 'Goryeo', '#c0392b', '#f2c230', 'fortress'],
   ['h-german-colonies', 'Deutsche Kolonien', '#2b2b2b', '#dd0000', 'navy'],
   ['h-pirates', 'Piraten', '#1a1a1a', '#ffffff', 'navy'],
+  ['h-venice', 'Republik Venedig', '#c8102e', '#d4af37', 'trade'],
+  ['h-hanse', 'Hanse', '#d4181f', '#ffffff', 'navy'],
+  ['h-golden-horde', 'Goldene Horde', '#d4a017', '#a31515', 'expansion'],
   // A nation without a file in src/assets/flags stays out of the library until its flag is there (docs/konzept-flaggen.md).
   ['h-france-kingdom', 'Königreich Frankreich', '#1f3a93', '#f2c230', 'expansion'],
   ['h-france-empire', 'Erstes Französisches Kaiserreich', '#0055a4', '#ef4135', 'expansion'],
@@ -283,9 +286,6 @@ const ANCIENT: Row[] = [
   ['h-maya', 'Maya', '#2e7d32', '#f2c230', 'trade'],
   ['h-mali', 'Reich von Mali', '#d9a400', '#7a3b12', 'trade'],
   ['h-aksum', 'Aksum', '#8b1a1a', '#d4af37', 'navy'],
-  ['h-venice', 'Republik Venedig', '#c8102e', '#d4af37', 'trade'],
-  ['h-hanse', 'Hanse', '#d4181f', '#ffffff', 'navy'],
-  ['h-golden-horde', 'Goldene Horde', '#d4a017', '#a31515', 'expansion'],
 ];
 
 // Colony banners of the fantasy maps; names match `PLANET_SITES` so the AI nations find them.

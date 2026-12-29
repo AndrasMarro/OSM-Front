@@ -11,5 +11,5 @@ Einzeln nachgewiesen (seit v1.10.0):
 | Nation | Datei auf Wikimedia Commons | Lizenz | Urheber |
 |---|---|---|---|
 | Königreich Frankreich | [Royal Standard of the King of France.svg](https://commons.wikimedia.org/wiki/File:Royal_Standard_of_the_King_of_France.svg) | CC BY-SA 3.0 | Sodacan |
-| Spanisches Weltreich | [Flag of Cross of Burgundy.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Cross_of_Burgundy.svg) | Public domain | Ningyou. |
-| Republik Venedig | [Flag of Republic of Venice (1659-1675).svg](https://commons.wikimedia.org/wiki/File:Flag_of_Republic_of_Venice_(1659-1675).svg) | CC BY-SA 4.0 | Facquis iThe source code of this SVG is invalid due to 268 errors. This W3C-invalid flag was created with Inkscape . |
+| Spanisches Weltreich | [Flag of Cross of Burgundy.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Cross_of_Burgundy.svg) | Public domain | Ningyou . |
+| Republik Venedig | [Flag of Republic of Venice (1659-1675).svg](https://commons.wikimedia.org/wiki/File:Flag_of_Republic_of_Venice_%281659-1675%29.svg) | CC BY-SA 4.0 | Facquis |
