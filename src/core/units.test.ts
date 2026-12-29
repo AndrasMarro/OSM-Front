@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { decide } from './ai';
 import { build, upgrade } from './buildings';
 import { Game, NEUTRAL } from './game';
 import { Terrain } from './terrain';
 import { at, human, run, world } from './testkit';
-import { FALLOUT_TICKS, launch } from './units';
+import { FALLOUT_TICKS, launch, MIRV_SPLIT, mirvWarheads, unitRegistry } from './units';
 
 const { WATER, PLAINS } = Terrain;
 
@@ -194,22 +195,109 @@ describe('air force and missiles', () => {
     expect(through).toBeLessThan(20);
   });
 
-  it('splits a MIRV over the whole target faction; each warhead can be stopped on its own', () => {
-    const { g, a, b } = duel(false);
-    for (let y = 2; y < 28; y++) for (let x = 55; x < 88; x++) g.setOwner(at(g, x, y), b.id);
-    expect(launch(g, a.id, 'MIRV', at(g, 40, 15))).toBe('target'); // free land is no target
-    expect(launch(g, a.id, 'MIRV', at(g, 60, 15))).toBe('ok');
-    const cells = b.cells;
-    const warheads: number[] = [];
-    for (let t = 0; t < 80; t++) {
+  /** A silo far in the west, B a big block in the east. */
+  function mirv(seed = 1) {
+    const g = world(200, 60, undefined, seed);
+    const a = human(g, 10, 30, 'A');
+    const b = human(g, 150, 30, 'B');
+    build(g, a.id, 'MissileSilo', at(g, 10, 30));
+    for (let y = 5; y < 55; y++) for (let x = 120; x < 180; x++) g.setOwner(at(g, x, y), b.id);
+    b.troops = 50_000;
+    return { g, a, b };
+  }
+  const warheadsOf = (g: Game) => g.units.filter((u) => u.def.id === 'Warhead');
+  /** Steps until the carrier is gone; returns it as it was last seen. */
+  function untilSplit(g: Game) {
+    let carrier = g.units.find((u) => u.def.id === 'MIRV')!;
+    while (g.units.some((u) => u.def.id === 'MIRV')) {
+      carrier = { ...g.units.find((u) => u.def.id === 'MIRV')! };
       g.step();
-      warheads.push(...g.events.filter((e) => e.type === 'explosion' && e.tick === g.tick - 1).map((e) => e.cell));
     }
-    expect(warheads.length).toBe(1 + 10); // the split, then ten warheads
-    // Spread over the faction, not one crater.
-    const xs = warheads.slice(1).map((c) => c % g.width);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(8);
-    expect(b.cells).toBeLessThan(cells - 50);
+    return carrier;
+  }
+
+  it('sizes the MIRV salvo by the nation', () => {
+    expect([0, 399, 400, 2000, 4800, 100_000].map(mirvWarheads)).toEqual([12, 12, 13, 17, 24, 24]);
+  });
+
+  it('separates a MIRV on the approach into warheads on the aimed nation, buildings included', () => {
+    const { g, a, b } = mirv();
+    b.gold = 100_000;
+    const cities = [[130, 10], [170, 10], [130, 50], [170, 50], [150, 20]].map(([x, y]) => (expect(build(g, b.id, 'City', at(g, x, y))).toBe('ok'), at(g, x, y)));
+    expect(launch(g, a.id, 'MIRV', at(g, 80, 30))).toBe('target'); // free land is no target
+    expect(launch(g, a.id, 'MIRV', at(g, 150, 30))).toBe('ok');
+    const cells = b.cells;
+    const count = mirvWarheads(cells);
+    const carrier = untilSplit(g);
+    expect((carrier.progress + 1) / carrier.steps).toBeGreaterThanOrEqual(MIRV_SPLIT);
+    expect(carrier.progress / carrier.steps).toBeLessThan(MIRV_SPLIT);
+    const warheads = warheadsOf(g);
+    expect(warheads).toHaveLength(count);
+    for (const w of warheads) {
+      expect(w.from % g.width).toBeLessThan(120); // still short of the border
+      expect(g.owner[w.to]).toBe(b.id);
+      expect(w.steps).toBeGreaterThanOrEqual(15);
+      expect(w.steps).toBeLessThanOrEqual(50);
+    }
+    expect(new Set(warheads.map((w) => w.to)).size).toBe(count);
+    expect(cities.filter((c) => warheads.some((w) => w.to === c))).toHaveLength(5);
+    run(g, 60);
+    expect(warheadsOf(g)).toHaveLength(0);
+    // Strong but not deadly: a good part of the army and of the land, and the nation lives.
+    expect(cells - b.cells).toBeGreaterThan(250);
+    expect(b.cells).toBeGreaterThan(cells * 0.6);
+    expect(b.alive).toBe(true);
+  });
+
+  it('costs a nation 15 to 25 percent of its troops per full salvo', () => {
+    // The blast alone, without growth: the share each warhead takes, compounded.
+    const pct = unitRegistry.get('Warhead')!.blast!.troopsPct;
+    for (const cells of [800, 2000, 6000]) {
+      const lost = 1 - (1 - pct / 100) ** mirvWarheads(cells);
+      expect(lost).toBeGreaterThan(0.14);
+      expect(lost).toBeLessThanOrEqual(0.25);
+    }
+  });
+
+  it('takes a good part of the army, compared with the same game in peace', () => {
+    const troops = (fire: boolean) => {
+      const { g, a, b } = mirv();
+      if (fire) expect(launch(g, a.id, 'MIRV', at(g, 150, 30))).toBe('ok');
+      run(g, 100);
+      return b.troops;
+    };
+    expect(troops(true) / troops(false)).toBeLessThan(0.9);
+    expect(troops(true) / troops(false)).toBeGreaterThan(0.7);
+  });
+
+  it('lets SAM sites pick off some warheads', () => {
+    let fell = 0;
+    for (let seed = 1; seed <= 5; seed++) {
+      const { g, a, b } = mirv(seed);
+      b.gold = 100_000;
+      for (const [x, y] of [[135, 20], [135, 40], [160, 20], [160, 40]]) expect(build(g, b.id, 'SAMSite', at(g, x, y))).toBe('ok');
+      run(g, 100); // set up
+      expect(launch(g, a.id, 'MIRV', at(g, 150, 30))).toBe('ok');
+      const count = mirvWarheads(b.cells);
+      let shot = 0;
+      for (let t = 0; t < 150; t++) {
+        g.step();
+        shot += g.events.filter((e) => e.type === 'intercept' && e.tick === g.tick - 1).length;
+      }
+      expect(shot).toBeLessThan(count);
+      fell += shot;
+    }
+    expect(fell).toBeGreaterThan(5);
+  });
+
+  it('plays a MIRV the same way twice', () => {
+    const play = () => {
+      const { g, a } = mirv(7);
+      launch(g, a.id, 'MIRV', at(g, 150, 30));
+      run(g, 120);
+      return g.hash();
+    };
+    expect(play()).toBe(play());
   });
 
   it('follows the house rules: no silo when it is switched off, more start gold and income', () => {
@@ -304,5 +392,20 @@ describe('beachheads', () => {
     expect(g.land(a.id, at(g, 52, 15), 1000)).toBe(false);
     expect(a.troops).toBe(troops + 1000);
     expect(g.diplo.status(g, a.id, b.id)).toBe('NonAggressionPact');
+  });
+});
+
+describe('AI and the MIRV', () => {
+  it('fires one at a big enemy when its turn comes up', () => {
+    const g = world(200, 60);
+    const a = g.addFaction({ name: 'KI', type: 'AI_NATION' }, at(g, 10, 30))!;
+    const b = human(g, 150, 30, 'B');
+    a.gold = 100_000;
+    expect(build(g, a.id, 'MissileSilo', at(g, 10, 30))).toBe('ok');
+    for (let y = 2; y < 58; y++) for (let x = 110; x < 180; x++) g.setOwner(at(g, x, y), b.id);
+    g.tick = (31 - a.id + 90) * 20; // the decision's turn: 31 (mod 90)
+    g.diplo.hostile(g, a.id, b.id);
+    decide(g, a);
+    expect(g.units.map((u) => u.def.id)).toContain('MIRV');
   });
 });

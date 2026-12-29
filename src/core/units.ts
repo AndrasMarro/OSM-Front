@@ -1,4 +1,5 @@
 import { damage, pace, reach, type Building, type OrderResult } from './buildings';
+import type { Faction } from './faction';
 import { NEUTRAL, type Game } from './game';
 import { Registry } from './registry';
 import { isLand, Terrain } from './terrain';
@@ -44,10 +45,10 @@ export interface UnitDefinition {
   /** Chance in percent of an interceptor's normal chance to stop it (hardened warheads); 100 if omitted. */
   interceptPct?: number;
   /**
-   * A carrier aimed at a faction: at the target it splits into `warheads` units of `unit`, each falling on a
-   * random cell of that faction and each to be stopped on its own.
+   * A carrier aimed at a faction: on the way (`MIRV_SPLIT`) it splits into `mirvWarheads` units of `unit`, each
+   * falling on a target of its own in that faction's land and each to be stopped on its own.
    */
-  mirv?: { warheads: number; unit: string };
+  mirv?: { unit: string };
   /** Only ever made by another unit (a warhead of a MIRV): not for sale. */
   child?: boolean;
   /**
@@ -143,9 +144,19 @@ unitRegistry.register({
   interceptPct: 35,
   blast: { radius: 9, buildingDamage: 99, troopsPct: 22, neutralize: true, fallout: true },
 });
-// Many small warheads over a whole faction: strong, but every battery on the way picks off one of them.
-unitRegistry.register({ id: 'MIRV', name: 'MIRV', icon: '⁂', cost: 4000, base: 'MissileSilo', domain: 'missile', speed: 2, range: 600, hp: 1, interceptPct: 25, mirv: { warheads: 10, unit: 'Warhead' } });
-unitRegistry.register({ id: 'Warhead', name: 'Sprengkopf', icon: '•', cost: 0, base: 'MissileSilo', domain: 'missile', speed: 2, range: 999, hp: 1, child: true, blast: { radius: 2, buildingDamage: 2, troopsPct: 2, neutralize: true } });
+// Many small warheads over a whole faction: strong, and each battery under them picks off only a few.
+unitRegistry.register({ id: 'MIRV', name: 'MIRV', icon: '⁂', cost: 3500, base: 'MissileSilo', domain: 'missile', speed: 2, range: 600, hp: 1, interceptPct: 25, mirv: { unit: 'Warhead' } });
+unitRegistry.register({ id: 'Warhead', name: 'Sprengkopf', icon: '•', cost: 0, base: 'MissileSilo', domain: 'missile', speed: 2, range: 999, hp: 1, child: true, blast: { radius: 3, buildingDamage: 2, troopsPct: 1.15, neutralize: true } });
+
+/** Share of its route after which a MIRV carrier separates: high over the approach, not at the target. */
+export const MIRV_SPLIT = 0.6;
+/** How many warheads fall on a nation of `cells` cells. */
+export const mirvWarheads = (cells: number): number => Math.min(24, 12 + Math.floor(cells / 400));
+/** Ticks the first warhead flies (long enough to be seen and intercepted) and between the first and the last impact. */
+const WARHEAD_FLIGHT = 15;
+const WARHEAD_SPREAD = 35;
+/** Cells (Chebyshev) the targets keep from each other, so that craters do not pile up. */
+const WARHEAD_GAP = 5;
 
 /** Ticks a nuked cell stays irradiated: slow and costly to take. */
 export const FALLOUT_TICKS = 600;
@@ -690,29 +701,49 @@ function fly(g: Game, u: Unit): void {
       return;
     }
   }
+  if (u.def.mirv && u.progress >= u.steps * MIRV_SPLIT) {
+    u.hp = 0;
+    split(g, u);
+    return;
+  }
   if (u.progress < u.steps) return;
   u.hp = 0;
   if (u.def.carriesTroops) g.emit(g.land(u.owner, u.to, u.troops) ? 'landing' : 'repelled', u.to, 2);
   if (u.def.blast) blast(g, u);
-  if (u.def.mirv) split(g, u);
 }
 
-/** A MIRV over its target: warheads fly on to random cells of the faction it was aimed at. */
+/** The targets of a salvo: about a third different buildings of the faction, the rest random cells of its land, spread out. */
+function warheadTargets(g: Game, f: Faction): number[] {
+  const count = mirvWarheads(f.cells);
+  const buildings = g.buildings.filter((b) => b.owner === f.id).map((b) => b.cell);
+  const targets: number[] = [];
+  while (targets.length < count / 3 && buildings.length > 0) targets.push(...buildings.splice(Math.floor(g.rng() * buildings.length), 1));
+  const land: number[] = [];
+  for (let y = f.minY; y <= f.maxY; y++) {
+    for (let x = f.minX; x <= f.maxX; x++) if (g.owner[y * g.width + x] === f.id) land.push(y * g.width + x);
+  }
+  // A small nation has no room for the gap: after half of the tries it is dropped.
+  for (let tries = 0; targets.length < count && land.length > 0; tries++) {
+    const cell = land[Math.floor(g.rng() * land.length)];
+    if (tries < count * 20 && targets.some((t) => chebyshev(g, t, cell) < WARHEAD_GAP)) continue;
+    targets.push(cell);
+  }
+  return targets;
+}
+
+/** A MIRV separates where it is: the warheads fan out, the near ones land first, so the impacts roll over the country. */
 function split(g: Game, u: Unit): void {
-  const { warheads, unit } = u.def.mirv!;
-  const def = unitRegistry.get(unit)!;
+  const def = unitRegistry.get(u.def.mirv!.unit)!;
   const f = g.factions[u.targetOwner];
   if (!f?.alive) return;
   const w = g.width;
-  for (let i = 0, tries = 0; i < warheads && tries < warheads * 40; tries++) {
-    const x = f.minX + Math.floor(g.rng() * (f.maxX - f.minX + 1));
-    const y = f.minY + Math.floor(g.rng() * (f.maxY - f.minY + 1));
-    const to = y * w + x;
-    if (g.owner[to] !== f.id) continue;
-    i++;
-    g.units.push({ id: g.nextId++, def, owner: u.owner, hp: 1, troops: 0, targetOwner: f.id, from: u.to, to, path: null, progress: 0, steps: Math.max(1, Math.ceil(chebyshev(g, u.to, to) / def.speed)), x: u.to % w, y: Math.floor(u.to / w), readyAt: 0, level: 1, centre: -1, idleUntil: 0, hunt: 0 });
-  }
-  g.emit('explosion', u.to, 2);
+  const from = Math.round(u.y) * w + Math.round(u.x);
+  const targets = warheadTargets(g, f).sort((a, b) => chebyshev(g, from, a) - chebyshev(g, from, b) || a - b);
+  targets.forEach((to, i) => {
+    const steps = WARHEAD_FLIGHT + Math.floor((i * WARHEAD_SPREAD) / targets.length);
+    g.units.push({ id: g.nextId++, def, owner: u.owner, hp: 1, troops: 0, targetOwner: f.id, from, to, path: null, progress: 0, steps, x: from % w, y: Math.floor(from / w), readyAt: 0, level: 1, centre: -1, idleUntil: 0, hunt: 0 });
+  });
+  g.emit('explosion', from, 2);
 }
 
 /** The explosion at `u.to`: damages buildings, kills troops and - for a nuke - leaves a wasteland. */
