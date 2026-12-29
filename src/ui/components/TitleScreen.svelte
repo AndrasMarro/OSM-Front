@@ -1,13 +1,25 @@
 <script lang="ts">
   import { doctrineRegistry } from '../../core/nation';
-  import { actions, ui } from '../store.svelte';
+  import { DOCTRINE_ICON } from '../icons';
+  import { actions, ui, type GameKind } from '../store.svelte';
   import FlagView from './FlagView.svelte';
   import Icon from './Icon.svelte';
 
   /** The first screen: the game's name, the player's banner and the big choices. Everything else is one level down. */
   const profile = $derived(ui.profile);
+  const guest = $derived(ui.room !== null && !ui.lobby?.isHost);
+  // The two games: the main one and the province game. A guest sees which one the host has set up.
+  const game = (kind: GameKind, name: string, alone: string) => ({
+    icon: kind === 'main' ? 'swords' : 'casino',
+    label: name,
+    hint: ui.room === null ? alone : !guest ? `Für Raum ${ui.room} einrichten` : ui.game === kind ? 'Vom Host gewählt – ansehen' : 'Der Host hat das andere Spiel gewählt',
+    act: () => actions.openSetup(kind),
+    main: guest ? ui.game === kind : kind === 'main',
+    disabled: guest && ui.game !== kind,
+  });
   const entries = $derived([
-    { icon: 'swords', label: ui.room === null ? 'Neues Spiel' : ui.lobby?.isHost ? 'Spiel einrichten' : 'Spiel ansehen', hint: ui.room === null ? 'Karte, Gegner und Regeln wählen' : `Raum ${ui.room}`, act: () => (ui.screen = 'setup'), main: true },
+    game('main', 'Neues Spiel', 'Karte, Gegner und Regeln wählen'),
+    game('provinces', 'Provinzen', 'Strategie mit Gebieten, Würfeln und Großregionen'),
     { icon: 'groups', label: 'Mehrspieler', hint: ui.room ? `Raum ${ui.room}` : 'Raum erstellen oder beitreten', act: () => (ui.dialog = 'lobby') },
     { icon: 'school', label: 'Tutorial', hint: 'Die Grundlagen in einer Minute', act: () => actions.tutorial(), disabled: ui.busy || ui.room !== null, suggest: ui.suggestTutorial },
     { icon: 'flag', label: 'Nation', hint: 'Name, Farben, Flagge, Doktrin', act: () => (ui.dialog = 'nation') },
@@ -29,7 +41,7 @@
         <FlagView flag={ui.nation.flag} width={60} />
         <span class="text">
           <strong>{ui.nation.name}</strong>
-          <small>{ui.nation.ruler} · {doctrineRegistry.get(ui.nation.doctrine)?.name ?? ''}</small>
+          <small>{ui.nation.ruler} · <Icon name={DOCTRINE_ICON[ui.nation.doctrine] ?? 'flag'} /> {doctrineRegistry.get(ui.nation.doctrine)?.name ?? ''}</small>
         </span>
       </button>
 

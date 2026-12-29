@@ -1,11 +1,11 @@
-import { Map as MapLibreMap, setWorkerUrl, type CanvasSource, type GeoJSONSource } from 'maplibre-gl';
+import { Map as MapLibreMap, MercatorCoordinate, setWorkerUrl, type LngLat, type CanvasSource, type GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { buildingRegistry, canBuild, canUpgrade, CITY_TIERS, linkedCity, MAX_LEVEL, price, upgradeCost, type Building, type BuildingDefinition, type OrderResult } from './core/buildings';
 import type { CommandResult } from './core/commands';
 import type { DiplomaticStatus, Treaty } from './core/diplomacy';
 import type { Faction } from './core/faction';
-import { sanitizeNation, type NationProfile } from './core/nation';
+import { MAX_NAME, sanitizeNation, type NationProfile } from './core/nation';
 import { CAPITAL_RADIUS, MIN_START_CELLS, DIFFICULTY, NEUTRAL, RETREAT_LOSS_PCT, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
 import { nearestLand } from './core/snap';
 import { GridProjection } from './core/maps/projection';
@@ -13,7 +13,7 @@ import { mapRegistry, validateMapPack } from './core/maps/registry';
 import type { MapPackDefinition } from './core/maps/types';
 import { createGame } from './core/setup';
 import { isLand, Terrain } from './core/terrain';
-import { etaTicks, planLaunch, unitCost, unitRegistry, type LaunchPlan, type UnitDefinition } from './core/units';
+import { etaTicks, mirvWarheads, planLaunch, unitCost, unitRegistry, type LaunchPlan, type UnitDefinition } from './core/units';
 import * as account from './net/account';
 import { Lobby } from './net/lobby';
 import { Lockstep, SPEEDS, TICK_MS, type PlayerCommand } from './net/lockstep';
@@ -29,6 +29,7 @@ import { addFlash, clearFlashes, drawModes } from './render/modes';
 import { factionColor, TerritoryPainter } from './render/territory';
 import { TerritoryLayer } from './render/territory-layer';
 import { paintGround, themeOf } from './render/themes';
+import { showAtlas } from './render/atlas';
 import { generatePlanet } from './core/maps/planets';
 import { hash } from './core/maps/synth';
 import '@fontsource/barlow/latin-400.css';
@@ -38,12 +39,12 @@ import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
 import { setCursor, type CursorKind } from './ui/cursors';
-import { mount } from 'svelte';
+import { flushSync, mount } from 'svelte';
 import App from './ui/App.svelte';
 import Fronts from './ui/components/Fronts.svelte';
 import { icon } from './ui/icons';
 import { exportPack, store as storeMaps, stored as storedMaps } from './ui/custom-maps';
-import { actions, checkedSettings, mergeOptions, optionsFor, ruleFields, storeNation, storeOptions, storeRules, ui, withOptions, type FrontView, type OfferView } from './ui/store.svelte';
+import { actions, checkedProvinces, checkedSettings, currentDifficulty, currentMapId, currentRules, isOldDefault, mainRules, mergeOptions, optionsFor, PLAYER_COLORS, ruleFields, storeNation, storeOptions, storeProvinces, storeRules, ui, withOptions, type GameKind, type FrontView, type OfferView } from './ui/store.svelte';
 import { Radial, type RadialItem, type RadialSpec } from './ui/radial';
 import { getVolume, play, played, setVolume, type Sound } from './ui/sound';
 import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
@@ -123,6 +124,25 @@ const toastEl = $('toast');
 const strength = $<HTMLInputElement>('strength');
 const labels = $<HTMLCanvasElement>('labels').getContext('2d')!;
 
+/** The dark around the world (and behind planet maps without a colour of their own). */
+const SPACE = '#0b0f15';
+/** Width of the menu panel over the left of the map; 0 in a game and where it covers almost everything. */
+let menuLeft = 0;
+const mapBox = document.getElementById('map')!;
+/**
+ * Keeps the camera on the world: along each axis the world covers everything visible, or - zoomed out
+ * further - sits centred in it. Visible is what the menu panel leaves free.
+ */
+function onWorld(lngLat: LngLat, zoom: number): { center: LngLat; zoom: number } {
+  const { clientWidth: w, clientHeight: h } = mapBox;
+  const size = 512 * 2 ** zoom;
+  // `lo` and `hi` are the centres at which a world edge meets the edge of the view; crossed: the world is smaller.
+  const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
+  const at = MercatorCoordinate.fromLngLat(lngLat);
+  const x = clamp(at.x, (w / 2 - menuLeft) / size, 1 - w / 2 / size);
+  const y = clamp(at.y, h / 2 / size, 1 - h / 2 / size);
+  return { center: new MercatorCoordinate(x, y).toLngLat(), zoom };
+}
 // MapLibre looks for its worker next to its own module, which no longer exists once bundled.
 setWorkerUrl(workerUrl);
 const map = new MapLibreMap({
@@ -138,6 +158,7 @@ const map = new MapLibreMap({
   attributionControl: { compact: true },
   // One world only: zoomed far out, MapLibre would otherwise repeat it side by side.
   renderWorldCopies: false,
+  transformConstrain: onWorld,
 });
 map.touchZoomRotate.disableRotation();
 // The keyboard moves the camera through our own handler (WASD and arrows, smoothly), and a fast
@@ -153,8 +174,17 @@ const mapReady = new Promise<void>((resolve) =>
     const credits = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
     credits?.classList.remove('maplibregl-compact-show');
     credits?.removeAttribute('open');
+    // Beyond 85 degrees and past the date line there is no map: dark there, the land colour only on the world itself.
+    const [background, next] = map.getStyle().layers;
+    if (background?.type === 'background') {
+      const land = map.getPaintProperty(background.id, 'background-color') as string;
+      map.setPaintProperty(background.id, 'background-color', SPACE);
+      const ring = [[-180, -85.051129], [180, -85.051129], [180, 85.051129], [-180, 85.051129], [-180, -85.051129]];
+      map.addSource('world', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } } });
+      map.addLayer({ id: 'world-land', type: 'fill', source: 'world', paint: { 'fill-color': land, 'fill-antialias': false } }, next?.id);
+    }
     baseLayers = map.getStyle().layers.map((l) => l.id);
-    map.addLayer({ id: 'space', type: 'background', paint: { 'background-color': '#0b0f15' }, layout: { visibility: 'none' } }, baseLayers[0]);
+    map.addLayer({ id: 'space', type: 'background', paint: { 'background-color': SPACE }, layout: { visibility: 'none' } }, baseLayers[0]);
     resolve();
   }),
 );
@@ -180,6 +210,8 @@ async function applyTheme(pack: MapPackDefinition | null, terrain?: Uint8Array):
     if (map.getLayer('ground')) map.removeLayer('ground');
     if (map.getSource('ground')) map.removeSource('ground');
   }
+  const atlas = showAtlas(map, pack); // adds the atlas ground, or hides it
+  if (pack?.theme === 'atlas') return atlas;
   if (!off || map.getSource('ground')) return;
   let grid = terrain;
   if (!grid && pack!.terrain.type === 'planet') {
@@ -421,7 +453,7 @@ function endGame(s: Session, won: boolean, mine: Faction): void {
   const stats: [string, string][] = [
     ['Spielzeit', `${Math.floor(seconds / 60)}:${`${seconds % 60}`.padStart(2, '0')} min`],
     ['Größte Ausdehnung', `${s.peakCells} Zellen (${landShare(s.peakCells, s.game.landCells)} % der Landfläche)`],
-    ['Gebäude am Ende', `${s.game.buildings.filter((b) => b.owner === mine.id).length}`],
+    ...(s.game.provinces ? [] : ([['Gebäude am Ende', `${s.game.buildings.filter((b) => b.owner === mine.id).length}`]] as [string, string][])),
     ...(won ? [] : ([['Stärkste Macht', s.game.factions.filter((f) => f.alive).sort((a, b) => b.cells - a.cells)[0]?.name ?? '–']] as [string, string][])),
     ...(mine.alive ? ([['Rang', `${rank}`]] as [string, string][]) : []),
   ];
@@ -574,6 +606,7 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
     }), above);
   } else addRaster();
   void showBorders(pack, true);
+  menuLeft = 0;
   // A map round the whole globe never gets smaller than the screen is wide (one world, no empty margins).
   map.setMinZoom(east - west >= 359 ? Math.max(pack.zoom.min, Math.log2(map.getContainer().clientWidth / 512)) : pack.zoom.min);
   map.setMaxZoom(pack.zoom.max);
@@ -595,7 +628,10 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
 }
 
 /** Loads a map's terrain and starts the game - for everybody in the room, if there is one. */
-async function startMap(pack: MapPackDefinition, level: Difficulty = ui.difficulty): Promise<void> {
+async function startMap(chosen: MapPackDefinition, level: Difficulty = currentDifficulty()): Promise<void> {
+  // No AI nation bears a player's name (two "Schweiz"): dropped here, before the pack goes to the peers.
+  const names = new Set([nation.name, ...[...(lobby?.roster.values() ?? [])].map((p) => p.nation.name)]);
+  const pack = { ...chosen, spawns: chosen.spawns.filter((s) => s.kind !== 'nation' || !names.has(s.name)) };
   const mine = ++generation;
   ui.busy = true;
   ui.status = `Lade Terrain für ${pack.name} …`;
@@ -626,27 +662,35 @@ async function startMap(pack: MapPackDefinition, level: Difficulty = ui.difficul
 // --- start screen: nation card, map tiles, launch buttons ---------------------------
 
 const PRESET_IDS = new Set(mapRegistry.list().map((p) => p.id));
-const selectedPack = () => mapRegistry.get(ui.mapId);
+const selectedPack = () => mapRegistry.get(currentMapId());
 
 /** The background map travels to the selected map while the menu is open. */
 function flyToSelected(): void {
   const pack = selectedPack();
   if (!pack || !ui.menu) return;
   const [w, s, e, n] = pack.bbox;
-  map.setMinZoom(0);
-  map.setMaxZoom(22);
   // The setup panel covers the left side; fit the map into what stays visible (unless it covers almost all, as on phones).
+  flushSync(); // the panel must be in the document to be measured
   const right = document.querySelector('.setup .panel, .title-screen .column')?.getBoundingClientRect().right ?? 0;
-  const left = right < innerWidth * 0.7 ? right + 40 : 40;
-  map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left }, duration: 1500 });
+  menuLeft = right < innerWidth * 0.7 ? right : 0;
+  // No further out than the whole world beside the panel.
+  const { clientWidth, clientHeight } = map.getContainer();
+  map.setMinZoom(Math.log2(Math.max(256, Math.min(clientWidth - menuLeft, clientHeight) - 80) / 512));
+  map.setMaxZoom(22);
+  map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left: menuLeft + 40 }, duration: 1500 });
   void applyTheme(pack);
   void showBorders(pack, false);
 }
 
 function selectMap(id: string): void {
   if (!mapRegistry.get(id)) return;
-  ui.mapId = id;
-  localStorage.setItem('osm-front:map', id);
+  if (ui.game === 'provinces') {
+    ui.prov.map = id;
+    storeProvinces(ui.prov);
+  } else {
+    ui.mapId = id;
+    localStorage.setItem('osm-front:map', id);
+  }
   saveSettings();
   publishSettings();
   flyToSelected();
@@ -672,7 +716,8 @@ function addMap(pack: MapPackDefinition, created: boolean): boolean {
 }
 for (const pack of storedMaps()) if (validateMapPack(pack).length === 0) mapRegistry.register(pack);
 ui.maps = mapRegistry.list();
-if (!selectedPack()) ui.mapId = 'Europe';
+if (!mapRegistry.get(ui.mapId)) ui.mapId = 'Europe';
+if (!mapRegistry.get(ui.prov.map)) ui.prov.map = 'Europe';
 void mapReady.then(flyToSelected);
 
 /** The player's own nation, as made in the editor. It goes out with the spawn command and to the room. */
@@ -683,6 +728,18 @@ function setNation(edited: NationProfile): void {
   storeNation(edited);
   lobby?.present(edited);
   if (account.currentProfile()) account.saveProfile({ nation: edited });
+}
+/**
+ * Players with the same colour (two newcomers both play Switzerland) must not look alike on the map: all but the
+ * first by peer id take another colour and a number. Every peer knows the roster, so no two pick the same.
+ */
+function spawnNation(): NationProfile {
+  if (!lobby) return nation;
+  const self = lobby.net.selfId;
+  const before = [...lobby.roster].filter(([id, p]) => id < self && p.nation.primary === nation.primary).length;
+  if (!before) return nation;
+  const free = PLAYER_COLORS.filter((c) => c !== nation.primary);
+  return { ...nation, name: `${nation.name} ${before + 1}`.slice(-MAX_NAME), primary: free[(before - 1) % free.length] };
 }
 // First visit: point at the tutorial.
 if (!localStorage.getItem('osm-front:seen-help')) {
@@ -698,12 +755,25 @@ Object.assign(actions, {
     const pack = mapRegistry.get('Balkans');
     if (!pack) return;
     tutorial = new Tutorial();
+    ui.game = 'main';
     void startMap(pack, 'easy');
+  },
+  openSetup: (game: GameKind) => {
+    ui.screen = 'setup';
+    if (ui.game === game || isGuest()) return;
+    ui.game = game;
+    publishSettings();
+    flyToSelected();
   },
   selectMap,
   setDifficulty: (level: Difficulty) => {
-    ui.difficulty = level;
-    localStorage.setItem('osm-front:difficulty', level);
+    if (ui.game === 'provinces') {
+      ui.prov.difficulty = level;
+      storeProvinces(ui.prov);
+    } else {
+      ui.difficulty = level;
+      localStorage.setItem('osm-front:difficulty', level);
+    }
     saveSettings();
     publishSettings();
   },
@@ -766,7 +836,8 @@ addEventListener('pointerdown', (e) => {
   if (gm.open && !gm.contains(e.target as Node)) gm.open = false;
 });
 $('export-map').addEventListener('click', () => {
-  if (session) exportPack(session.pack, session.game.terrain, session.proj.width, session.proj.height);
+  // The exported map keeps the AI nations that only made way for this game's players.
+  if (session) exportPack({ ...session.pack, spawns: mapRegistry.get(session.pack.id)?.spawns ?? session.pack.spawns }, session.game.terrain, session.proj.width, session.proj.height);
 });
 // One troop share, two sliders: the one above the hotkey bar and the one on the context menu.
 const share = $<HTMLInputElement>('share');
@@ -920,17 +991,20 @@ const isGuest = () => ui.room !== null && !ui.lobby?.isHost;
 function saveSettings(): void {
   if (!account.currentProfile() || isGuest()) return;
   const rules = ruleFields(ui.rules);
-  account.saveProfile({ settings: { difficulty: ui.difficulty, map: ui.mapId, volume: getVolume(), supplyLines: supplyMode, rules, opponents: JSON.parse(JSON.stringify(ui.options)) } });
+  const settings: account.Settings & { provinces: unknown } = { difficulty: ui.difficulty, map: ui.mapId, volume: getVolume(), supplyLines: supplyMode, rules, opponents: JSON.parse(JSON.stringify(ui.options)), provinces: JSON.parse(JSON.stringify(ui.prov)) };
+  account.saveProfile({ settings });
 }
 
 /** What the host decided, as the room sees it: plain data for the wire. */
 function publishSettings(): void {
   if (!lobby?.isHost) return;
-  const o = selectedPack() ? ui.options[ui.mapId] : undefined;
+  const pack = selectedPack();
+  const o = !pack ? undefined : ui.game === 'provinces' ? optionsFor(pack) : ui.options[pack.id];
+  // The rules' mode tells the guests which of the two games it is.
   lobby.publish({
-    map: ui.mapId,
-    difficulty: ui.difficulty,
-    rules: ruleFields(ui.rules),
+    map: currentMapId(),
+    difficulty: currentDifficulty(),
+    rules: ruleFields(currentRules()),
     opponents: o ? { nations: o.nations, tribes: o.tribes } : null,
   });
 }
@@ -944,11 +1018,21 @@ function applyHostSettings(data: any): void {
   const checked = checkedSettings({ rules: data.rules, opponents: data.opponents ?? undefined });
   if (data.rules && !checked.rules) return;
   if (data.opponents && !checked.opponents) return;
-  ui.mapId = pack.id;
-  if (data.difficulty in DIFFICULTY) ui.difficulty = data.difficulty;
-  if (checked.rules) ui.rules = checked.rules;
-  if (checked.opponents) ui.options[pack.id] = checked.opponents;
-  else delete ui.options[pack.id];
+  const level = data.difficulty in DIFFICULTY ? (data.difficulty as Difficulty) : null;
+  if (checked.rules?.mode === 'provinces') {
+    ui.game = 'provinces';
+    ui.prov.map = pack.id;
+    if (level) ui.prov.difficulty = level;
+    ui.prov.victoryPct = checked.rules.victoryPct ?? ui.prov.victoryPct;
+    if (checked.opponents) ui.prov.nations[pack.id] = checked.opponents.nations;
+  } else {
+    ui.game = 'main';
+    ui.mapId = pack.id;
+    if (level) ui.difficulty = level;
+    if (checked.rules) ui.rules = checked.rules;
+    if (checked.opponents) ui.options[pack.id] = checked.opponents;
+    else delete ui.options[pack.id];
+  }
   flyToSelected();
 }
 
@@ -965,10 +1049,16 @@ function onAccount(p: account.Profile | null): void {
   if (!p) synced = null;
   else if (synced !== p.id) {
     synced = p.id;
-    // What the account knows wins; what only this browser knows goes up to the account.
-    if (p.nation) setNation(sanitizeNation(p.nation));
+    // What the account knows wins; what only this browser knows goes up to the account. The untouched
+    // old default counts as nothing known.
+    const known = p.nation ? sanitizeNation(p.nation) : null;
+    if (known && !isOldDefault(known)) setNation(known);
     else account.saveProfile({ nation });
-    const settings = p.settings ?? {};
+    const settings: account.Settings & { provinces?: unknown } = p.settings ?? {};
+    if (settings.provinces && !isGuest()) {
+      ui.prov = checkedProvinces(settings.provinces);
+      storeProvinces(ui.prov);
+    }
     if (settings.difficulty && settings.difficulty in DIFFICULTY && !isGuest()) {
       ui.difficulty = settings.difficulty;
       localStorage.setItem('osm-front:difficulty', ui.difficulty);
@@ -981,8 +1071,8 @@ function onAccount(p: account.Profile | null): void {
     if (!isGuest()) {
       const checked = checkedSettings({ rules: settings.rules });
       if (checked.rules) {
-        ui.rules = checked.rules;
-        storeRules(checked.rules);
+        ui.rules = mainRules(checked.rules);
+        storeRules(mainRules(checked.rules));
       }
       if (settings.opponents && typeof settings.opponents === 'object') {
         for (const [id, o] of Object.entries(settings.opponents)) mergeOptions(ui.options, id, o);
@@ -993,8 +1083,12 @@ function onAccount(p: account.Profile | null): void {
       const online = new Set(packs.map((pack) => pack.id));
       for (const pack of packs) if (!mapRegistry.get(pack.id)) addMap(pack, false);
       for (const pack of mapRegistry.list()) if (!PRESET_IDS.has(pack.id) && !online.has(pack.id)) void account.saveMap(pack);
-      if (settings.map && mapRegistry.get(settings.map) && !session && !isGuest()) selectMap(settings.map);
-      else saveSettings();
+      const main = settings.map && mapRegistry.get(settings.map) && !session && !isGuest() ? settings.map : null;
+      if (main && ui.game === 'main') selectMap(main);
+      else {
+        if (main) ui.mapId = main;
+        saveSettings();
+      }
     });
     if (room) void account.announceRoom(room);
   }
@@ -1027,6 +1121,13 @@ function launchProblem(game: Game, mine: Faction, unit: UnitDefinition, cell: nu
     if (!bases.some((b) => distance(game, b.cell, cell) <= unit.range)) return 'Außer Reichweite';
   }
   return mine.gold < unitCost(game, mine.id, unit) ? 'Zu wenig Gold' : '';
+}
+
+/** Why no MIRV can be aimed at this nation ('' if one can): it needs a foreign nation that is no ally. */
+function mirvRefusal(game: Game, mine: number, owner: number): string {
+  if (owner === NEUTRAL) return 'MIRV braucht eine Nation als Ziel';
+  if (owner === mine) return 'Nicht auf dein eigenes Gebiet';
+  return game.sameTeam(mine, owner) || game.diplo.status(game, mine, owner) === 'Alliance' ? 'Nicht auf Verbündete' : '';
 }
 
 /** The last route preview; the sea search runs once per cell, unit, troop share and second, not once per frame. */
@@ -1071,6 +1172,16 @@ function updateGhost(): void {
   cityMarks = session && mine?.alive && mode?.kind === 'build' && mode.def.settles ? freeCities(session.game) : [];
   if (!session || !mine?.alive || !mode || hoverCell < 0) return;
   const { game } = session;
+  if (mode.kind === 'target' && mode.unit.mirv) {
+    // A MIRV is aimed at a whole nation: outline it and say what would fall there.
+    const unit = mode.unit;
+    const owner = game.owner[hoverCell];
+    const refused = mirvRefusal(game, mine.id, owner);
+    const problem = refused || launchProblem(game, mine, unit, hoverCell);
+    const hint = problem || `MIRV: ${mirvWarheads(game.factions[owner].cells)} Sprengköpfe auf ${game.factions[owner].name}`;
+    ghost = { cell: hoverCell, icon: unit.icon, ok: !problem, hint, rings: [], links: [], nation: refused ? undefined : owner };
+    return;
+  }
   if (mode.kind === 'target') {
     const unit = mode.unit;
     let hint = launchProblem(game, mine, unit, hoverCell);
@@ -1397,7 +1508,7 @@ map.on('click', (e) => {
   if (!mine) {
     if (spawning) return;
     spawning = true;
-    order({ type: 'spawn', cell, nation }, (result) => {
+    order({ type: 'spawn', cell, nation: spawnNation() }, (result) => {
       spawning = false;
       if (result === 'ok') return game.provinces ? 'Klicke auf deine Provinz, um Truppen zu setzen – dann auf eine Nachbarprovinz zum Angreifen.' : 'Linksklick auf Nachbarland greift an, Rechtsklick öffnet das Menü.';
       // Free land right here, but too little of it: say so instead of "no land".
@@ -1436,6 +1547,12 @@ map.on('click', (e) => {
   }
   if (mode?.kind === 'target') {
     const unit = mode.unit;
+    // An ally is not bombed by a slip of the finger: like a ground attack, that takes the context menu.
+    const refused = unit.mirv ? mirvRefusal(game, mine.id, game.owner[cell]) : '';
+    if (refused) {
+      play('refuse');
+      return toast(`${refused}.`);
+    }
     return order({ type: 'launch', unit: unit.id, cell, percent: Number(strength.value) }, (result) => (result === 'ok' ? `${unit.name}: Befehl erteilt.` : refusal(result)));
   }
   const owner = game.owner[cell];
@@ -1565,7 +1682,7 @@ function fillHelpMode(game: Game): void {
     capitals: 'Hauptstadt: Jede Nation hat eine Hauptstadt (Krone). Wer sie verliert, verliert sein ganzes Reich. Wer alle fremden Hauptstädte erobert, gewinnt.',
     timed: 'Zeitlimit: Die Uhr oben links läuft rückwärts. Wenn sie abläuft, gewinnt das größte Reich – oder früher, wer das Siegziel erreicht.',
     provinces:
-      'Provinzen: Das Land besteht aus Provinzen mit Truppenzahlen. Alle paar Sekunden gibt es Verstärkung für deine Reserve (mehr bei gehaltenen Großregionen). Klicke auf eine eigene Provinz, um sie zu wählen und Reserve zu setzen. Dann: Nachbarprovinz des Gegners anklicken = Angriff, eigene Nachbarprovinz = Truppen verschieben. Der Regler bestimmt den Anteil. Esc oder ein Klick daneben hebt die Wahl auf. Bauen, Einheiten und Rechtsklick-Menü gibt es hier nicht.',
+      'Provinzen: Das Land besteht aus Provinzen mit Truppenzahlen. Alle 30 Sekunden gibt es Verstärkung für deine Reserve (mehr bei gehaltenen Großregionen). Klicke auf eine eigene Provinz, um sie zu wählen und Reserve zu setzen. Dann: Nachbarprovinz des Gegners anklicken = Angriff, eigene Nachbarprovinz = Truppen verschieben. Der Regler bestimmt den Anteil. Esc oder ein Klick daneben hebt die Wahl auf. Bauen, Einheiten und Rechtsklick-Menü gibt es hier nicht.',
   };
   const el = $('help-mode');
   el.replaceChildren(
@@ -1833,6 +1950,8 @@ interface Threat {
   troops: number;
   /** Seconds until it arrives, or -1 for a front that is already moving. */
   eta: number;
+  /** MIRV: warheads already falling. */
+  heads?: number;
 }
 
 function renderAlarms(game: Game, mine: Faction): void {
@@ -1846,8 +1965,22 @@ function renderAlarms(game: Game, mine: Faction): void {
     const { centre } = frontOf(game, atk);
     if (centre >= 0) threats.push({ key: `attack${atk.attacker}`, cell: centre, icon: '', title: 'Angriff', from: name(atk.attacker), troops: atk.troops, eta: -1 });
   }
+  // A MIRV and all its warheads are one alarm: who, how many, and when the first one lands.
+  const mirvs = new Map<number, Threat>();
   for (const u of mine.alive ? game.units : []) {
     if (u.targetOwner !== mine.id || u.owner === mine.id) continue;
+    if (u.def.mirv || u.def.id === 'Warhead') {
+      const eta = Math.ceil(etaTicks(u) / TICKS_PER_SECOND);
+      let threat = mirvs.get(u.owner);
+      if (!threat) {
+        threat = { key: `mirv${u.owner}`, cell: u.to, icon: unitIconUrl('MIRV', '#ff8a7a'), title: 'MIRV', from: name(u.owner), troops: 0, eta, heads: 0 };
+        mirvs.set(u.owner, threat);
+        threats.push(threat);
+      }
+      if (u.def.id === 'Warhead') threat.heads!++;
+      threat.eta = Math.min(threat.eta, eta);
+      continue;
+    }
     const title = u.def.blast
       ? u.def.domain === 'missile'
         ? u.def.blast.neutralize
@@ -1899,7 +2032,7 @@ function renderAlarms(game: Game, mine: Faction): void {
     const inView = p.x >= 0 && p.y >= 0 && p.x <= clientWidth && p.y <= clientHeight;
     const [, eta, what, arrow] = button.children;
     set(eta, t.eta < 0 ? 'jetzt' : `${t.eta} s`);
-    set(what, `${t.title}${t.from ? ` von ${t.from}` : ''}${t.troops > 0 ? ` · ${Math.round(t.troops).toLocaleString('de-DE')} Mann` : ''}`);
+    set(what, `${t.title}${t.from ? ` von ${t.from}` : ''}${t.troops > 0 ? ` · ${Math.round(t.troops).toLocaleString('de-DE')} Mann` : ''}${t.heads ? ` · ${t.heads} Sprengköpfe` : ''}`);
     set(arrow, inView ? '◎' : ARROWS[(Math.round(Math.atan2(p.y - clientHeight / 2, p.x - clientWidth / 2) / (Math.PI / 4)) + 8) % 8]);
     button.classList.toggle('soon', t.eta >= 0 && t.eta <= 10);
     button.dataset.cell = `${t.cell}`;

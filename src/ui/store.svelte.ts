@@ -3,7 +3,8 @@ import { DEFAULT_RULES, DIFFICULTY, normalizeRules, type Difficulty, type Rules 
 import { GridProjection } from '../core/maps/projection';
 import { mapRegistry, validateMapPack } from '../core/maps/registry';
 import type { BBox, MapPackDefinition } from '../core/maps/types';
-import { DEFAULT_NATION, sanitizeNation, type Flag, type NationProfile } from '../core/nation';
+import { sanitizeNation, type Flag, type NationProfile } from '../core/nation';
+import { applyPreset, NATION_PRESETS } from '../core/nation-presets';
 import type { Profile } from '../net/account';
 
 /**
@@ -53,19 +54,34 @@ export interface MapOptions {
 export type DialogName = 'nation' | 'lobby' | 'account' | null;
 
 const NATION_KEY = 'osm-front:nation';
-/** A first colour for players who have not chosen one, so that two newcomers rarely look alike. */
-const STARTER_COLORS = ['#2478ff', '#e0452f', '#1fa860', '#c59b12', '#8d4be0', '#11a7b8', '#e0559d', '#e07a1f'];
+/** Colours for a second player with the same look; the first ones double as the old random starter colours. */
+export const PLAYER_COLORS = ['#2478ff', '#e0452f', '#1fa860', '#c59b12', '#8d4be0', '#11a7b8', '#e0559d', '#e07a1f'];
 
-/** The player's nation as saved in this browser - or a fresh default with a colour of its own. */
+/** What a newcomer plays: Switzerland from the flag library. */
+const defaultNation = (): NationProfile => applyPreset(NATION_PRESETS.find((p) => p.id === 'ch')!);
+
+/** The former default ("Meine Nation", star flag in a random colour) as it was made: nothing in it was chosen. */
+export function isOldDefault(n: NationProfile): boolean {
+  const f = n.flag;
+  return (
+    n.name === 'Meine Nation' && n.ruler === 'Du' && n.secondary === '#ffffff' && n.doctrine === 'industry' && PLAYER_COLORS.includes(n.primary) &&
+    !f.preset && !f.overlay && f.layout === 'triH' && f.emblem === 'star' && f.emblemColor === '#ffd45e' && !f.emblemPlace && !f.emblemSize &&
+    f.colors.join() === `${n.primary},#ffffff,#12264d`
+  );
+}
+/** The player's nation as saved in this browser - or the default. */
 export function loadNation(): NationProfile {
   try {
     const saved = localStorage.getItem(NATION_KEY);
-    if (saved) return sanitizeNation(JSON.parse(saved));
+    if (saved) {
+      const n = sanitizeNation(JSON.parse(saved));
+      // The untouched old default was never a choice: it moves on to the new one.
+      return isOldDefault(n) ? defaultNation() : n;
+    }
   } catch {
     // Unreadable storage: start afresh.
   }
-  const primary = STARTER_COLORS[Math.floor(Math.random() * STARTER_COLORS.length)];
-  return sanitizeNation({ ...DEFAULT_NATION, primary, flag: { ...DEFAULT_NATION.flag, colors: [primary, '#ffffff', '#12264d'] } });
+  return defaultNation();
 }
 export function storeNation(nation: NationProfile): void {
   try {
@@ -98,11 +114,57 @@ export function ruleFields(r: Rules): Rules {
   return { startGold: r.startGold, incomePct: r.incomePct, growthPct: r.growthPct, disabled: [...r.disabled], mode: n.mode, teams: n.teams, victoryPct: n.victoryPct, minutes: n.minutes };
 }
 
+/** The main game has no province mode any more: the province game is a game of its own. */
+export const mainRules = (r: Rules): Rules => (r.mode === 'provinces' ? { ...r, mode: 'ffa' } : r);
+
+/** Which of the two games is being set up or played. */
+export type GameKind = 'main' | 'provinces';
+/** The province game's own settings, stored apart from the main game's. */
+export interface ProvinceSettings {
+  map: string;
+  difficulty: Difficulty;
+  victoryPct: number;
+  /** AI nations picked per map. */
+  nations: Record<string, number>;
+}
+const PROVINCE_KEY = 'osm-front:provinces';
+/** Europe has a readable board with several large regions. */
+export const defaultProvinces = (): ProvinceSettings => ({ map: 'Europe', difficulty: 'normal', victoryPct: 70, nations: {} });
+/** The board has a few dozen provinces at most: more nations than this would leave no room. */
+const PROVINCE_NATIONS = { most: 16, standard: 5 };
+
+/** Stored or account settings of the province game: untrusted, every field checked. */
+export function checkedProvinces(raw: unknown): ProvinceSettings {
+  const out = defaultProvinces();
+  if (typeof raw !== 'object' || raw === null) return out;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.map === 'string' && r.map.length <= 100) out.map = r.map;
+  if (typeof r.difficulty === 'string' && Object.hasOwn(DIFFICULTY, r.difficulty)) out.difficulty = r.difficulty as Difficulty;
+  if (Number.isInteger(r.victoryPct) && (r.victoryPct as number) >= 50 && (r.victoryPct as number) <= 100) out.victoryPct = r.victoryPct as number;
+  if (typeof r.nations === 'object' && r.nations !== null)
+    for (const [id, n] of Object.entries(r.nations)) if (id.length <= 100 && Number.isInteger(n) && n >= 1 && n <= PROVINCE_NATIONS.most) out.nations[id] = n;
+  return out;
+}
+function loadProvinces(): ProvinceSettings {
+  try {
+    return checkedProvinces(JSON.parse(localStorage.getItem(PROVINCE_KEY) ?? 'null'));
+  } catch {
+    return defaultProvinces();
+  }
+}
+export function storeProvinces(p: ProvinceSettings): void {
+  try {
+    localStorage.setItem(PROVINCE_KEY, JSON.stringify(p));
+  } catch {
+    // Storage full or disabled: the choice holds for this visit.
+  }
+}
+
 /** The house rules last used in this browser. */
 function loadRules(): Rules {
   try {
     const r = checkedSettings({ rules: JSON.parse(localStorage.getItem('osm-front:rules') ?? 'null') }).rules;
-    if (r) return r;
+    if (r) return mainRules(r);
   } catch {
     // Unreadable: the defaults.
   }
@@ -150,6 +212,8 @@ export const ui = $state({
   menu: true,
   /** Which menu screen: the title with the main choices, or the setup of a new game. */
   screen: 'title' as Screen,
+  game: 'main' as GameKind,
+  prov: loadProvinces(),
   picking: false,
   /** The map editor overlay: null = closed, id = editing that map, '' = a new map. */
   editor: null as string | null,
@@ -182,6 +246,8 @@ export const locked = () => ui.busy || (ui.room !== null && !ui.lobby?.isHost);
 export const actions = {
   play: () => {},
   tutorial: () => {},
+  /** Shows the setup of one of the two games. */
+  openSetup: (_game: GameKind) => {},
   selectMap: (_id: string) => {},
   setDifficulty: (_level: Difficulty) => {},
   setNation: (_nation: NationProfile) => {},
@@ -208,23 +274,29 @@ const spawnsOf = (pack: MapPackDefinition) => ({
   tribes: pack.spawns.filter((s) => s.kind !== 'nation').length + pack.randomTribes,
 });
 
-/** Opponents for a map: the player's choice, or the map's own numbers. */
+/** Map, level and rules of the game being set up: each game keeps its own. */
+export const currentMapId = (): string => (ui.game === 'provinces' ? ui.prov.map : ui.mapId);
+export const currentDifficulty = (): Difficulty => (ui.game === 'provinces' ? ui.prov.difficulty : ui.difficulty);
+export const currentRules = (): Rules => (ui.game === 'provinces' ? { ...defaultRules(), mode: 'provinces', victoryPct: ui.prov.victoryPct } : ui.rules);
+
+/** Opponents for a map: the player's choice, or the map's own numbers. The province game has nations only. */
 export function optionsFor(pack: MapPackDefinition): MapOptions {
+  if (ui.game === 'provinces') return { nations: ui.prov.nations[pack.id] ?? Math.min(PROVINCE_NATIONS.standard, spawnsOf(pack).nations), tribes: 0 };
   return ui.options[pack.id] ?? spawnsOf(pack);
 }
 export const maxOptions = (pack: MapPackDefinition): MapOptions => {
   const own = spawnsOf(pack);
+  if (ui.game === 'provinces') return { nations: Math.min(PROVINCE_NATIONS.most, own.nations), tribes: 0 };
   return { nations: own.nations, tribes: Math.max(own.tribes * 2, 20) };
 };
 
 /** The pack with the chosen number of opponents (`createGame` counts them). The host sends it, so every peer plays the same. */
 export function withOptions(pack: MapPackDefinition, o: MapOptions): MapPackDefinition {
-  const r = ui.rules;
-  const custom = customRules(r);
+  const r = currentRules();
   return {
     ...pack,
-    ...(ui.options[pack.id] ? { opponents: { nations: o.nations, tribes: o.tribes } } : {}),
-    ...(custom ? { rules: ruleFields(r) } : {}),
+    ...(ui.game === 'provinces' || ui.options[pack.id] ? { opponents: { nations: o.nations, tribes: o.tribes } } : {}),
+    ...(customRules(r) ? { rules: ruleFields(r) } : {}),
   };
 }
 

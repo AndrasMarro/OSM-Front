@@ -87,7 +87,7 @@
     {/if}
   </div>
   <strong>{pack.name}</strong>
-  <small>{opts.nations} Nationen · {opts.tribes} Stämme</small>
+  <small>{opts.nations} Nationen{opts.tribes ? ` · ${opts.tribes} Stämme` : ''}</small>
   <small><Icon name="groups" /> {playersFor(pack)} Spieler empfohlen</small>
 </button>
 
