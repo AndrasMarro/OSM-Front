@@ -1,6 +1,6 @@
 # ToDo
 
-Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach 1.10.0 (Provinzen als eigenes Spiel, MIRV, Flaggen).
+Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach 1.11.0 (ganze Kontinente, Kolonialreiche, Startplanung).
 
 ## Leistung und Darstellung
 - [ ] **Leistung auf echter Hardware messen** (Menü → Leistungsanzeige), vor allem auf Welt und Asien. Bisher nur
@@ -26,6 +26,8 @@ Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach 1.10.0 (Provinzen 
       baut eine Stadt je 900 Zellen (auf der Weltkarte über 100); eventuell seltener.
 - [ ] **Antarktis:** riesige Eisfläche mit Stämmen; prüfen, ob sie das Spiel bremst oder zu viel Kapazität bringt.
 - [ ] **Spielmodi durch echte Partien abstimmen:** Provinzen-Größe, Verstärkung, Regionsbonus, Hauptstadt-Verteidigung.
+- [ ] **Führungsmächte abstimmen:** Startstärke 4 und +60 % Wachstum sind nur ohne Mitspieler gemessen; auf Karten mit
+      Kolonien (Spanien, Frankreich) fällt das kleine Mutterland trotzdem zurück.
 - [ ] **MIRV-Balance:** Kosten 3500, 12–24 Sprengköpfe; die KI setzt ihn jetzt wirklich ein. In echten Partien prüfen.
 - [ ] **Welt (echte Größen):** Balance und Leistung in echten Partien prüfen (1200 × 584 Zellen).
 - [ ] **Provinzen:** die KI verhandelt dort nicht; die Rangliste zeigt den Landanteil, das Siegziel zählt Provinzen.
@@ -44,6 +46,8 @@ Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach 1.10.0 (Provinzen 
 - [ ] **Quickplay / Matchmaking** nach `docs/konzept-matchmaking.md`.
 
 ## Inhalte
+- [ ] **Stadtkarten näher heranholen:** Das Umland besteht aus ganzen Bundesländern oder Provinzen, weil die Quelle keine
+      Bezirke kennt; Wien und Berlin sind darin klein. Mit feineren Bezirksgrenzen ließe sich enger zuschneiden.
 - [ ] **Historische Flaggen:** rund 70 weitere Nationen (Polen-Litauen, Mogulreich, Kirchenstaat, Joseon …) sind eingetragen und
       erscheinen, sobald ihre Bilddatei da ist; Liste mit Links in `docs/flaggen-quellen.md` („Noch offen“).
 - [ ] **Flaggen** für antike Staaten und Mars-/Mond-Kolonien (lokal erzeugen nach `docs/konzept-flaggen.md`).

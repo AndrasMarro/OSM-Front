@@ -879,6 +879,23 @@ Bekannte Grenzen nach Version 1.7:
 - [x] Geprüft: 262 Vitest-Tests; im Browser Startmenü am Südrand, Flaggen- und Doktrin-Dialog, Provinzen, die neue Welt, eine
       Salve mit 24 Sprengköpfen auf den Spieler und zwei Tabs (gleicher Spielstand).
 
+### Version 1.11 – Ganze Kontinente, Kolonialreiche, Startplanung (abgeschlossen)
+
+- [x] **`countries` und `area` zusammen:** Das eigene Land eines Packs ist die Vereinigung beider (`landOf`, `ownLand` in
+      `src/osm/countries.ts`). So hat Europa Russland bis zum Ural (`area: 'russia-europe'`), Asien den Rest.
+- [x] **Drin oder draußen:** `countryMask` entscheidet jede Zelle nach dem nächsten Umriss (`spread`, Test in
+      `src/osm/mask.test.ts`). `dimLand` zeichnet daraus mit den echten Grenzen das abgedunkelte Land, `aroundBox` den Rest der Welt.
+- [x] **Startstärke:** `SpawnPoint.strength` (1–4) vervielfacht Startfläche, Truppen und Gold und gibt 20 % mehr
+      Wachstum je Punkt über 1. Gemessen auf der Karte „Deutsches Reich 1942“ mit 6 Seeds: nach 3 Minuten immer Platz 1–3
+      (ohne den Wachstumsbonus Platz 3–6), nach 6 Minuten offen.
+- [x] **Startmarken** (`src/render/starts.ts`): Nationen und echte Städte als MapLibre-Ebenen mit Kollisionsprüfung, im Setup
+      aus dem Pack, in der Startphase aus dem Spiel. Solange sie zu sehen sind, blendet `hideCityLabels` die Ortsnamen der Grundkarte aus.
+- [x] **Zoom-Grenze:** `limitZoom` setzt sie je Karte und Fenstergröße; `transformConstrain` ersetzt die eingebaute Grenze
+      von MapLibre und muss sie deshalb selbst einhalten (`onWorld`).
+- [x] **Firefox-Flaggen:** SVGs nur mit `viewBox` bekommen vor dem Zeichnen eine feste Größe (`drawable` in `src/render/flag.ts`).
+- [x] **Regionen:** `scripts/build-regions.mjs <ne_admin1.geojson> [<ne_counties.geojson>] [<ne_rivers.geojson>] [id…]`
+      schneidet jetzt auch entlang von Polygonen und Flüssen (Front Ende 1942, Nordgrenze der Mongolen) und behält Enklaven ab 0,5 Quadratgrad.
+
 Bekannte Grenzen: siehe `docs/TODO.md`.
 
 ## Welten (Themes): eine neue Welt hinzufügen

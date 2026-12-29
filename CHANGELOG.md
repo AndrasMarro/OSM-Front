@@ -2,6 +2,30 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.11.0] – 2026-12-29 · Ganze Kontinente, Kolonialreiche, Startplanung
+
+- **Startplanung:** In der Vorbereitung und bei der Wahl des Startgebiets zeigt die Karte, wo die anderen Nationen starten
+  und wo echte Städte mit Bonus liegen (gelb). Größere Punkte stehen für stärkere Nationen und größere Städte; kleinere
+  Städte erscheinen beim Hineinzoomen.
+- **Ganze Kontinente:** Nordamerika hat ganz Grönland und alle kanadischen Inseln, Europa auch Spitzbergen, Nowaja
+  Semlja und Franz-Josef-Land, Asien den ganzen asiatischen Teil Russlands. Kein Land wird mehr vom Kartenrand abgeschnitten.
+- **Zwölf neue historische Reiche:** Spanisches und Portugiesisches Weltreich, Französisches, Italienisches und
+  Niederländisches Kolonialreich, Deutsches Kaiserreich mit Kolonien, Oströmisches Reich, Heiliges Römisches Reich,
+  Frankenreich, Kalifat der Umayyaden, Alexanderreich und Russisches Kaiserreich. Insgesamt sind es 66 Karten.
+- **Deutsches Reich 1942:** mit allen angegliederten, besetzten und verbündeten Gebieten Ende 1942, von Norwegen bis
+  zum Kaukasus. Länder und Verwaltungsgebiete spielen statt Städten mit.
+- **Mongolisches Reich:** natürliche Nordgrenze statt einer geraden Linie, dazu die Khanate als Großmächte.
+- **Führungsmächte sind stärker:** Auf historischen Karten beginnt die führende Nation mit mehr Land, Truppen und Gold
+  und wächst schneller.
+- **Städte mit Umland:** Wien mit Niederösterreich, Berlin mit Brandenburg, Paris mit der Île-de-France, London mit den
+  umliegenden Grafschaften, dazu Rom, Moskau, Istanbul, New York und Peking.
+- **Behoben:**
+  - Man konnte beliebig weit herauszoomen. Jetzt endet der Zoom kurz hinter der gewählten Karte.
+  - Land außerhalb der Karte hatte helle Küsten und Inseln. Jetzt ist Land klar drin oder draußen.
+  - In Firefox waren die Staatsflaggen auf der Karte zu schmal, mit Streifen an den Seiten.
+  - Auf der Karte „Amerika“ fehlte Kuba.
+  - Lange Namen wurden in der Rangliste abgeschnitten.
+
 ## [1.10.0] – 2026-12-29 · Provinzen, echte Größen, neue Flaggen
 
 - **Provinzen ist ein eigenes Spiel:** Es steht im Startmenü direkt unter „Neues Spiel“ und hat eine eigene

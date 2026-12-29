@@ -55,9 +55,9 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 
 ## Was drin ist
 
-- **54 Karten** von der Welt (gestreckt wie gewohnt oder in echten Größen) über Afrika, die Nil-Region und Mittelamerika bis Italien und Japan, Länder wie die
-  Schweiz und Österreich, neun historische Reiche (von Rom 117 n. Chr. über das Mongolische Reich und die
-  Qing-Dynastie bis Österreich-Ungarn, Japan 1942 und die Sowjetunion) und zehn Städte mit ihren echten Grenzen
+- **66 Karten** von der Welt (gestreckt wie gewohnt oder in echten Größen) über Afrika, die Nil-Region und Mittelamerika bis Italien und Japan, Länder wie die
+  Schweiz und Österreich, 21 historische Reiche (vom Alexanderreich und Rom über das Mongolische Reich, das Heilige
+  Römische Reich und die Kolonialreiche bis Österreich-Ungarn und die Sowjetunion) und zehn Städte mit ihrem Umland
   (Wien, New York, London, Paris, Berlin, Rom, Moskau, Istanbul, Peking, Großraum Tokio), dazu eigene Karten für
   jeden Ausschnitt der Erde.
 - **Mars und Mond:** zwei Fantasy-Welten mit Meeren, Kratern, Vulkanen und Polkappen – der Mars mit Ozean im Norden,
