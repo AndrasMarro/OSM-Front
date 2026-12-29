@@ -280,7 +280,9 @@ export async function outsideArea(pack: MapPackDefinition | null): Promise<GeoJS
   for (const c of topo.objects.countries.geometries) {
     const polygons = polygonsOf(topo, c).flatMap(cutPolygon);
     if (!member(c)) {
-      features.push(area({ type: 'MultiPolygon', coordinates: polygons }));
+      // The ice shelves of Antarctica (010) reach beyond its outline: everything south of 60 degrees; the sea is drawn on top again.
+      const south = [[-180, -90], [0, -90], [180, -90], [180, -60], [0, -60], [-180, -60], [-180, -90]];
+      features.push(area({ type: 'MultiPolygon', coordinates: c.id === '010' ? [[south]] : polygons }));
       continue;
     }
     const parts = strips.flatMap((box) => polygons.map((rings) => rings.map((ring) => clip(ring, box)).filter((ring) => ring.length > 3)).filter((rings) => rings.length));
