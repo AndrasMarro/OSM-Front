@@ -200,10 +200,19 @@ export function drawFlag(ctx: CanvasRenderingContext2D, flag: Flag, x: number, y
 }
 
 /**
- * Draws a picture into the rectangle the way CSS `object-fit: cover` shows it, so map and menus crop alike.
- * The crop goes through the destination rectangle: an SVG without width and height reports no pixel size,
- * only (for the flag-icons set) its 4:3 shape.
+ * A picture that every browser can draw on a canvas. An SVG that only has a view box gets that as its size: without
+ * one, Firefox lays it out in a 300 x 150 frame, so it lands squeezed and with bare strips at both sides.
  */
+async function drawable(url: string): Promise<string> {
+  if (!/\.svg($|\?)/.test(url)) return url;
+  const svg = await fetch(url).then((r) => r.text());
+  const root = /<svg\b[^>]*>/.exec(svg)?.[0];
+  const box = root && /viewBox="[\d.-]+[ ,]+[\d.-]+[ ,]+([\d.]+)[ ,]+([\d.]+)"/.exec(root);
+  if (!root || !box || /\s(width|height)=/.test(root)) return url;
+  return `data:image/svg+xml,${encodeURIComponent(svg.replace('<svg', `<svg width="${box[1]}" height="${box[2]}"`))}`;
+}
+
+/** Draws a picture into the rectangle the way CSS `object-fit: cover` shows it, so map and menus crop alike. */
 function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number): void {
   const ratio = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 4 / 3;
   const [dw, dh] = ratio > w / h ? [h * ratio, h] : [w, w / ratio];
@@ -225,12 +234,14 @@ export function flagImage(flag: Flag): { canvas: HTMLCanvasElement; url: string 
     if (picture) {
       const img = new Image();
       img.onload = () => {
+        // Some pictures have clear parts (Nepal's two pennants): the stand-in must not show through.
+        ctx.clearRect(0, 0, 96, 64);
         drawCover(ctx, img, 96, 64);
         ctx.strokeStyle = 'rgb(0 0 0 / 55%)';
         ctx.lineWidth = 3;
         ctx.strokeRect(0, 0, 96, 64);
       };
-      img.src = picture;
+      void drawable(picture).then((src) => (img.src = src), () => (img.src = picture));
     }
     cache.set(key, (entry = { canvas, url: picture ?? canvas.toDataURL() }));
   }
