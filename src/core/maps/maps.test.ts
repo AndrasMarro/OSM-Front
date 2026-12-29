@@ -7,7 +7,7 @@ import { packFromBBox } from './custom';
 import { FANTASY_BBOX, generatePlanet, PLANET_SITES, planetToCell } from './planets';
 import { mapRegistry, MapRegistry, validateMapPack } from './registry';
 
-const REQUIRED = ['World', 'Europe', 'Asia', 'Americas', 'NorthAmerica', 'SouthAmerica', 'Balkans', 'USA', 'China', 'Russia', 'Australia', 'Antarctica'];
+const REQUIRED = ['World', 'WorldEqualArea', 'Europe', 'Asia', 'Americas', 'NorthAmerica', 'SouthAmerica', 'Balkans', 'USA', 'China', 'Russia', 'Australia', 'Antarctica'];
 
 describe('MapRegistry', () => {
   it('ships every required preset with valid data and spawns inside its box', () => {

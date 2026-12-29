@@ -1,10 +1,10 @@
 import { feature } from 'topojson-client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mapRegistry, validateMapPack } from '../core/maps/registry';
 import type { BBox } from '../core/maps/types';
 import atlasJson from 'world-atlas/countries-50m.json?raw';
 const regionFiles = import.meta.glob('../assets/regions/*.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-import { clipLine, edgeRuns, insideOf } from './countries';
+import { clipLine, cutPolygon, edgeRuns, insideOf, outsideArea } from './countries';
 
 const BOX: BBox = [0, 0, 10, 10];
 
@@ -37,6 +37,28 @@ describe('edgeRuns', () => {
     expect(edgeRuns(BOX, () => false)).toEqual([]);
     let n = 0;
     expect(edgeRuns(BOX, () => n++ === 7, 100)).toEqual([]);
+  });
+});
+
+describe('rings over the date line and around the pole', () => {
+  it('dims all of Antarctica behind a country map, without a hole in the west', async () => {
+    vi.stubGlobal('fetch', async () => new Response(atlasJson));
+    const dimmed = await outsideArea(mapRegistry.get('Europe')!);
+    vi.unstubAllGlobals();
+    const polygons = dimmed.features.flatMap((f) => (f.geometry as GeoJSON.MultiPolygon).coordinates);
+    // Every piece lies on the map as it is: nothing beyond the date line.
+    expect(polygons.flat(2).every(([lng]) => lng >= -180 && lng <= 180)).toBe(true);
+    const inside = insideOf(polygons);
+    expect([-170, -120, -92, -60, 0, 100, 170].filter((lng) => !inside(lng, -86))).toEqual([]);
+    expect([-120, -100, 0, 100].filter((lng) => !inside(lng, -78))).toEqual([]);
+  });
+  it('cuts a ring over the date line into two pieces and closes a ring around a pole along it', () => {
+    const fiji = cutPolygon([[[170, 0], [-170, 0], [-170, 10], [170, 10], [170, 0]]]);
+    expect(fiji.map((p) => p[0].map(([lng]) => lng).sort((a, b) => a - b)[0]).sort((a, b) => a - b)).toEqual([-180, 170]);
+    const cap = cutPolygon([[[-180, -80], [-60, -70], [60, -70], [179, -80], [-180, -80]]]);
+    expect(insideOf(cap)(0, -85)).toBe(true);
+    expect(insideOf(cap)(-150, -89)).toBe(true);
+    expect(insideOf(cap)(0, -60)).toBe(false);
   });
 });
 

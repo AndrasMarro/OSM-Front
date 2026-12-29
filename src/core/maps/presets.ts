@@ -1,3 +1,6 @@
+// Inlined as a data: URL: a built asset URL is absolute (http://...) on some hosts, which a pack may not use.
+import atlasMaskUrl from '../../assets/maps/world-equal-earth.png?inline';
+import { ATLAS_BBOX, toAtlas } from './equal-earth';
 import { FANTASY_BBOX, PLANET_SITES, planetToCell, type PlanetKind } from './planets';
 import { GridProjection } from './projection';
 import type { BBox, MapPackDefinition, SpawnKind, SpawnPoint } from './types';
@@ -448,6 +451,25 @@ export const PRESETS: MapPackDefinition[] = [
     { terrain: { type: 'osm', mountainElevation: 2800 }, terrainWeights: { ICE: 1.4, MOUNTAIN: 1.5 } },
   ),
 ];
+
+/** Capitals (and one claim) that fall on water at this grid's 30 km cells: moved a little inland. */
+const ATLAS_INLAND: Record<string, [number, number]> = { Schweden: [15.2, 59.27], Argentinien: [-59.2, -34.8], Neuseeland: [175.6, -39.2], 'Antártica Chilena': [-75, -76] };
+const ATLAS_CLAIMS = new Set(['Königin-Maud-Land', 'Australisches Antarktis-Territorium', 'Marie-Byrd-Land', 'Antártica Chilena']);
+/** The world with true sizes: the nations of the world map, fewer claims on the now rather small Antarctica. */
+PRESETS.splice(
+  1,
+  0,
+  preset(
+    'WorldEqualArea',
+    'Welt (echte Größen)',
+    ATLAS_BBOX,
+    [1.5, 7],
+    1200,
+    [...catalogue(WORLD, 1), ...ANTARCTIC_CLAIMS.filter((s) => ATLAS_CLAIMS.has(s.name))].map((s) => ({ ...s, lngLat: toAtlas(...(ATLAS_INLAND[s.name] ?? s.lngLat)) })),
+    70,
+    { theme: 'atlas', terrain: { type: 'mask', url: atlasMaskUrl } },
+  ),
+);
 
 /**
  * The countries each country or region map is about, as ISO 3166 numeric codes. Land of any other

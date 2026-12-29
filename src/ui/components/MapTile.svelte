@@ -60,14 +60,15 @@
   $effect(() => {
     const p = pack;
     maskThumb = '';
-    if (p.terrain.type === 'mask' && (p.theme ?? 'earth') !== 'earth') void maskThumbnail(p).then((u) => p === pack && (maskThumb = u)).catch(() => {});
+    // An atlas map has a mask too, but its picture is the projected outline.
+    if (p.terrain.type === 'mask' && (p.theme ?? 'earth') !== 'earth' && p.theme !== 'atlas') void maskThumbnail(p).then((u) => p === pack && (maskThumb = u)).catch(() => {});
   });
   const thumb = $derived(pack.terrain.type === 'planet' ? thumbnail(pack) : maskThumb);
   const opts = $derived(optionsFor(pack));
 </script>
 
 <button type="button" class="tile" class:selected {disabled} aria-pressed={selected} onclick={onselect}>
-  <div class="shape">
+  <div class="shape" class:space={pack.theme === 'atlas'}>
     {#if thumb}
       <img src={thumb} alt="" />
     {:else}
@@ -75,6 +76,7 @@
       <div class="placeholder"></div>
     {:then s}
       <svg viewBox="0 0 {s.width} {s.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <path d={s.globe} class="globe" />
         <path d={s.other} class="other" />
         <path d={s.own} class="own" />
         <path d={s.cut} class="cut" />
@@ -105,6 +107,12 @@
     border-radius: var(--radius);
     background: var(--sea);
     overflow: hidden;
+  }
+  .space {
+    background: #0b0f15;
+  }
+  .globe {
+    fill: var(--sea);
   }
   img {
     width: 100%;

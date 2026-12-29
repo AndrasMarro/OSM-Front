@@ -23,8 +23,12 @@ export type TerrainSource =
   /** Procedural Mars or Moon (see planets.ts), laid onto FANTASY_BBOX. */
   | { type: 'planet'; planet: 'mars' | 'moon'; seed: number };
 
-/** Look of a map: basemap, palette and terrain names. 'plain' is for editor maps. Earth if omitted. */
-export type MapTheme = 'earth' | 'mars' | 'moon' | 'plain';
+/**
+ * Look of a map: basemap, palette and terrain names. 'plain' is for editor maps. Earth if omitted.
+ * 'atlas' is the Earth in the Equal Earth projection (see equal-earth.ts): the bbox is then a dummy
+ * rectangle, and real coordinates such as cities are projected onto it.
+ */
+export type MapTheme = 'earth' | 'mars' | 'moon' | 'plain' | 'atlas';
 
 /**
  * Plain-JSON description of a map. Presets and custom maps use this one

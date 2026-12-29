@@ -1,6 +1,7 @@
 import { Game, type Difficulty, type RealCity } from './game';
 import { GridProjection } from './maps/projection';
 import { REAL_CITIES } from './maps/cities';
+import { toAtlas } from './maps/equal-earth';
 import type { MapPackDefinition } from './maps/types';
 import { flagFor } from './nation-presets';
 import { isLand, Terrain, type TerrainName } from './terrain';
@@ -30,8 +31,10 @@ export function createGame(pack: MapPackDefinition, proj: GridProjection, terrai
   for (const [name, w] of Object.entries(pack.terrainWeights ?? {})) weights[Terrain[name as TerrainName]] = w;
   // Real cities on playable land; where two share a cell, the bigger one (first in the catalogue) stays.
   const cities: RealCity[] = [];
-  for (const [name, lng, lat, , tier] of REAL_CITIES) {
-    const cell = proj.cellAt(lng, lat);
+  const onMap: (lng: number, lat: number) => [number, number] = pack.theme === 'atlas' ? toAtlas : (lng, lat) => [lng, lat];
+  // The Moon, Mars and editor worlds lie on a dummy rectangle: no city of the Earth belongs there.
+  for (const [name, lng, lat, , tier] of ['earth', 'atlas'].includes(pack.theme ?? 'earth') ? REAL_CITIES : []) {
+    const cell = proj.cellAt(...onMap(lng, lat));
     if (cell >= 0 && isLand(terrain[cell]) && !cities.some((c) => c.cell === cell)) cities.push({ cell, name, tier });
   }
   const game = new Game(proj.width, proj.height, terrain, { seed, terrainWeights: weights, difficulty, cities, rules: pack.rules });

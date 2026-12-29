@@ -14,6 +14,8 @@ const EARTH_PALETTE = ['#9cc3e6', '#cfd9b0', '#b7b0a6', '#7fa56a', '#8d8478', '#
 export const THEMES: Record<MapTheme, ThemeStyle> = {
   earth: { label: 'Erde', space: '#0b0f15', palette: EARTH_PALETTE, names: EARTH_NAMES },
   plain: { label: 'Einfach', space: '#0b0f15', palette: EARTH_PALETTE, names: EARTH_NAMES },
+  // Its own ground is drawn by atlas.ts from the country outlines; grids and names are the Earth's.
+  atlas: { label: 'Atlas', space: '#0b0f15', palette: EARTH_PALETTE, names: EARTH_NAMES },
   mars: {
     label: 'Mars',
     space: '#0a0608',
