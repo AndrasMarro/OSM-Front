@@ -321,6 +321,7 @@ export function planLaunch(g: Game, factionId: number, unitId: string, target: n
   }
   // A patrol in open water or a trade run threatens nobody; everything else aimed at a faction does.
   const targetOwner = def.trade ? 0 : g.owner[def.guns ? target : to];
+  if (targetOwner && g.sameTeam(factionId, targetOwner)) return 'target';
   return { def, base: base!, path, to, eta, troops, landing: def.carriesTroops ? to : -1, cost, targetOwner };
 }
 

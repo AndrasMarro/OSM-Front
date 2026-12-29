@@ -5,6 +5,7 @@ import { rulesOf, type Faction, type FactionSpec } from './faction';
 import { bonusOf } from './nation';
 import { mulberry32 } from './rng';
 import { CAPACITY, CONQUER_DELAY, DEFENSE_PCT, isLand, Terrain } from './terrain';
+import { buildProvinces, freeProvinceNear, reinforce, roundTicksLeft, setProvinceOwner, START_RESERVE, START_TROOPS, syncTroops, type ProvinceMap } from './provinces';
 import { stepUnits, type Unit } from './units';
 
 export const TICKS_PER_SECOND = 10;
@@ -43,7 +44,7 @@ export const MIN_START_CELLS = 4;
 
 /** Something worth showing: explosions, interceptions, landings. No effect on the simulation. */
 export interface GameEvent {
-  type: 'explosion' | 'nuke' | 'intercept' | 'landing' | 'repelled' | 'hit' | 'sunk' | 'captured';
+  type: 'explosion' | 'nuke' | 'intercept' | 'landing' | 'repelled' | 'hit' | 'sunk' | 'captured' | 'battle' | 'capital';
   cell: number;
   radius: number;
   tick: number;
@@ -55,6 +56,7 @@ export interface GameEvent {
   from?: number;
   /** 'sunk' transport: the troops lost with it. 'repelled' with `aborted`: the troops that turned back. */
   troops?: number;
+  /** 'battle' (provinces): `owner` struck with `attack` troops against `defense`; `troops` survived. 'capital': `owner` took the capital of the nation that fell. */
   /** 'repelled' only: the landing was called off because the shore now belongs to a treaty partner; `owner` is the lander. */
   aborted?: boolean;
 }
@@ -123,8 +125,46 @@ export interface Rules {
   incomePct: number;
   growthPct: number;
   disabled: string[];
+  /** Game mode; default 'ffa'. */
+  mode?: GameMode;
+  /** Teams mode: number of teams, 2-4 (default 2). */
+  teams?: number;
+  /** Share of the land (provinces mode: of the provinces) that wins, 50-100 (default 80). */
+  victoryPct?: number;
+  /** Timed mode: length in minutes, 5-60 (default 20). */
+  minutes?: number;
 }
 export const DEFAULT_RULES: Rules = { startGold: 0, incomePct: 100, growthPct: 100, disabled: [] };
+
+export type GameMode = 'ffa' | 'teams' | 'capitals' | 'timed' | 'provinces';
+export const GAME_MODES: readonly GameMode[] = ['ffa', 'teams', 'capitals', 'timed', 'provinces'];
+/** The rules with every optional field filled in and clamped; old saves and clients without the fields play as ffa at 80 %. */
+export type FullRules = Required<Rules>;
+
+export function normalizeRules(r: Rules = DEFAULT_RULES): FullRules {
+  const num = (v: unknown, min: number, max: number, dflt: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : dflt);
+  return {
+    startGold: r.startGold,
+    incomePct: r.incomePct,
+    growthPct: r.growthPct,
+    disabled: r.disabled,
+    mode: GAME_MODES.includes(r.mode as GameMode) ? (r.mode as GameMode) : 'ffa',
+    teams: num(r.teams, 2, 4, 2),
+    victoryPct: num(r.victoryPct, 50, 100, 80),
+    minutes: num(r.minutes, 5, 60, 20),
+  };
+}
+
+/** Why and for whom the game is decided. `winners` are faction ids (a whole team, or one nation). */
+export interface GameResult {
+  winners: number[];
+  /** 'share' reached the victory share; 'last' the only nation or team left; 'capital' the same in capitals mode; 'time' the limit ran out. */
+  reason: 'share' | 'last' | 'time' | 'capital';
+}
+
+/** Capitals mode: land within this many cells of the capital is defended this much harder. */
+export const CAPITAL_RADIUS = 3;
+const CAPITAL_DEFENSE_PCT = 100;
 
 export interface GameOptions {
   seed: number;
@@ -171,7 +211,17 @@ export class Game {
   readonly fallout: Uint32Array;
   /** Per cell: 1 while it is free land a missile has burnt; cleared when somebody takes it. Only looks. */
   readonly scorched: Uint8Array;
-  readonly rules: Rules;
+  readonly rules: FullRules;
+  /** Set once, in step(), when the game is decided; the game keeps running. */
+  result: GameResult | null = null;
+  /** Provinces mode only: the province map and its state. */
+  readonly provinces: ProvinceMap | null;
+  /** Capitals mode: capital cell to the faction it belongs to, and the captures waiting to be settled at the end of the tick. */
+  private readonly capitals = new Map<number, number>();
+  private fallen: [dead: number, captor: number][] = [];
+  /** Most sides (nations or teams) ever alive at once: a game with a single side cannot be "won by elimination". */
+  private maxSides = 0;
+  private teamsSplit = false;
   events: GameEvent[] = [];
   /** Ids for buildings and units. */
   nextId = 1;
@@ -197,7 +247,7 @@ export class Game {
     this.fortSlow = new Uint8Array(width * height);
     this.fallout = new Uint32Array(width * height);
     this.scorched = new Uint8Array(width * height);
-    this.rules = options.rules ?? DEFAULT_RULES;
+    this.rules = normalizeRules(options.rules);
     this.rng = mulberry32(options.seed);
     this.level = DIFFICULTY[options.difficulty ?? 'normal'] ?? DIFFICULTY.normal;
     this.delay = CONQUER_DELAY.map((d, t) =>
@@ -216,6 +266,23 @@ export class Game {
     this.capacityKnee = Math.max(MIN_CAPACITY_KNEE, Math.floor(capSum / 25));
     this.factions.push(this.blankFaction(0, { name: '', type: 'AI_TRIBE' }, 0));
     this.factions[0].alive = false;
+    this.provinces = this.rules.mode === 'provinces' ? buildProvinces(this) : null;
+  }
+
+  /** Teammates (teams mode) never fight each other. */
+  sameTeam(a: number, b: number): boolean {
+    const t = this.factions[a]?.team;
+    return !!t && t === this.factions[b]?.team;
+  }
+
+  /** Provinces mode: ticks until the next reinforcement. */
+  roundTicksLeft(): number {
+    return roundTicksLeft(this);
+  }
+
+  /** Timed mode: ticks until the time limit, or null in other modes. */
+  timeLeftTicks(): number | null {
+    return this.rules.mode === 'timed' ? Math.max(0, this.rules.minutes * 60 * TICKS_PER_SECOND - this.tick) : null;
   }
 
   isFreeLand(cell: number): boolean {
@@ -288,7 +355,7 @@ export class Game {
     return c[2] < 0 ? null : c;
   }
 
-  emit(type: GameEvent['type'], cell: number, radius: number, extra?: { from?: number; owner?: number; troops?: number }): void {
+  emit(type: GameEvent['type'], cell: number, radius: number, extra?: Partial<Pick<GameEvent, 'from' | 'owner' | 'troops' | 'attack' | 'defense'>>): void {
     const e: GameEvent = { type, cell, radius, tick: this.tick };
     if (extra) Object.assign(e, extra);
     // A failed landing leaves its numbers behind for the 'repelled' event the caller emits right after.
@@ -321,6 +388,18 @@ export class Game {
    */
   addFaction(spec: FactionSpec, cell: number, searchRadius = 12): Faction | null {
     if (this.factions.length > 0xffff) return null;
+    if (this.provinces) {
+      // Provinces mode: no tribes; a newcomer takes the province at `cell`, or the nearest free one.
+      const p = spec.type === 'AI_TRIBE' ? null : freeProvinceNear(this, cell, searchRadius);
+      if (!p) return null;
+      const f = this.blankFaction(this.factions.length, spec, this.terrain[p.label]);
+      this.factions.push(f);
+      p.troops = START_TROOPS;
+      f.reserve = START_RESERVE;
+      f.troops = START_TROOPS + START_RESERVE;
+      setProvinceOwner(this, p, f.id);
+      return f;
+    }
     const centre = this.nearest(cell, searchRadius, (c) => this.isFreeLand(c));
     if (centre < 0) return null;
     const { width: w, height: h } = this;
@@ -344,6 +423,10 @@ export class Game {
     const f = this.blankFaction(this.factions.length, spec, this.terrain[centre]);
     this.factions.push(f);
     for (const c of claim) this.setOwner(c, f.id);
+    if (this.rules.mode === 'capitals' && spec.type !== 'AI_TRIBE') {
+      f.capital = centre;
+      this.capitals.set(centre, f.id);
+    }
     return f;
   }
 
@@ -354,7 +437,7 @@ export class Game {
    */
   attack(attackerId: number, targetId: number, percent: number): boolean {
     const att = this.factions[attackerId];
-    if (!att?.alive || attackerId === targetId) return false;
+    if (!att?.alive || attackerId === targetId || this.provinces || this.sameTeam(attackerId, targetId)) return false;
     if (targetId !== NEUTRAL && !this.factions[targetId]?.alive) return false;
     const troops = Math.floor((att.troops * Math.min(100, Math.max(1, percent))) / 100);
     if (troops < 1) return false;
@@ -379,7 +462,7 @@ export class Game {
   land(attackerId: number, cell: number, troops: number): boolean {
     const att = this.factions[attackerId];
     const target = this.owner[cell];
-    if (!att.alive || !isLand(this.terrain[cell])) return false;
+    if (!att.alive || this.provinces || !isLand(this.terrain[cell])) return false;
     if (target === attackerId) {
       att.troops += troops; // the shore is ours by now: reinforcements
       return true;
@@ -450,6 +533,8 @@ export class Game {
   /** Advances the simulation by one tick (1 / TICKS_PER_SECOND seconds). */
   step(): void {
     const second = this.tick % TICKS_PER_SECOND === 0;
+    if (this.rules.mode === 'teams') this.assignTeams();
+    if (this.provinces && this.tick > 0) reinforce(this);
     if (second) this.refreshNeighbors();
     if (second || this.dirty) refreshEconomy(this);
     if (this.tick % (10 * TICKS_PER_SECOND) === 0) this.diplo.drift(this);
@@ -460,6 +545,11 @@ export class Game {
       const f = this.factions[i];
       if (!f.alive) continue;
       f.gold += ((f.type === 'HUMAN_NATION' ? f.income : (f.income * this.level.aiIncomePct) / 100) * this.rules.incomePct) / 100;
+      // Provinces mode: troops live in the provinces and only grow with the round.
+      if (this.provinces) {
+        if (f.type !== 'HUMAN_NATION' && (this.tick + f.id * 3) % (2 * TICKS_PER_SECOND) === 0) decide(this, f);
+        continue;
+      }
       const max = this.maxTroops(f);
       // Logistic growth, fastest at half capacity, plus a base rate so a drained empire recovers.
       if (f.troops < max) {
@@ -480,8 +570,98 @@ export class Game {
     }
     this.smooth();
     if (finished) this.attacks = this.attacks.filter((a) => a.pending >= 0);
-    stepUnits(this);
+    if (this.provinces) syncTroops(this);
+    else stepUnits(this);
+    if (this.fallen.length > 0) this.settleCapitals();
+    if (this.result === null && second) this.checkResult();
     this.tick++;
+  }
+
+  // --- modes ---------------------------------------------------------------
+
+  /** Nations (no tribes) are the contestants of every mode. */
+  private contestants(): Faction[] {
+    return this.factions.filter((f) => f.type !== 'AI_TRIBE' && f.id !== NEUTRAL);
+  }
+
+  /**
+   * Splits the nations into `rules.teams` teams: the first time by geography (west to east, then north to south, in
+   * contiguous groups); nations that show up later join the smallest team. Teammates become permanent allies.
+   */
+  private assignTeams(): void {
+    const fresh = this.contestants().filter((f) => f.alive && f.team === 0);
+    if (fresh.length === 0) return;
+    const n = this.rules.teams;
+    const members = (t: number) => this.factions.filter((f) => f.team === t && f.alive).length;
+    if (!this.teamsSplit) {
+      this.teamsSplit = true;
+      const cx = (f: Faction) => f.sumX / f.cells;
+      const cy = (f: Faction) => f.sumY / f.cells;
+      fresh.sort((a, b) => cx(a) - cx(b) || cy(a) - cy(b) || a.id - b.id);
+      fresh.forEach((f, i) => (f.team = Math.floor((i * n) / fresh.length) + 1));
+    } else {
+      for (const f of fresh) {
+        let best = 1;
+        for (let t = 2; t <= n; t++) if (members(t) < members(best)) best = t;
+        f.team = best;
+      }
+    }
+    for (const f of fresh) for (const o of this.factions) if (o !== f && o.team === f.team) this.diplo.teamUp(f.id, o.id);
+  }
+
+  /** The nation that lost its capital falls: its land and buildings go to the captor, its units are gone. */
+  private settleCapitals(): void {
+    const fallen = this.fallen;
+    this.fallen = [];
+    for (const [deadId, captorId] of fallen) {
+      const dead = this.factions[deadId];
+      if (!dead.alive || !this.factions[captorId].alive) continue;
+      for (let y = dead.minY; y <= dead.maxY; y++) {
+        for (let x = dead.minX; x <= dead.maxX; x++) if (this.owner[y * this.width + x] === deadId) this.setOwner(y * this.width + x, captorId);
+      }
+      this.units = this.units.filter((u) => u.owner !== deadId);
+      this.callOffAll(deadId);
+      dead.alive = false;
+      dead.troops = 0;
+      this.emit('capital', dead.capital, 0, { owner: captorId });
+    }
+  }
+
+  private callOffAll(id: number): void {
+    this.attacks = this.attacks.filter((a) => {
+      if (a.attacker !== id && a.target !== id) return true;
+      if (a.attacker !== id) this.factions[a.attacker].troops += a.troops;
+      return false;
+    });
+  }
+
+  /** Decides the game once: the victory share, the last side standing, or the time limit. */
+  private checkResult(): void {
+    const { mode, victoryPct } = this.rules;
+    const all = this.contestants();
+    // A side is a nation, or in teams mode a team. Keyed so that team 1 and faction 1 never collide.
+    const sides = new Map<number, { score: number; members: number[]; alive: boolean }>();
+    const owned = this.provinces ? new Map<number, number>() : null;
+    if (owned) for (const p of this.provinces!.provinces) if (p.owner) owned.set(p.owner, (owned.get(p.owner) ?? 0) + 1);
+    for (const f of all) {
+      const key = f.team ? -f.team : f.id;
+      const s = sides.get(key) ?? { score: 0, members: [], alive: false };
+      s.score += owned ? (owned.get(f.id) ?? 0) : f.cells;
+      s.members.push(f.id);
+      s.alive ||= f.alive;
+      sides.set(key, s);
+    }
+    const alive = [...sides.values()].filter((s) => s.alive);
+    this.maxSides = Math.max(this.maxSides, alive.length);
+    const done = (winners: number[], reason: GameResult['reason']) => (this.result = { winners, reason });
+    const total = this.provinces ? this.provinces.provinces.length : this.landCells;
+    for (const s of alive) if (total > 0 && s.score * 100 >= total * victoryPct) return void done(s.members, 'share');
+    if (this.maxSides >= 2 && alive.length <= 1) return void done(alive[0]?.members ?? [], mode === 'capitals' ? 'capital' : 'last');
+    if (mode === 'timed' && this.tick >= this.rules.minutes * 60 * TICKS_PER_SECOND) {
+      let best = alive[0];
+      for (const s of alive) if (s.score > best.score) best = s;
+      if (best) done(best.members, 'time');
+    }
   }
 
   // --- internals -----------------------------------------------------------
@@ -509,6 +689,9 @@ export class Game {
       bonus: bonusOf(spec.nation?.doctrine),
       rally: -1,
       alive: true,
+      team: 0,
+      capital: -1,
+      reserve: 0,
       aggression: spec.type === 'AI_NATION' ? Math.min(100, Math.floor(((40 + Math.floor(this.rng() * 50)) * this.level.aggressionPct) / 100)) : 5,
       lastAttacker: 0,
       neighbors: [],
@@ -559,6 +742,7 @@ export class Game {
       if (y > f.maxY) f.maxY = y;
     }
     this.owner[cell] = to;
+    if (this.capitals.size > 0 && from && to && this.capitals.get(cell) === from) this.fallen.push([from, to]);
     const c = this.changed;
     if (x < c[0]) c[0] = x;
     if (y < c[1]) c[1] = y;
@@ -655,6 +839,11 @@ export class Game {
         if (dx * dx + dy * dy <= RALLY_RADIUS * RALLY_RADIUS) pct += RALLY_DEFENSE_PCT;
       }
       if (this.beachheadAt(cell, target)) pct += BEACHHEAD_DEFENSE_PCT;
+      if (def.capital >= 0 && this.owner[def.capital] === target) {
+        const dx = (cell % this.width) - (def.capital % this.width);
+        const dy = Math.floor(cell / this.width) - Math.floor(def.capital / this.width);
+        if (dx * dx + dy * dy <= CAPITAL_RADIUS * CAPITAL_RADIUS) pct += CAPITAL_DEFENSE_PCT;
+      }
       if (def.traitorUntil > this.tick) pct = (pct * TRAITOR_DEFENSE_PCT) / 100;
       if (def.protected) pct = (pct * PROTECTED_DEFENSE_PCT) / 100;
       cost += Math.ceil(((def.troops / def.cells) * pct) / 100);

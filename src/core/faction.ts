@@ -36,6 +36,12 @@ export interface Faction {
   /** Cell of the troop rally point, or -1. Land around it is defended harder. */
   rally: number;
   alive: boolean;
+  /** Teams mode: 1-based team, 0 = none. Teammates are permanently allied. */
+  team: number;
+  /** Capitals mode: the cell of the capital (its start), or -1. Losing it ends the nation. */
+  capital: number;
+  /** Provinces mode: troops still to be placed on provinces. */
+  reserve: number;
   /** AI personality, 0..100: how readily it starts wars. */
   aggression: number;
   /** Faction that last took a cell from us (0 = none). Cleared once the AI has reacted. */

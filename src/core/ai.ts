@@ -1,6 +1,7 @@
 import { build, buildingRegistry, MAX_LEVEL, price, upgrade, upgradeCost, type OrderResult } from './buildings';
 import { rulesOf, type Faction } from './faction';
 import { NEUTRAL, type Game } from './game';
+import { hostileTo, place, shift, strike, type Province } from './provinces';
 import { isLand } from './terrain';
 import { launch, seaRoute, unitCost, unitRegistry } from './units';
 
@@ -15,6 +16,7 @@ import { launch, seaRoute, unitCost, unitRegistry } from './units';
  * - Elite tribes stay put too, fortify, and answer an attack with almost everything they have.
  */
 export function decide(g: Game, f: Faction): void {
+  if (g.provinces) return decideProvinces(g, f);
   develop(g, f);
   if (f.type === 'AI_NATION') {
     negotiate(g, f);
@@ -62,13 +64,15 @@ function fight(g: Game, f: Faction): void {
   // A running war (ours or an ally's) is fought on; otherwise the weakest neighbour we have no treaty with is prey.
   let foe: Faction | undefined;
   let prey: Faction | undefined;
+  // Capitals mode: a neighbour whose capital lies near our land counts as weaker than it is.
+  const weight = (n: Faction) => (n.capital >= 0 && g.nearest(n.capital, CAPITAL_REACH, (c) => g.owner[c] === f.id) >= 0 ? n.troops / 2 : n.troops);
   for (const id of f.neighbors) {
     const n = g.factions[id];
     if (!n.alive) continue;
     const status = g.diplo.status(g, f.id, id);
     if (status === 'War') {
       if (!foe || n.troops < foe.troops) foe = n;
-    } else if (status === 'Neutral' && g.diplo.relation(f.id, id) < 50 && (!prey || n.troops < prey.troops)) {
+    } else if (status === 'Neutral' && g.diplo.relation(f.id, id) < 50 && (!prey || weight(n) < weight(prey))) {
       // Players get a head start: for a while at the beginning the AI does not pick them as prey.
       if (n.type !== 'HUMAN_NATION' || g.tick >= g.level.peaceTicks) prey = n;
     }
@@ -83,6 +87,69 @@ function fight(g: Game, f: Faction): void {
   // Elite tribes never start a war. Tribes only pick on the clearly weaker; nations accept a modest edge.
   if (f.elite || !prey || (!tribe && g.rng() * 100 >= f.aggression)) return;
   if (f.troops * 10 > prey.troops * (tribe ? 30 : 12)) g.attack(f.id, prey.id, tribe ? 30 : 50);
+}
+
+/** Cells from our land within which an enemy capital tempts the AI. */
+const CAPITAL_REACH = 10;
+
+// --- provinces mode ---------------------------------------------------------
+
+/** Provinces mode: place the reserve where it is needed, strike what it clearly beats, and feed the front from the interior. */
+function decideProvinces(g: Game, f: Faction): void {
+  const { provinces, regions } = g.provinces!;
+  const open = (p: Province) => p.owner !== f.id && hostileTo(g, f.id, p.owner);
+  const mine = () => provinces.filter((p) => p.owner === f.id);
+  const frontier = (p: Province) => p.neighbors.some((m) => open(provinces[m]));
+
+  // Reserve: on the frontier province facing the strongest enemy; a region that is nearly ours counts extra.
+  const front = mine().filter(frontier);
+  if (f.reserve >= 1 && front.length > 0) {
+    const need = (p: Province) => {
+      let score = -p.troops;
+      for (const m of p.neighbors) {
+        const o = provinces[m];
+        if (!open(o)) continue;
+        score = Math.max(score, 2 * o.troops - p.troops);
+        if (regions[o.region].provinces.every((id) => id === o.id || provinces[id].owner === f.id)) score += 5;
+      }
+      return score;
+    };
+    let best = front[0];
+    for (const p of front) if (need(p) > need(best)) best = p;
+    place(g, f, best.id, Math.floor(f.reserve));
+  }
+
+  // Strikes: neutral first, then the weak, then the same region; against nations only as eagerly as the temper allows.
+  for (const p of mine()) {
+    let target: Province | undefined;
+    let best = -Infinity;
+    for (const m of p.neighbors) {
+      const o = provinces[m];
+      if (!open(o) || p.troops - 1 < 1.5 * o.troops + 1) continue;
+      if (o.owner && g.factions[o.owner].type === 'HUMAN_NATION' && g.tick < g.level.peaceTicks) continue;
+      const score = (o.owner === 0 ? 1000 : 0) + (o.region === p.region ? 100 : 0) - o.troops;
+      if (score > best) ((best = score), (target = o));
+    }
+    if (!target || (target.owner && g.rng() * 100 >= f.aggression)) continue;
+    strike(g, f, p.id, target.id, 100);
+  }
+
+  // Shifts: interior troops walk towards the nearest frontier province.
+  const dist = new Map<number, number>();
+  const queue = mine().filter(frontier);
+  for (const p of queue) dist.set(p.id, 0);
+  for (let i = 0; i < queue.length; i++) {
+    for (const m of queue[i].neighbors) {
+      const o = provinces[m];
+      if (o.owner === f.id && !dist.has(m)) (dist.set(m, dist.get(queue[i].id)! + 1), queue.push(o));
+    }
+  }
+  for (const p of mine()) {
+    const d = dist.get(p.id);
+    if (!d || p.troops < 2) continue; // no frontier reachable, or already on it
+    const next = p.neighbors.find((m) => dist.get(m) === d - 1 && provinces[m].owner === f.id);
+    if (next !== undefined) shift(g, f, p.id, next, 100);
+  }
 }
 
 // --- construction ----------------------------------------------------------

@@ -1,7 +1,12 @@
 import { build, upgrade, type OrderResult } from './buildings';
 import type { Treaty } from './diplomacy';
 import type { Game } from './game';
+import { place, shift, strike } from './provinces';
 import { launch, moveWarship, recall } from './units';
+
+/** Commands that make no sense in provinces mode (no cell wars, buildings, units or troop gifts); the province commands make none elsewhere. */
+const CELL_WAR: readonly string[] = ['attack', 'build', 'upgrade', 'launch', 'recall', 'moveWarship', 'rally', 'aid'];
+const PROVINCE_WAR: readonly string[] = ['place', 'strike', 'shift'];
 
 /**
  * Everything a player can order, as plain JSON. In multiplayer these travel
@@ -23,7 +28,13 @@ export type Command =
   | { type: 'aid'; to: number; gold: number; troopsPct: number }
   | { type: 'embargo'; to: number; on: boolean }
   /** Moves the troop rally point to one of the faction's own cells; -1 dissolves it. */
-  | { type: 'rally'; cell: number };
+  | { type: 'rally'; cell: number }
+  /** Provinces mode: puts `amount` troops of the reserve on one of the faction's provinces. */
+  | { type: 'place'; province: number; amount: number }
+  /** Provinces mode: dice battle from an own province against a neighbouring one, with `percent` of its troops but one. */
+  | { type: 'strike'; from: number; to: number; percent: number }
+  /** Provinces mode: moves `percent` of the troops but one between two neighbouring own provinces. */
+  | { type: 'shift'; from: number; to: number; percent: number };
 
 /** `pending`: the offer went to a player, who has yet to answer. `refused`: declined, or not a valid order. */
 export type CommandResult = OrderResult | 'pending' | 'refused';
@@ -40,6 +51,9 @@ export function execute(g: Game, factionId: number, cmd: Command): CommandResult
   const lastCell = g.owner.length - 1;
   const lastFaction = g.factions.length - 1;
   const d = g.diplo;
+  const provinces = g.provinces;
+  if ((provinces ? CELL_WAR : PROVINCE_WAR).includes(cmd.type)) return 'disabled';
+  const lastProvince = (provinces?.provinces.length ?? 0) - 1;
   switch (cmd.type) {
     case 'attack':
       if (!int(cmd.target, 0, lastFaction) || !int(cmd.percent, 1, 100)) return 'refused';
@@ -80,6 +94,15 @@ export function execute(g: Game, factionId: number, cmd: Command): CommandResult
       if (!int(cmd.cell, -1, lastCell) || (cmd.cell >= 0 && g.owner[cmd.cell] !== factionId)) return 'place';
       g.factions[factionId].rally = cmd.cell;
       return 'ok';
+    case 'place':
+      if (!int(cmd.province, 0, lastProvince) || !int(cmd.amount, 1, 1e9)) return 'refused';
+      return place(g, g.factions[factionId], cmd.province, cmd.amount);
+    case 'strike':
+      if (!int(cmd.from, 0, lastProvince) || !int(cmd.to, 0, lastProvince) || !int(cmd.percent, 1, 100)) return 'refused';
+      return strike(g, g.factions[factionId], cmd.from, cmd.to, cmd.percent);
+    case 'shift':
+      if (!int(cmd.from, 0, lastProvince) || !int(cmd.to, 0, lastProvince) || !int(cmd.percent, 1, 100)) return 'refused';
+      return shift(g, g.factions[factionId], cmd.from, cmd.to, cmd.percent);
     default:
       return 'refused';
   }

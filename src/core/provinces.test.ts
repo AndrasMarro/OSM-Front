@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest';
+import { execute } from './commands';
+import { DEFAULT_RULES, Game } from './game';
+import { setProvinceOwner, type Province } from './provinces';
+import { Terrain } from './terrain';
+import { at, human, run, world } from './testkit';
+
+const rules = { mode: 'provinces' as const };
+/** 46 columns of mainland, a 4-cell strait, a 5x5 island, a 2x2 island and a single cell. */
+const archipelago = (gap = 4) => (x: number, y: number) => {
+  if (x < 46) return Terrain.PLAINS;
+  const ix = x - 46 - gap;
+  if (ix >= 0 && ix < 5 && y >= 5 && y < 10) return Terrain.PLAINS;
+  if (x >= 56 && x < 58 && y >= 20 && y < 22) return Terrain.PLAINS;
+  if (x === 58 && y === 30) return Terrain.PLAINS;
+  return Terrain.WATER;
+};
+const pm = (g: ReturnType<typeof world>) => g.provinces!;
+
+describe('province map', () => {
+  it('covers all land except tiny islands, and gives bigger islands a province of their own', () => {
+    const g = world(60, 40, archipelago(), 1, rules);
+    const { cellProvince: cp, provinces } = pm(g);
+    for (let c = 0; c < cp.length; c++) {
+      const land = g.terrain[c] !== Terrain.WATER;
+      const x = c % 60;
+      const y = Math.floor(c / 60);
+      const tiny = (x >= 56 && y >= 20 && y < 22) || (x === 58 && y === 30);
+      expect(cp[c] >= 0, `cell ${x},${y}`).toBe(land && !tiny);
+    }
+    expect(provinces.length).toBeGreaterThanOrEqual(24);
+    for (const p of provinces) {
+      expect(p.cells.length).toBeGreaterThanOrEqual(12);
+      expect(cp[p.label]).toBe(p.id);
+      expect(p.troops).toBeGreaterThanOrEqual(1);
+      expect(p.troops).toBeLessThanOrEqual(3);
+    }
+    const island = cp[at(g, 52, 7)];
+    expect(provinces[island].cells.length).toBe(25);
+    expect(cp[at(g, 10, 10)]).not.toBe(island);
+  });
+
+  it('has symmetric, sorted borders and a sea link across a narrow strait only', () => {
+    const g = world(60, 40, archipelago(), 1, rules);
+    for (const p of pm(g).provinces) {
+      expect(p.neighbors).toEqual([...p.neighbors].sort((a, b) => a - b));
+      for (const n of p.neighbors) expect(pm(g).provinces[n].neighbors).toContain(p.id);
+    }
+    const island = pm(g).provinces[pm(g).cellProvince[at(g, 52, 7)]];
+    expect(island.neighbors.length).toBeGreaterThan(0);
+    expect(island.sea).toEqual(island.neighbors);
+    const far = world(70, 40, archipelago(16), 1, rules);
+    expect(far.provinces!.provinces[far.provinces!.cellProvince[at(far, 46 + 16 + 2, 7)]].neighbors).toEqual([]);
+  });
+
+  it('groups provinces into regions with a bonus, and is deterministic', () => {
+    const a = world(60, 40, archipelago(), 7, rules);
+    const b = world(60, 40, archipelago(), 7, rules);
+    expect(Array.from(a.provinces!.cellProvince)).toEqual(Array.from(b.provinces!.cellProvince));
+    expect(a.provinces!.provinces.map((p) => [p.neighbors, p.troops])).toEqual(b.provinces!.provinces.map((p) => [p.neighbors, p.troops]));
+    const { regions, provinces } = a.provinces!;
+    expect(regions.length).toBeGreaterThanOrEqual(2);
+    expect(regions.reduce((n, r) => n + r.provinces.length, 0)).toBe(provinces.length);
+    for (const r of regions) {
+      expect(r.bonus).toBe(Math.max(1, Math.floor(r.provinces.length / 2)));
+      for (const id of r.provinces) expect(provinces[id].region).toBe(r.id);
+    }
+  });
+
+  it('names provinces after real cities inside them', () => {
+    const t = new Uint8Array(60 * 40).fill(Terrain.PLAINS);
+    const g = new Game(60, 40, t, { seed: 1, rules: { ...DEFAULT_RULES, ...rules }, cities: [{ cell: 10 * 60 + 10, name: 'Teststadt', tier: 1 }] });
+    const p = g.provinces!;
+    expect(p.provinces[p.cellProvince[10 * 60 + 10]].name).toBe('Teststadt');
+    expect(p.regions[p.provinces[p.cellProvince[10 * 60 + 10]].region].name).toBe('Teststadt');
+    expect(p.provinces.filter((q) => q.name.startsWith('Provinz ')).length).toBe(p.provinces.length - 1);
+  });
+});
+
+describe('provinces mode', () => {
+  const game = (seed = 1) => world(60, 40, () => Terrain.PLAINS, seed, rules);
+  const pair = (g: ReturnType<typeof game>) => {
+    const a = human(g, 5, 20);
+    const b = human(g, 50, 20);
+    const provinces = pm(g).provinces;
+    const own = (f: { id: number }) => provinces.filter((p) => p.owner === f.id);
+    return { a, b, provinces, pa: own(a)[0], pb: own(b)[0] };
+  };
+  const adjacent = (g: ReturnType<typeof game>, p: Province, owner: number) => pm(g).provinces.find((q) => p.neighbors.includes(q.id) && q.owner === owner)!;
+
+  it('starts a nation on its province with 5 troops and 3 in reserve; a second one takes the nearest free province; no tribes', () => {
+    const g = game();
+    const a = human(g, 5, 20);
+    const first = pm(g).provinces.find((p) => p.owner === a.id)!;
+    expect(first.troops).toBe(5);
+    expect(a.reserve).toBe(3);
+    expect(a.troops).toBe(8);
+    expect(a.cells).toBe(first.cells.length);
+    for (const c of first.cells) expect(g.owner[c]).toBe(a.id);
+    const b = human(g, 5, 20);
+    expect(pm(g).provinces.find((p) => p.owner === b.id)!.neighbors).toContain(first.id);
+    expect(g.addFaction({ name: 'Stamm', type: 'AI_TRIBE' }, at(g, 30, 20))).toBeNull();
+  });
+
+  it('refuses cell commands and validates place, strike and shift', () => {
+    const g = game();
+    const { a, b, pa, pb } = pair(g);
+    expect(execute(g, a.id, { type: 'attack', target: 0, percent: 50 })).toBe('disabled');
+    expect(execute(g, a.id, { type: 'build', def: 'City', cell: pa.label })).toBe('disabled');
+    expect(execute(g, a.id, { type: 'place', province: 9999, amount: 1 })).toBe('refused');
+    expect(execute(g, a.id, { type: 'place', province: pb.id, amount: 1 })).toBe('place');
+    expect(execute(g, a.id, { type: 'place', province: pa.id, amount: 100 })).toBe('ok');
+    expect(pa.troops).toBe(8);
+    expect(a.reserve).toBe(0);
+    expect(execute(g, a.id, { type: 'place', province: pa.id, amount: 1 })).toBe('troops');
+    // strike: not own, not adjacent, own target, ally
+    expect(execute(g, a.id, { type: 'strike', from: pb.id, to: pa.id, percent: 50 })).toBe('place');
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, percent: 50 })).toBe('target');
+    const next = adjacent(g, pa, 0);
+    pa.troops = 1;
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: next.id, percent: 50 })).toBe('troops');
+    pa.troops = 8;
+    next.owner = b.id; // pretend the neighbour is b's, and b is an ally
+    g.diplo.teamUp(a.id, b.id);
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: next.id, percent: 50 })).toBe('target');
+    next.owner = 0;
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: next.id, percent: 0 })).toBe('refused');
+    // shift
+    const own2 = adjacent(g, pa, 0);
+    setProvinceOwner(g, own2, a.id);
+    own2.troops = 1;
+    expect(execute(g, a.id, { type: 'shift', from: pa.id, to: own2.id, percent: 50 })).toBe('ok');
+    expect(pa.troops + own2.troops).toBe(9);
+    expect(own2.troops).toBe(4); // floor(7 * 50 / 100) = 3 moved
+    expect(execute(g, a.id, { type: 'shift', from: pa.id, to: pb.id, percent: 50 })).toBe('place');
+    expect(execute(g, a.id, { type: 'shift', from: own2.id, to: pa.id, percent: 100 })).toBe('ok');
+    expect(own2.troops).toBe(1);
+  });
+
+  it('settles a strike with dice: deterministic, troops only ever fall, a wiped-out province flips with all its cells', () => {
+    const outcome = () => {
+      const g = game(3);
+      const { a, pa } = pair(g);
+      const target = adjacent(g, pa, 0);
+      pa.troops = 30;
+      target.troops = 12;
+      const before = pa.troops + target.troops;
+      expect(execute(g, a.id, { type: 'strike', from: pa.id, to: target.id, percent: 100 })).toBe('ok');
+      expect(pa.troops + target.troops).toBeLessThanOrEqual(before);
+      const flipped = target.owner === a.id;
+      expect(target.troops).toBeGreaterThanOrEqual(1);
+      expect(pa.troops).toBeGreaterThanOrEqual(1);
+      for (const c of target.cells) expect(g.owner[c]).toBe(target.owner);
+      expect(g.events.some((e) => e.type === 'battle' && e.cell === target.label && e.owner === a.id && e.attack === 29 && e.defense === 12)).toBe(true);
+      return [flipped, pa.troops, target.troops, a.cells];
+    };
+    expect(outcome()).toEqual(outcome());
+    expect(outcome()[0]).toBe(true); // 29 against 12: wins
+  });
+
+  it('a lost strike leaves the defenders standing and the attackers go home', () => {
+    const g = game(3);
+    const { a, pa } = pair(g);
+    const target = adjacent(g, pa, 0);
+    pa.troops = 2;
+    target.troops = 3000;
+    execute(g, a.id, { type: 'strike', from: pa.id, to: target.id, percent: 100 });
+    expect(target.owner).toBe(0);
+    expect(target.troops).toBeGreaterThan(2900);
+    expect(pa.troops).toBe(1);
+  });
+
+  it('strikes at a nation break treaties like a land attack, and a pact or alliance forbids them', () => {
+    const g = game();
+    const a = human(g, 5, 20);
+    const b = human(g, 5, 20); // the neighbouring province
+    const pa = pm(g).provinces.find((p) => p.owner === a.id)!;
+    const pb = pm(g).provinces.find((p) => p.owner === b.id)!;
+    expect(pa.neighbors).toContain(pb.id);
+    pa.troops = 10;
+    g.diplo.propose(g, b.id, a.id, 'NonAggressionPact');
+    g.diplo.accept(g, a.id, b.id, 'NonAggressionPact');
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, percent: 50 })).toBe('target');
+    g.diplo.hostile(g, a.id, b.id); // a breaks the pact the usual way
+    expect(g.diplo.status(g, a.id, b.id)).toBe('War');
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, percent: 50 })).toBe('ok');
+    expect(g.diplo.status(g, a.id, b.id)).toBe('War');
+  });
+
+  it('reinforces every round: a third of the provinces (at least 3) plus the bonus of every region it holds whole', () => {
+    const g = game();
+    const a = human(g, 5, 20);
+    expect(g.roundTicksLeft()).toBe(300);
+    run(g, 100);
+    expect(g.roundTicksLeft()).toBe(200);
+    run(g, 201); // the step at tick 300 pays out
+    expect(a.reserve).toBe(3 + 3);
+    const region = pm(g).regions[0];
+    for (const id of region.provinces) setProvinceOwner(g, pm(g).provinces[id], a.id);
+    const owned = pm(g).provinces.filter((p) => p.owner === a.id).length;
+    a.reserve = 0;
+    run(g, 300);
+    expect(a.reserve).toBe(Math.max(3, Math.floor(owned / 3)) + region.bonus);
+    expect(a.troops).toBe(a.reserve + pm(g).provinces.reduce((n, p) => n + (p.owner === a.id ? p.troops : 0), 0));
+  });
+
+  it('two AI nations take the neutral provinces, fight, and the game ends with a result', () => {
+    const g = world(60, 40, () => Terrain.PLAINS, 5, { ...rules, victoryPct: 50 });
+    const a = g.addFaction({ name: 'West', type: 'AI_NATION' }, at(g, 8, 20))!;
+    const b = g.addFaction({ name: 'Ost', type: 'AI_NATION' }, at(g, 52, 20))!;
+    run(g, 3000);
+    expect(pm(g).provinces.filter((p) => p.owner === 0).length).toBeLessThan(pm(g).provinces.length / 2);
+    for (let i = 0; i < 80 && !g.result; i++) run(g, 1000);
+    expect(g.result).not.toBeNull();
+    expect(g.result!.winners.length).toBe(1);
+    expect([a.id, b.id]).toContain(g.result!.winners[0]);
+    // the books balance: every province's cells belong to its owner
+    for (const p of pm(g).provinces) for (const c of p.cells) expect(g.owner[c]).toBe(p.owner);
+  });
+
+  it('allies cannot be struck', () => {
+    const g = world(60, 40, () => Terrain.PLAINS, 5, rules);
+    const a = human(g, 5, 20);
+    const b = human(g, 5, 20);
+    g.diplo.teamUp(a.id, b.id);
+    const pa = pm(g).provinces.find((p) => p.owner === a.id)!;
+    pa.troops = 20;
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pm(g).provinces.find((p) => p.owner === b.id)!.id, percent: 100 })).toBe('target');
+  });
+});

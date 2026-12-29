@@ -59,6 +59,11 @@ export class Diplomacy {
     return (this.pacts.get(k) ?? 0) > g.tick ? 'NonAggressionPact' : 'Neutral';
   }
 
+  /** Makes two teammates permanent allies: nothing breaks this alliance (see `hostile`). */
+  teamUp(a: number, b: number): void {
+    this.alliances.add(key(a, b));
+  }
+
   allied(a: number, b: number): boolean {
     return this.alliances.has(key(a, b));
   }
@@ -204,7 +209,7 @@ export class Diplomacy {
    * malus - and pulls b's allies and protectors in.
    */
   hostile(g: Game, a: number, b: number): void {
-    if (!a || !b || a === b) return;
+    if (!a || !b || a === b || g.sameTeam(a, b)) return;
     const k = key(a, b);
     const everyone = (delta: number) => {
       for (const f of g.factions) if (f.alive) this.adjust(a, f.id, delta);

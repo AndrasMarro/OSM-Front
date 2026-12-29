@@ -1,13 +1,13 @@
 import type { Faction } from './faction';
-import { Game } from './game';
+import { DEFAULT_RULES, Game, type Rules } from './game';
 import { Terrain } from './terrain';
 
 /** Helpers shared by the engine tests. */
 
-export function world(w: number, h: number, terrainAt: (x: number, y: number) => number = () => Terrain.PLAINS, seed = 1): Game {
+export function world(w: number, h: number, terrainAt: (x: number, y: number) => number = () => Terrain.PLAINS, seed = 1, rules: Partial<Rules> = {}): Game {
   const terrain = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) terrain[y * w + x] = terrainAt(x, y);
-  return new Game(w, h, terrain, { seed });
+  return new Game(w, h, terrain, { seed, rules: { ...DEFAULT_RULES, ...rules } });
 }
 
 export const run = (g: Game, ticks: number) => {

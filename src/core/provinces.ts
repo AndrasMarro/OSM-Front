@@ -1,0 +1,389 @@
+import type { OrderResult } from './buildings';
+import type { Faction } from './faction';
+import type { Game } from './game';
+import { isLand, Terrain } from './terrain';
+
+/**
+ * 'provinces' mode: the land is cut into provinces that hold whole troop counts and change hands in dice battles.
+ * Everything here is derived from the terrain alone, so every peer builds the same map.
+ */
+
+/** Ticks between two reinforcements. */
+export const ROUND_TICKS = 300;
+/** Troops of a nation's first province, and what it may place in the first round. */
+export const START_TROOPS = 5;
+export const START_RESERVE = 3;
+/** Provinces under this many cells are merged into their largest neighbour; islands under MIN_ISLAND stay unownable. */
+const MIN_PROVINCE = 30;
+const MIN_ISLAND = 12;
+/** Two coasts this many water cells apart (or fewer) are linked by sea. */
+const SEA_LINK = 10;
+
+export interface Province {
+  id: number;
+  /** A real city inside it, else "Provinz n". */
+  name: string;
+  cells: number[];
+  /** A land cell of the province near its centre: where its number and flashes go. */
+  label: number;
+  region: number;
+  /** Provinces one can strike or shift to: land border and sea links, ascending. */
+  neighbors: number[];
+  /** The part of `neighbors` that is only reachable over water. */
+  sea: number[];
+  /** Faction id, 0 = neutral. All cells of a province belong to its owner. */
+  owner: number;
+  troops: number;
+}
+
+/** A "Großregion": holding all of its provinces earns `bonus` extra reinforcements per round. */
+export interface Region {
+  id: number;
+  name: string;
+  provinces: number[];
+  bonus: number;
+}
+
+export interface ProvinceMap {
+  /** Province id per cell, -1 for water, out of bounds and islands too small to own. */
+  cellProvince: Int32Array;
+  provinces: Province[];
+  regions: Region[];
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const sq = (v: number) => v * v;
+
+export function buildProvinces(g: Game): ProvinceMap {
+  const { width: w, height: h, terrain } = g;
+  const n = w * h;
+  const land = (c: number) => isLand(terrain[c]);
+  const empty: ProvinceMap = { cellProvince: new Int32Array(n).fill(-1), provinces: [], regions: [] };
+  if (g.landCells === 0) return empty;
+
+  // Land masses.
+  const comp = new Int32Array(n).fill(-1);
+  const compSize: number[] = [];
+  const queue = new Int32Array(n);
+  for (let c = 0; c < n; c++) {
+    if (!land(c) || comp[c] >= 0) continue;
+    const id = compSize.length;
+    let head = 0;
+    let tail = 0;
+    comp[c] = id;
+    queue[tail++] = c;
+    while (head < tail) g.eachNeighbor(queue[head++], (m) => land(m) && comp[m] < 0 && ((comp[m] = id), (queue[tail++] = m)));
+    compSize.push(tail);
+  }
+
+  // Seeds on a regular grid, each at the land cell nearest its grid point; then one flood from all of them.
+  const target = clamp(Math.round(g.landCells / 900), 24, 160);
+  const step = Math.sqrt(g.landCells / target);
+  const cp = new Int32Array(n).fill(-1);
+  let count = 0;
+  let tail = 0;
+  for (let gy = step / 2; gy < h; gy += step) {
+    for (let gx = step / 2; gx < w; gx += step) {
+      const c = g.nearest(Math.floor(gy) * w + Math.floor(gx), Math.ceil(step / 2), (x) => land(x) && cp[x] < 0);
+      if (c >= 0) {
+        cp[c] = count++;
+        queue[tail++] = c;
+      }
+    }
+  }
+  const seeded = new Set<number>();
+  for (let i = 0; i < tail; i++) seeded.add(comp[queue[i]]);
+  for (let head = 0; head < tail; ) {
+    const c = queue[head++];
+    g.eachNeighbor(c, (m) => land(m) && cp[m] < 0 && ((cp[m] = cp[c]), (queue[tail++] = m)));
+  }
+  // A land mass without a seed becomes one province of its own, if it is big enough.
+  const own = new Map<number, number>();
+  for (let c = 0; c < n; c++) {
+    if (cp[c] >= 0 || !land(c) || seeded.has(comp[c]) || compSize[comp[c]] < MIN_ISLAND) continue;
+    if (!own.has(comp[c])) own.set(comp[c], count++);
+    cp[c] = own.get(comp[c])!;
+  }
+
+  // Merge small provinces into their largest land neighbour.
+  const size = new Array<number>(count).fill(0);
+  for (let c = 0; c < n; c++) if (cp[c] >= 0) size[cp[c]]++;
+  const adj = landBorders(g, cp, count);
+  const into = Array.from({ length: count }, (_, i) => i);
+  const gone = new Array<boolean>(count).fill(false);
+  for (;;) {
+    let small = -1;
+    for (let i = 0; i < count; i++) if (!gone[i] && size[i] < MIN_PROVINCE && adj[i].size > 0 && (small < 0 || size[i] < size[small])) small = i;
+    if (small < 0) break;
+    let big = -1;
+    for (const m of [...adj[small]].sort((a, b) => a - b)) if (big < 0 || size[m] > size[big]) big = m;
+    size[big] += size[small];
+    for (const m of adj[small]) {
+      adj[m].delete(small);
+      if (m !== big) (adj[m].add(big), adj[big].add(m));
+    }
+    adj[small] = new Set();
+    gone[small] = true;
+    into[small] = big;
+  }
+  // Compact ids; what is still tiny (a lone island) stays free.
+  const newId = new Array<number>(count).fill(-1);
+  let total = 0;
+  for (let i = 0; i < count; i++) if (!gone[i] && size[i] >= MIN_ISLAND) newId[i] = total++;
+  const root = (i: number): number => (gone[i] ? root(into[i]) : i);
+  const provinces: Province[] = Array.from({ length: total }, (_, id) => ({ id, name: `Provinz ${id + 1}`, cells: [], label: 0, region: 0, neighbors: [], sea: [], owner: 0, troops: 0 }));
+  for (let c = 0; c < n; c++) {
+    if (cp[c] < 0) continue;
+    cp[c] = newId[root(cp[c])];
+    if (cp[c] >= 0) provinces[cp[c]].cells.push(c);
+  }
+
+  // Borders: land first, then sea links between different land masses.
+  const land2 = landBorders(g, cp, total);
+  const sea = Array.from({ length: total }, () => new Set<number>());
+  seaLinks(g, cp, comp, sea);
+  const cx: number[] = [];
+  const cy: number[] = [];
+  for (const p of provinces) {
+    p.neighbors = [...new Set([...land2[p.id], ...sea[p.id]])].sort((a, b) => a - b);
+    p.sea = [...sea[p.id]].sort((a, b) => a - b);
+    let sx = 0;
+    let sy = 0;
+    for (const c of p.cells) {
+      sx += c % w;
+      sy += Math.floor(c / w);
+    }
+    cx.push(sx / p.cells.length);
+    cy.push(sy / p.cells.length);
+    let best = Infinity;
+    for (const c of p.cells) {
+      const d = sq((c % w) - cx[p.id]) + sq(Math.floor(c / w) - cy[p.id]);
+      if (d < best) ((best = d), (p.label = c));
+    }
+  }
+
+  const regions = buildRegions(provinces, cx, cy);
+  nameThings(g, cp, provinces, regions);
+  // Neutral garrisons.
+  for (const p of provinces) p.troops = 1 + Math.floor(g.rng() * 3);
+  return { cellProvince: cp, provinces, regions };
+}
+
+/** Provinces that share a land border (4-neighbours), as one set per province. */
+function landBorders(g: Game, cp: Int32Array, count: number): Set<number>[] {
+  const adj = Array.from({ length: count }, () => new Set<number>());
+  const { width: w, height: h } = g;
+  const link = (a: number, b: number) => a >= 0 && b >= 0 && a !== b && (adj[a].add(b), adj[b].add(a));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const c = y * w + x;
+    if (x < w - 1) link(cp[c], cp[c + 1]);
+    if (y < h - 1) link(cp[c], cp[c + w]);
+  }
+  return adj;
+}
+
+/** Floods the water from every coast: two provinces on different land masses are linked where their floods meet within SEA_LINK cells. */
+function seaLinks(g: Game, cp: Int32Array, comp: Int32Array, sea: Set<number>[]): void {
+  const { terrain } = g;
+  const n = cp.length;
+  const lab = new Int32Array(n).fill(-1);
+  const dist = new Uint8Array(n);
+  const queue: number[] = [];
+  const water = (c: number) => terrain[c] === Terrain.WATER;
+  for (let c = 0; c < n; c++) {
+    if (!water(c)) continue;
+    g.eachNeighbor(c, (m) => {
+      if (lab[c] < 0 && cp[m] >= 0) ((lab[c] = cp[m]), (dist[c] = 1), queue.push(c));
+    });
+  }
+  for (let head = 0; head < queue.length; head++) {
+    const c = queue[head];
+    if (dist[c] >= SEA_LINK) continue;
+    g.eachNeighbor(c, (m) => water(m) && lab[m] < 0 && ((lab[m] = lab[c]), (dist[m] = dist[c] + 1), queue.push(m)));
+  }
+  const firstCell = new Map<number, number>();
+  for (let c = 0; c < n; c++) if (cp[c] >= 0 && !firstCell.has(cp[c])) firstCell.set(cp[c], c);
+  const massOf = (p: number) => comp[firstCell.get(p)!];
+  for (const c of queue) {
+    g.eachNeighbor(c, (m) => {
+      const other = cp[m] >= 0 ? cp[m] : lab[m];
+      const gap = cp[m] >= 0 ? dist[c] : lab[m] >= 0 ? dist[c] + dist[m] : Infinity;
+      if (other < 0 || other === lab[c] || gap > SEA_LINK || massOf(other) === massOf(lab[c])) return;
+      sea[lab[c]].add(other);
+      sea[other].add(lab[c]);
+    });
+  }
+}
+
+/** Groups the provinces: farthest-point seeds on the centroids, every province to the nearest seed along the border graph. */
+function buildRegions(provinces: Province[], cx: number[], cy: number[]): Region[] {
+  const total = provinces.length;
+  if (total === 0) return [];
+  const count = Math.min(total, Math.max(2, Math.round(total / 6)));
+  const seeds = [0];
+  const near = provinces.map((p) => sq(cx[p.id] - cx[0]) + sq(cy[p.id] - cy[0]));
+  while (seeds.length < count) {
+    let far = 0;
+    for (let i = 1; i < total; i++) if (near[i] > near[far]) far = i;
+    seeds.push(far);
+    for (let i = 0; i < total; i++) near[i] = Math.min(near[i], sq(cx[i] - cx[far]) + sq(cy[i] - cy[far]));
+  }
+  const region = new Array<number>(total).fill(-1);
+  const queue: number[] = [];
+  seeds.forEach((s, r) => ((region[s] = r), queue.push(s)));
+  for (let head = 0; head < queue.length; head++) {
+    for (const m of provinces[queue[head]].neighbors) if (region[m] < 0) ((region[m] = region[queue[head]]), queue.push(m));
+  }
+  // Provinces cut off from every seed (an island group) go to the nearest seed in the plane.
+  for (let i = 0; i < total; i++) {
+    if (region[i] >= 0) continue;
+    let best = 0;
+    for (let r = 1; r < seeds.length; r++) {
+      const d = (s: number) => sq(cx[i] - cx[s]) + sq(cy[i] - cy[s]);
+      if (d(seeds[r]) < d(seeds[best])) best = r;
+    }
+    region[i] = best;
+  }
+  const regions: Region[] = seeds.map((_, id) => ({ id, name: `Region ${id + 1}`, provinces: [], bonus: 1 }));
+  for (const p of provinces) {
+    p.region = region[p.id];
+    regions[p.region].provinces.push(p.id);
+  }
+  for (const r of regions) r.bonus = Math.max(1, Math.floor(r.provinces.length / 2));
+  return regions;
+}
+
+/** Province and region names from the real cities inside them. */
+function nameThings(g: Game, cp: Int32Array, provinces: Province[], regions: Region[]): void {
+  const { width: w } = g;
+  const bestOfProvince = new Map<number, { d: number; name: string }>();
+  const bestOfRegion = new Map<number, { tier: number; name: string }>();
+  for (const city of g.cities) {
+    const p = cp[city.cell];
+    if (p === undefined || p < 0) continue;
+    const l = provinces[p].label;
+    const d = sq((city.cell % w) - (l % w)) + sq(Math.floor(city.cell / w) - Math.floor(l / w));
+    if (!bestOfProvince.has(p) || d < bestOfProvince.get(p)!.d) bestOfProvince.set(p, { d, name: city.name });
+    const r = provinces[p].region;
+    if (!bestOfRegion.has(r) || city.tier < bestOfRegion.get(r)!.tier) bestOfRegion.set(r, { tier: city.tier, name: city.name });
+  }
+  for (const [p, b] of bestOfProvince) provinces[p].name = b.name;
+  for (const [r, b] of bestOfRegion) regions[r].name = b.name;
+}
+
+// --- state ---------------------------------------------------------------
+
+/** The province a newcomer gets: the one at `cell`, or else the nearest free one along the border graph. Null if there is none. */
+export function freeProvinceNear(g: Game, cell: number, radius: number): Province | null {
+  const pm = g.provinces!;
+  const at = g.nearest(cell, radius, (c) => pm.cellProvince[c] >= 0);
+  if (at < 0) return null;
+  const seen = new Set<number>([pm.cellProvince[at]]);
+  for (const id of seen) {
+    const p = pm.provinces[id];
+    if (p.owner === 0) return p;
+    for (const m of p.neighbors) seen.add(m);
+  }
+  return null;
+}
+
+/** Hands a whole province (all its cells) to `to`, through the normal ownership bookkeeping. */
+export function setProvinceOwner(g: Game, p: Province, to: number): void {
+  const from = p.owner;
+  p.owner = to;
+  for (const c of p.cells) g.setOwner(c, to);
+  if (from) g.buryIfGone(from);
+}
+
+/** Troops shown for a nation: its provinces plus what it still has to place. */
+export function syncTroops(g: Game): void {
+  const sum = new Float64Array(g.factions.length);
+  for (const p of g.provinces!.provinces) sum[p.owner] += p.troops;
+  for (const f of g.factions) if (f.alive) f.troops = sum[f.id] + f.reserve;
+}
+
+export const roundTicksLeft = (g: Game): number => ROUND_TICKS - (g.tick % ROUND_TICKS);
+
+/** Every ROUND_TICKS: max(3, a third of the provinces) plus the bonus of each fully held region goes to the reserve. */
+export function reinforce(g: Game): void {
+  if (g.tick % ROUND_TICKS !== 0) return;
+  const { provinces, regions } = g.provinces!;
+  const held = new Array<number>(g.factions.length).fill(0);
+  const bonus = new Array<number>(g.factions.length).fill(0);
+  for (const p of provinces) held[p.owner]++;
+  for (const r of regions) {
+    const o = provinces[r.provinces[0]].owner;
+    if (o && r.provinces.every((id) => provinces[id].owner === o)) bonus[o] += r.bonus;
+  }
+  for (const f of g.factions) if (f.alive && f.id) f.reserve += Math.max(3, Math.floor(held[f.id] / 3)) + bonus[f.id];
+}
+
+// --- commands ------------------------------------------------------------
+
+/** Can `f` attack land of `owner`? Free land and war or neutrality yes; allies, teammates and pact partners no. */
+export function hostileTo(g: Game, f: number, owner: number): boolean {
+  if (owner === 0) return true;
+  const s = g.diplo.status(g, f, owner);
+  return s === 'War' || s === 'Neutral';
+}
+
+const troopsFor = (have: number, percent: number) => clamp(Math.floor(((have - 1) * percent) / 100), 1, have - 1);
+
+export function place(g: Game, f: Faction, province: number, amount: number): OrderResult {
+  const p = g.provinces?.provinces[province];
+  if (!p || p.owner !== f.id) return 'place';
+  const n = Math.min(amount, Math.floor(f.reserve));
+  if (n < 1) return 'troops';
+  f.reserve -= n;
+  p.troops += n;
+  return 'ok';
+}
+
+/** One side of a dice battle: the troops left of both after fighting until one is wiped out. */
+function dice(g: Game, att: number, def: number): [att: number, def: number] {
+  const roll = (k: number) => Array.from({ length: k }, () => 1 + Math.floor(g.rng() * 6)).sort((a, b) => b - a);
+  while (att > 0 && def > 0) {
+    const a = roll(Math.min(3, att));
+    const d = roll(Math.min(2, def));
+    for (let i = 0; i < Math.min(a.length, d.length); i++) {
+      if (a[i] > d[i]) def--;
+      else att--; // ties go to the defender
+    }
+  }
+  return [att, def];
+}
+
+export function strike(g: Game, f: Faction, from: number, to: number, percent: number): OrderResult {
+  const pm = g.provinces?.provinces;
+  const a = pm?.[from];
+  const d = pm?.[to];
+  if (!a || a.owner !== f.id) return 'place';
+  if (a.troops < 2) return 'troops';
+  if (!d || d.owner === f.id || !a.neighbors.includes(to) || !hostileTo(g, f.id, d.owner)) return 'target';
+  const sent = troopsFor(a.troops, percent);
+  const defenders = d.troops;
+  a.troops -= sent;
+  if (d.owner) g.diplo.hostile(g, f.id, d.owner);
+  const [att, def] = dice(g, sent, defenders);
+  if (def === 0) {
+    d.troops = att;
+    setProvinceOwner(g, d, f.id);
+  } else {
+    a.troops += att;
+    d.troops = def;
+  }
+  g.emit('battle', d.label, 0, { owner: f.id, attack: sent, defense: defenders, troops: att });
+  return 'ok';
+}
+
+export function shift(g: Game, f: Faction, from: number, to: number, percent: number): OrderResult {
+  const pm = g.provinces?.provinces;
+  const a = pm?.[from];
+  const b = pm?.[to];
+  if (!a || !b || a.owner !== f.id || b.owner !== f.id || from === to || !a.neighbors.includes(to)) return 'place';
+  if (a.troops < 2) return 'troops';
+  const n = troopsFor(a.troops, percent);
+  a.troops -= n;
+  b.troops += n;
+  return 'ok';
+}
