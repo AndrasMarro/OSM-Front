@@ -25,6 +25,7 @@ import { buildingIconUrl, unitIconUrl } from './render/icons';
 import { drawLabels, factionIcon, formatTroops } from './render/labels';
 import { addShot, addSink, drawOverlay, frontOf, type Ghost } from './render/overlay';
 import { factionColor, TerritoryPainter } from './render/territory';
+import { TerritoryLayer } from './render/territory-layer';
 import { paintGround, themeOf } from './render/themes';
 import { generatePlanet } from './core/maps/planets';
 import { hash } from './core/maps/synth';
@@ -282,7 +283,7 @@ function snapToLand(cell: number): number {
 
 /** What a successful order sounds like, by kind; anything else gets the plain confirmation. */
 const ORDER_SOUND: Partial<Record<PlayerCommand['type'], Sound>> = { build: 'build', attack: 'attack', spawn: 'build' };
-const EVENT_SOUND: Record<GameEvent['type'], Sound> = { explosion: 'explosion', nuke: 'nuke', intercept: 'intercept', landing: 'landing', repelled: 'hit', hit: 'hit', sunk: 'explosion', captured: 'offer' };
+const EVENT_SOUND: Record<GameEvent['type'], Sound> = { explosion: 'explosion', nuke: 'nuke', intercept: 'intercept', landing: 'landing', repelled: 'hit', hit: 'hit', sunk: 'explosion', captured: 'offer', battle: 'hit', capital: 'offer' };
 
 const volumeSlider = $<HTMLInputElement>('volume');
 /** The volume before muting, to come back to. */
@@ -506,21 +507,35 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   await applyTheme(pack, terrain);
   if (mine !== generation) return;
   const [west, south, east, north] = pack.bbox;
-  map.addSource(LAYER, {
-    type: 'canvas',
-    canvas: painter.canvas,
-    animate: false,
-    coordinates: [
-      [west, north],
-      [east, north],
-      [east, south],
-      [west, south],
-    ],
-  });
   // Below the basemap's labels, so place names stay readable on top of territories.
   // The border lines stay on top of the territories.
   const above = map.getLayer(BORDER_LAYERS[0]) ? BORDER_LAYERS[0] : map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
-  map.addLayer({ id: LAYER, type: 'raster', source: LAYER, paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0, 'raster-opacity': 0.85 } }, above);
+  const addRaster = (): void => {
+    if (map.getLayer(LAYER)) map.removeLayer(LAYER);
+    if (map.getSource(LAYER)) map.removeSource(LAYER);
+    painter.useCanvas(true);
+    painter.paint(game);
+    map.addSource(LAYER, {
+      type: 'canvas',
+      canvas: painter.canvas,
+      animate: false,
+      coordinates: [
+        [west, north],
+        [east, north],
+        [east, south],
+        [west, south],
+      ],
+    });
+    map.addLayer({ id: LAYER, type: 'raster', source: LAYER, paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0, 'raster-opacity': 0.85 } }, above);
+  };
+  // Smooth WebGL layer; the old raster path stays as the fallback when WebGL2 or the shader is missing.
+  if (map.getCanvas().getContext('webgl2') && localStorage.getItem('osm-front:raster-territory') !== '1') {
+    painter.useCanvas(false);
+    painter.paint(game);
+    map.addLayer(new TerritoryLayer(LAYER, painter, pack.bbox, 0.85, () => {
+      if (mine === generation && session === s) addRaster();
+    }), above);
+  } else addRaster();
   void showBorders(pack, true);
   // A map round the whole globe never gets smaller than the screen is wide (one world, no empty margins).
   map.setMinZoom(east - west >= 359 ? Math.max(pack.zoom.min, Math.log2(map.getContainer().clientWidth / 512)) : pack.zoom.min);
@@ -1801,14 +1816,44 @@ function renderHud(): void {
   else showBanner(session.lockstep.speed === 0 ? 'Pausiert – Karte, Bau-Planung und Diplomatie bleiben bedienbar.' : game.tick === 0 && lobby ? 'Warte auf die Mitspieler – gleich geht es los.' : '');
 }
 
+const RANK_ALL_KEY = 'osm-front:rank-all';
+let rankAll = false;
+try {
+  rankAll = localStorage.getItem(RANK_ALL_KEY) === '1';
+} catch {
+  /* private mode: the toggle just does not persist */
+}
+const syncRankToggle = (): void => {
+  const b = $('rank-more');
+  b.textContent = rankAll ? 'Weniger' : 'Alle anzeigen';
+  b.setAttribute('aria-expanded', `${rankAll}`);
+  $('leaderboard').classList.toggle('all', rankAll);
+};
+syncRankToggle();
+$('rank-more').addEventListener('click', () => {
+  rankAll = !rankAll;
+  try {
+    localStorage.setItem(RANK_ALL_KEY, rankAll ? '1' : '0');
+  } catch {
+    /* ignore */
+  }
+  syncRankToggle();
+  if (session) renderLeaderboard(session.game, me());
+});
+/** Shares under a tenth of a percent would read 0.0 %. */
+const formatShare = (share: number): string => (share > 0 && share < 0.1 ? '<0.1 %' : `${share.toFixed(1)} %`);
+
 function renderLeaderboard(game: Game, mine: Faction | null): void {
   $('ranking').hidden = false;
+  const board = $('leaderboard');
+  const scroll = board.scrollTop;
   const ranked = game.factions.filter((f) => f.alive).sort((a, b) => b.cells - a.cells || a.id - b.id);
   const el = (tag: string, className: string, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
   // The top five, and every player below them (yourself, fellow humans) with their true rank.
   $('leaderboard').replaceChildren(
     ...ranked.flatMap((f, i) => {
-      if (i >= 5 && f.type !== 'HUMAN_NATION') return [];
+      // Collapsed: the top five plus the humans. Expanded: every living nation (tribes stay out).
+      if (i >= 5 && f.type !== 'HUMAN_NATION' && !(rankAll && f.type !== 'AI_TRIBE')) return [];
       const row = Object.assign(document.createElement('button'), { type: 'button', className: f === mine ? 'me' : '' });
       row.dataset.faction = `${f.id}`;
       const share = (100 * f.cells) / game.landCells;
@@ -1817,13 +1862,14 @@ function renderLeaderboard(game: Game, mine: Faction | null): void {
       // Bars are relative to the leader, so that a race at 0.3 % still shows who is ahead.
       bar.style.width = `${Math.max(4, (100 * f.cells) / ranked[0].cells)}%`;
       bar.style.background = `rgb(${factionColor(f).join(' ')})`;
-      const land = el('span', 'land', `${share.toFixed(1)} %`);
+      const land = el('span', 'land', formatShare(share));
       land.prepend(bar);
       row.append(el('span', 'rank', `${i + 1}`), flag ? flagElement(flag) : el('span', 'flag icon', factionIcon(f)), el('span', 'name', f.name), land, el('span', 'troops', formatTroops(f.troops)));
-      row.title = `${f.name}: ${share.toFixed(1)} % der Landfläche · ${formatTroops(f.troops)} Truppen · ${Math.floor(f.gold)} Gold – Klick fliegt hin`;
+      row.title = `${f.name}: ${formatShare(share)} der Landfläche · ${formatTroops(f.troops)} Truppen · ${Math.floor(f.gold)} Gold – Klick fliegt hin`;
       return [row];
     }),
   );
+  board.scrollTop = scroll;
 }
 // A click on a row flies to that faction's land.
 // Offers sit directly under the ranking, whatever its height.
@@ -1901,8 +1947,10 @@ function upload(): void {
   uploadPending = false;
   // A paused canvas source re-reads its canvas exactly once per play/pause pair.
   const source = map.getSource<CanvasSource>(LAYER);
-  source?.play();
-  source?.pause();
+  if (source) {
+    source.play();
+    source.pause();
+  } else map.triggerRepaint(); // the custom layer uploads the painter's dirty box while rendering
 }
 
 function repaint(s: Session): void {

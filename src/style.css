@@ -426,6 +426,26 @@ body {
   margin-top: 4px;
   font-variant-numeric: tabular-nums;
 }
+#leaderboard.all {
+  max-height: min(46vh, 420px);
+  overflow-y: auto;
+}
+#rank-more {
+  width: 100%;
+  margin-top: 4px;
+  padding: 3px;
+  border: 0;
+  border-radius: 5px;
+  background: #1c2735;
+  color: #8f9bab;
+  font: inherit;
+  cursor: pointer;
+}
+#rank-more:hover,
+#rank-more:focus-visible {
+  background: #263447;
+  color: #e6edf6;
+}
 #leaderboard button {
   display: grid;
   grid-template-columns: 1.3em 1.6em minmax(0, 1fr) 4.6em 3.4em;
@@ -699,8 +719,7 @@ body:has(#hotbar:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ct
   #ranking {
     top: 56px;
     right: 8px;
-    width: calc(100vw - 230px);
-    max-width: 230px;
+    width: min(230px, calc(100vw - 150px));
   }
   #leaderboard button {
     grid-template-columns: 1.3em 1.6em minmax(0, 1fr) 4.2em;
