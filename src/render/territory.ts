@@ -56,6 +56,14 @@ export class TerritoryPainter {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly image: ImageData;
   private readonly pixels: Uint32Array;
+  /** The same pixels as bytes (RGBA), for the WebGL texture. */
+  readonly bytes: Uint8Array;
+  /** Copy every change into `canvas` too. Only the raster fallback needs that; the custom layer reads `bytes`. */
+  private mirror = true;
+  /** Smooth renderer draws owner outlines itself, so cells carry no border colour. */
+  private edges = true;
+  private dirty = { x: 0, y: 0, w: 0, h: 0 };
+  private dirtyAny = false;
   private fill = new Uint32Array(0);
   private border = new Uint32Array(0);
   private dotted = new Uint8Array(0);
@@ -81,6 +89,43 @@ export class TerritoryPainter {
     this.ctx = this.canvas.getContext('2d')!;
     this.image = this.ctx.createImageData(width, height);
     this.pixels = new Uint32Array(this.image.data.buffer);
+    this.bytes = new Uint8Array(this.image.data.buffer);
+  }
+
+  /** The owners as shown on screen (what the pixels were painted from). */
+  get owners(): Uint16Array {
+    return this.shown;
+  }
+
+  /** Switches between the raster fallback (canvas mirror, border colours in cells) and the smooth WebGL layer. */
+  useCanvas(on: boolean): void {
+    this.mirror = on;
+    this.edges = on;
+    this.fullAt = -Infinity; // next paint repaints everything with the right style
+    if (on) this.ctx.putImageData(this.image, 0, 0);
+  }
+
+  /** Box changed since the last call (cell units), or null. The returned object is reused. */
+  takeDirty(): { x: number; y: number; w: number; h: number } | null {
+    if (!this.dirtyAny) return null;
+    this.dirtyAny = false;
+    return this.dirty;
+  }
+
+  /** Records a changed box and copies it into the canvas when mirroring. */
+  private flush(x0: number, y0: number, w: number, h: number): void {
+    const d = this.dirty;
+    if (this.dirtyAny) {
+      const x1 = Math.max(d.x + d.w, x0 + w), y1 = Math.max(d.y + d.h, y0 + h);
+      d.x = Math.min(d.x, x0);
+      d.y = Math.min(d.y, y0);
+      d.w = x1 - d.x;
+      d.h = y1 - d.y;
+    } else {
+      d.x = x0; d.y = y0; d.w = w; d.h = h;
+      this.dirtyAny = true;
+    }
+    if (this.mirror) this.ctx.putImageData(this.image, 0, 0, x0, y0, w, h);
   }
 
   private buildPalette(factions: Faction[]): void {
@@ -198,7 +243,7 @@ export class TerritoryPainter {
     this.pendingAt = end;
     x0 = Math.max(0, x0 - 1);
     y0 = Math.max(0, y0 - 1);
-    this.ctx.putImageData(this.image, 0, 0, x0, y0, Math.min(w - 1, x1 + 1) - x0 + 1, Math.min(h - 1, y1 + 1) - y0 + 1);
+    this.flush(x0, y0, Math.min(w - 1, x1 + 1) - x0 + 1, Math.min(h - 1, y1 + 1) - y0 + 1);
   }
 
   private drawCell(game: Game, i: number, x: number, y: number): void {
@@ -208,13 +253,13 @@ export class TerritoryPainter {
     if (o === 0) this.pixels[i] = fallout[i] > tick ? FALLOUT_TINT : scorched[i] ? ((x * 7 + y * 13) % 5 === 0 ? ASH_TINT : SCORCHED_TINT) : FREE_TINT[terrain[i]];
     else {
       const edge = (x > 0 && owner[i - 1] !== o) || (x < w - 1 && owner[i + 1] !== o) || (i >= w && owner[i - w] !== o) || (i < owner.length - w && owner[i + w] !== o);
-      this.pixels[i] = edge && !(this.dotted[o] && (x + y) & 1) ? this.border[o] : this.fill[o * TERRAIN_COUNT + terrain[i]];
+      this.pixels[i] = this.edges && edge && !(this.dotted[o] && (x + y) & 1) ? this.border[o] : this.fill[o * TERRAIN_COUNT + terrain[i]];
     }
   }
 
   private drawRect(game: Game, x0: number, y0: number, x1: number, y1: number): void {
     const w = game.width;
     for (let y = y0; y <= y1; y++) for (let x = x0, i = y * w + x0; x <= x1; x++, i++) this.drawCell(game, i, x, y);
-    this.ctx.putImageData(this.image, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    this.flush(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
   }
 }
