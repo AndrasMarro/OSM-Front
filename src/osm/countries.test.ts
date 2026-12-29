@@ -1,10 +1,14 @@
 import { feature } from 'topojson-client';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { mapRegistry, validateMapPack } from '../core/maps/registry';
-import type { BBox } from '../core/maps/types';
+import { GridProjection, worldX, worldY } from '../core/maps/projection';
+import { fillPolygon } from '../core/maps/rasterize';
+import type { BBox, MapPackDefinition } from '../core/maps/types';
+import { createGame } from '../core/setup';
+import { Terrain } from '../core/terrain';
 import atlasJson from 'world-atlas/countries-50m.json?raw';
 const regionFiles = import.meta.glob('../assets/regions/*.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-import { clipLine, cutPolygon, edgeRuns, insideOf, outsideArea } from './countries';
+import { clipLine, cutPolygon, edgeRuns, insideOf } from './countries';
 
 const BOX: BBox = [0, 0, 10, 10];
 
@@ -41,17 +45,6 @@ describe('edgeRuns', () => {
 });
 
 describe('rings over the date line and around the pole', () => {
-  it('dims all of Antarctica behind a country map, without a hole in the west', async () => {
-    vi.stubGlobal('fetch', async () => new Response(atlasJson));
-    const dimmed = await outsideArea(mapRegistry.get('Europe')!);
-    vi.unstubAllGlobals();
-    const polygons = dimmed.features.flatMap((f) => (f.geometry as GeoJSON.MultiPolygon).coordinates);
-    // Every piece lies on the map as it is: nothing beyond the date line.
-    expect(polygons.flat(2).every(([lng]) => lng >= -180 && lng <= 180)).toBe(true);
-    const inside = insideOf(polygons);
-    expect([-170, -120, -92, -60, 0, 100, 170].filter((lng) => !inside(lng, -86))).toEqual([]);
-    expect([-120, -100, 0, 100].filter((lng) => !inside(lng, -78))).toEqual([]);
-  });
   it('cuts a ring over the date line into two pieces and closes a ring around a pole along it', () => {
     const fiji = cutPolygon([[[170, 0], [-170, 0], [-170, 10], [170, 10], [170, 0]]]);
     expect(fiji.map((p) => p[0].map(([lng]) => lng).sort((a, b) => a - b)[0]).sort((a, b) => a - b)).toEqual([-180, 170]);
@@ -66,41 +59,60 @@ describe('map packs with an area', () => {
   const rome = mapRegistry.get('RomanEmpire')!;
   it('validates the area rules', () => {
     expect(validateMapPack(rome)).toEqual([]);
-    expect(validateMapPack({ ...rome, countries: ['380'] }).join()).toMatch(/area and countries/);
+    expect(validateMapPack({ ...rome, countries: ['380'] })).toEqual([]); // land of both together
     expect(validateMapPack({ ...rome, area: 'Rome 117!' }).join()).toMatch(/area must be/);
     expect(validateMapPack({ ...rome, theme: 'mars' }).join()).toMatch(/earth theme/);
     expect(validateMapPack({ ...rome, terrain: { type: 'osm', ancient: 'yes' as unknown as boolean } }).join()).toMatch(/ancient/);
   });
-  it('has every spawn of every area preset inside its area', () => {
+  it('keeps every area inside its map', () => {
+    const outside = mapRegistry.list().filter((p) => p.area).filter((pack) => {
+      const [w, s, e, n] = pack.bbox;
+      return areaPolygons(pack.area!).flat(2).some(([lng, lat]) => lng < w || lng > e || lat < s || lat > n);
+    });
+    // Chukotka lies across the date line, which these maps end at.
+    expect(outside.map((p) => p.id).filter((id) => !['Asia', 'RussianEmpire'].includes(id))).toEqual([]);
+  });
+});
+
+const areaPolygons = (id: string) => (JSON.parse(regionFiles[`../assets/regions/${id}.json`]) as { polygons: number[][][][] }).polygons;
+const topo = JSON.parse(atlasJson);
+const geoms = topo.objects.countries.geometries as { id?: string; properties?: { name?: string } }[];
+const countryPolygons = (g: unknown): number[][][][] => {
+  const geo = (feature(topo, g as never) as unknown as GeoJSON.Feature).geometry;
+  return geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : [];
+};
+/** The own land of a pack: its countries plus its area. */
+const ownPolygons = (pack: MapPackDefinition): number[][][][] => {
+  const own = new Set(pack.countries);
+  return [...geoms.filter((g) => own.has(`${g.id ?? ''}`) || own.has(g.properties?.name ?? '')).flatMap(countryPolygons), ...(pack.area ? areaPolygons(pack.area) : [])];
+};
+const ownPacks = () => mapRegistry.list().filter((p) => p.countries || p.area);
+
+describe('presets with own land', () => {
+  it('are valid and every spawn lies on it', () => {
     const stray: string[] = [];
-    for (const pack of mapRegistry.list().filter((p) => p.area)) {
-      const polygons = (JSON.parse(regionFiles[`../assets/regions/${pack.area}.json`]) as { polygons: number[][][][] }).polygons;
-      const inside = insideOf(polygons);
+    for (const pack of ownPacks()) {
+      expect(validateMapPack(pack)).toEqual([]);
+      const inside = insideOf(ownPolygons(pack));
       stray.push(...pack.spawns.filter((s) => !inside(s.lngLat[0], s.lngLat[1])).map((s) => `${pack.id}: ${s.name}`));
     }
     expect(stray).toEqual([]);
   });
-});
 
-describe('new presets', () => {
-  it('are valid and every country spawn lies on its own land', () => {
-    const topo = JSON.parse(atlasJson);
-    const geoms = topo.objects.countries.geometries as { id?: string; properties?: { name?: string } }[];
-    const stray: string[] = [];
-    for (const id of mapRegistry.list().filter((p) => p.countries).map((p) => p.id)) {
-      const pack = mapRegistry.get(id)!;
-      expect(validateMapPack(pack)).toEqual([]);
-      const own = new Set(pack.countries);
-      const polygons = geoms.filter((g) => own.has(`${g.id ?? ''}`) || own.has(g.properties?.name ?? '')).flatMap((g) => {
-        const geo = (feature(topo, g as never) as unknown as GeoJSON.Feature).geometry;
-        return geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : [];
-      });
-      const inside = insideOf(polygons);
-      stray.push(...pack.spawns.filter((s) => !inside(s.lngLat[0], s.lngLat[1])).map((s) => `${id}: ${s.name}`));
+  it('gives every nation of every map a place on the grid', () => {
+    const homeless: string[] = [];
+    for (const pack of ownPacks()) {
+      const proj = new GridProjection(pack.bbox, pack.grid.width);
+      const terrain = new Uint8Array(proj.width * proj.height).fill(Terrain.OUT_OF_BOUNDS);
+      for (const polygon of ownPolygons(pack).flatMap(cutPolygon)) {
+        const rings = polygon.map((ring) => ring.flatMap(([lng, lat]) => proj.fromWorld(worldX(lng), worldY(Math.max(-85, Math.min(85, lat))))));
+        fillPolygon(rings, proj.width, proj.height, (c) => (terrain[c] = Terrain.PLAINS));
+      }
+      const placed = new Set(createGame(pack, proj, terrain, 1).factions.map((f) => f.name));
+      homeless.push(...pack.spawns.filter((s) => s.kind === 'nation' && !placed.has(s.name)).map((s) => `${pack.id}: ${s.name}`));
     }
-    expect(stray).toEqual([]);
-    for (const id of ['Vienna', 'NewYork']) expect(validateMapPack(mapRegistry.get(id)!)).toEqual([]);
-  });
+    expect(homeless).toEqual([]);
+  }, 120000);
 });
 
 // Planar area in deg2 on a sphere: shoelace on (lng, sin lat), so a degree of longitude shrinks with the latitude.
@@ -147,30 +159,19 @@ const unwrapRing = (ring: Ring): Ring => {
 };
 const inBox = (r: Ring, b: BBox) => [-360, 0, 360].reduce((s, d) => s + ringArea(clipRing(r, [b[0] + d, b[1], b[2] + d, b[3]])), 0);
 
-/** [packId, country code, reason]: land of a member that deliberately lies outside the map's box. */
+/** Maps of a whole continent: land of a member that lies completely outside them must be listed with a reason. */
+const CONTINENTS = ['Europe', 'Asia', 'Africa', 'Americas', 'NorthAmerica', 'SouthAmerica', 'Australia'];
 const OUTSIDE_EXCEPTIONS: [pack: string, country: string, reason: string][] = [
-  ['Europe', '250', 'France: French Guiana, Reunion and the other overseas parts are not the subject of the Europe map'],
-  ['Europe', '528', 'Netherlands: Caribbean Netherlands'],
-  ['Europe', '578', 'Norway: Svalbard, polar remnant north of the box'],
-  ['Europe', '643', 'Russia: everything east of the Urals, plus Franz Josef Land and Novaya Zemlya'],
-  ['NorthAmerica', '124', 'Canada: Arctic archipelago north of the box'],
-  ['NorthAmerica', '304', 'Greenland: ice sheet north and east of the box; the settled south-west coast is inside'],
-  ['SouthAmerica', '250', 'France itself: only French Guiana is the subject'],
-  ['Balkans', '792', 'Turkey: Anatolia; the map shows Thrace and the Bosporus'],
-  ['Russia', '643', 'Russia: Franz Josef Land and Severnaya Zemlya (polar), Chukotka east of the date line'],
-  ['Australia', '554', 'New Zealand: Chatham Islands across the date line'],
-  ['Australia', '242', 'Fiji: islands east of the date line'],
-  ['Scandinavia', '578', 'Norway: Svalbard, polar remnant'],
-  ['Iberia', '620', 'Portugal: the Azores lie 1500 km out in the Atlantic'],
-  ['CentralEurope', '528', 'Netherlands: Caribbean Netherlands'],
-  ['France', '250', 'France: overseas parts (Guiana, Reunion, ...)'],
-  ['SovietUnion', '643', 'Russia: Franz Josef Land and Severnaya Zemlya (polar), Chukotka east of the date line'],
+  ['Europe', '250', 'France: French Guiana, the Antilles and Reunion are overseas parts'],
+  ['Americas', '840', 'USA: the Near Islands of the Aleutians lie beyond the date line'],
+  ['NorthAmerica', '840', 'USA: the Near Islands of the Aleutians lie beyond the date line'],
+  ['Americas', '250', 'France is a member for French Guiana and the Antilles only'],
+  ['SouthAmerica', '250', 'France is a member for French Guiana only'],
+  ['Australia', '554', 'New Zealand: the Chatham Islands lie beyond the date line'],
 ];
 
-describe('maps cut off no land of their own countries', () => {
-  it('keeps every member within 0.5 % and every island group under 0.5 deg2 outside the box, unless excepted', () => {
-    const topo = JSON.parse(atlasJson);
-    const geoms = topo.objects.countries.geometries as { id?: string; properties?: { name?: string } }[];
+describe('a piece of a member country is on the map as a whole or not at all', () => {
+  it('cuts no piece, and leaves off a continent only what is listed', () => {
     const excepted = new Set(OUTSIDE_EXCEPTIONS.map(([p, c]) => `${p}:${c}`));
     const used = new Set<string>();
     const problems: string[] = [];
@@ -178,24 +179,19 @@ describe('maps cut off no land of their own countries', () => {
       for (const code of pack.countries!) {
         const g = geoms.find((x) => `${x.id ?? ''}` === code || x.properties?.name === code);
         if (!g) continue; // not in the 50m atlas (Gibraltar)
-        const geo = (feature(topo, g as never) as unknown as GeoJSON.Feature).geometry;
-        const polys = geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : [];
-        let total = 0;
-        let outside = 0;
-        let biggest = 0;
-        for (const poly of polys) {
-          const rings = poly.map(unwrapRing);
-          const holes = rings.slice(1);
-          const whole = ringArea(rings[0]) - holes.reduce((s, h) => s + ringArea(h), 0);
-          const inner = inBox(rings[0], pack.bbox) - holes.reduce((s, h) => s + inBox(h, pack.bbox), 0);
-          total += whole;
-          outside += whole - inner;
-          biggest = Math.max(biggest, whole - inner);
-        }
         const key = `${pack.id}:${code}`;
-        if (outside / total > 0.005 || biggest > 0.5) {
-          if (excepted.has(key)) used.add(key);
-          else problems.push(`${key} ${g.properties?.name}: ${((outside / total) * 100).toFixed(1)} % outside, biggest piece ${biggest.toFixed(2)} deg2`);
+        for (const poly of countryPolygons(g)) {
+          const ring = unwrapRing(poly[0]);
+          const whole = ringArea(ring);
+          const inner = inBox(ring, pack.bbox);
+          const at = `${key} ${g.properties?.name} at ${ring[0].map(Math.round)}`;
+          // A box that ends at the date line may cut there: what lies on its other side is not counted.
+          const beyond = pack.bbox[2] === 180 ? inBox(ring, [-180, -90, -168, 90]) : pack.bbox[0] === -180 ? inBox(ring, [168, -90, 180, 90]) : 0;
+          if (inner > 0.05 && whole - inner - beyond > 0.05) problems.push(`${at}: cut, ${(whole - inner).toFixed(2)} deg2 outside`);
+          else if (CONTINENTS.includes(pack.id) && whole > 0.05 && inner <= 0.05) {
+            if (excepted.has(key)) used.add(key);
+            else problems.push(`${at}: ${whole.toFixed(2)} deg2 left off`);
+          }
         }
       }
     }

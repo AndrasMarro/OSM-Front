@@ -249,6 +249,8 @@ export const actions = {
   /** Shows the setup of one of the two games. */
   openSetup: (_game: GameKind) => {},
   selectMap: (_id: string) => {},
+  /** Shows where the first `count` nations of the selected map start, and its cities; 0 clears the marks. */
+  markStarts: (_count: number) => {},
   setDifficulty: (_level: Difficulty) => {},
   setNation: (_nation: NationProfile) => {},
   /** The host changed rules or opponents: save them, tell the account and the room. */

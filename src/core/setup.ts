@@ -51,7 +51,7 @@ export function createGame(pack: MapPackDefinition, proj: GridProjection, terrai
     // A capital beyond the map's borders founds nothing.
     if (cell < 0 || terrain[cell] === Terrain.OUT_OF_BOUNDS) continue;
     const elite = s.kind === 'eliteTribe';
-    if (!game.addFaction({ name: s.name, type: nation ? 'AI_NATION' : 'AI_TRIBE', elite, flag: nation ? (s.flag ?? flagFor(s.name)) : undefined }, cell)) continue;
+    if (!game.addFaction({ name: s.name, type: nation ? 'AI_NATION' : 'AI_TRIBE', elite, flag: nation ? (s.flag ?? flagFor(s.name)) : undefined, strength: s.strength }, cell)) continue;
     if (nation) nations++;
     else named++;
     if (elite) elites++;

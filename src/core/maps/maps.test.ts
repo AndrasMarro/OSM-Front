@@ -148,6 +148,9 @@ describe('custom maps', () => {
     expect(bad({ spawns: [{ name: 'Nirgendwo' }] })).toBe(1);
     expect(bad({ spawns: [{ name: 'X', lngLat: [1, 2], kind: 'emperor' }] })).toBe(1);
     expect(bad({ randomTribes: 1e9 })).toBe(1);
+    const spawnOf = (strength: number) => ({ spawns: [{ name: 'X', lngLat: [7, 46], kind: 'nation', strength }] });
+    for (const strength of [0, 9, NaN]) expect(bad(spawnOf(strength)), `${strength}`).toBe(1);
+    expect(bad(spawnOf(3))).toBe(0);
     expect(bad({ terrainWeights: { PLAINS: -1 } })).toBe(1);
     expect(bad({ terrain: { type: 'mask', url: 'javascript:alert(1)' } })).toBe(1);
     expect(bad({ terrain: { type: 'mask', url: 'data:image/png;base64,AAAA' } })).toBe(0);

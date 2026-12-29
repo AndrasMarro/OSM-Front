@@ -7,12 +7,17 @@
   import Offers from './components/Offers.svelte';
   import SetupScreen from './components/SetupScreen.svelte';
   import TitleScreen from './components/TitleScreen.svelte';
-  import { actions, picker, ui } from './store.svelte';
+  import { actions, currentMapId, optionsFor, picker, ui } from './store.svelte';
 
   const takeView = () => {
     picker.done(actions.viewBox());
     ui.picking = false;
   };
+  // The map behind the setup shows who starts where; the number of nations moves with its slider.
+  $effect(() => {
+    const pack = ui.maps.find((p) => p.id === currentMapId());
+    if (ui.menu) actions.markStarts(ui.screen === 'setup' && !ui.picking && pack ? optionsFor(pack).nations : 0);
+  });
 </script>
 
 {#if ui.menu && !ui.picking}

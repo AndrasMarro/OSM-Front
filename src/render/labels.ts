@@ -26,8 +26,8 @@ export function factionIcon(f: Faction): string {
   return f.elite ? '▲' : '△';
 }
 
-/** Draws name and troop count over every territory big enough to hold them. */
-export function drawLabels(ctx: CanvasRenderingContext2D, map: MapLibreMap, game: Game, proj: GridProjection): void {
+/** Draws name and troop count over every territory big enough to hold them; with `playersOnly` just the players' (the start marks name the rest). */
+export function drawLabels(ctx: CanvasRenderingContext2D, map: MapLibreMap, game: Game, proj: GridProjection, playersOnly = false): void {
   const canvas = ctx.canvas;
   const dpr = window.devicePixelRatio || 1;
   if (canvas.width !== Math.round(canvas.clientWidth * dpr) || canvas.height !== Math.round(canvas.clientHeight * dpr)) {
@@ -44,7 +44,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, map: MapLibreMap, game
 
   const cellPx = (map.project(proj.lngLat(proj.width, 0)).x - map.project(proj.lngLat(0, 0)).x) / proj.width;
   for (const f of game.factions) {
-    if (!f.alive || f.cells === 0) continue;
+    if (!f.alive || f.cells === 0 || (playersOnly && f.type !== 'HUMAN_NATION')) continue;
     const span = Math.sqrt(f.cells) * cellPx;
     const tribe = f.type === 'AI_TRIBE';
     if (span < (tribe ? 44 : 30) && f.type !== 'HUMAN_NATION') continue;

@@ -2,7 +2,7 @@ import { decide } from './ai';
 import { refreshEconomy, type Building } from './buildings';
 import { Diplomacy, TRAITOR_DEFENSE_PCT } from './diplomacy';
 import { rulesOf, type Faction, type FactionSpec } from './faction';
-import { bonusOf } from './nation';
+import { type Bonus, bonusOf } from './nation';
 import { mulberry32 } from './rng';
 import { CAPACITY, CONQUER_DELAY, DEFENSE_PCT, isLand, Terrain } from './terrain';
 import { buildProvinces, freeProvinceNear, reinforce, roundTicksLeft, setProvinceOwner, START_RESERVE, START_TROOPS, syncTroops, type ProvinceMap } from './provinces';
@@ -43,6 +43,9 @@ const MIN_CAPACITY_KNEE = 60_000;
 export const RETREAT_LOSS_PCT = 20;
 /** Smallest free land mass a faction can start on. */
 export const MIN_START_CELLS = 4;
+/** Extra population growth in percent for every point of start strength above 1, so that a great power stays one for a while. */
+const STRENGTH_GROWTH_PCT = 20;
+const strengthened = (bonus: Bonus, strength = 1): Bonus => ({ ...bonus, growthPct: bonus.growthPct + Math.round(STRENGTH_GROWTH_PCT * (strength - 1)) });
 
 /** Something worth showing: explosions, interceptions, landings. No effect on the simulation. */
 export interface GameEvent {
@@ -406,16 +409,18 @@ export class Game {
       if (!p) return null;
       const f = this.blankFaction(this.factions.length, spec, this.terrain[p.label]);
       this.factions.push(f);
-      p.troops = START_TROOPS;
-      f.reserve = START_RESERVE;
-      f.troops = START_TROOPS + START_RESERVE;
+      p.troops = Math.round(START_TROOPS * (spec.strength ?? 1));
+      f.reserve = Math.round(START_RESERVE * (spec.strength ?? 1));
+      f.troops = p.troops + f.reserve;
       setProvinceOwner(this, p, f.id);
       return f;
     }
     const centre = this.nearest(cell, searchRadius, (c) => this.isFreeLand(c));
     if (centre < 0) return null;
     const { width: w, height: h } = this;
-    const r = rulesOf(spec).spawnRadius;
+    // The area grows with the strength. Whether there is room is still judged by the ordinary radius.
+    const base = rulesOf(spec).spawnRadius;
+    const r = Math.round(base * Math.sqrt(spec.strength ?? 1));
     const cx = centre % w;
     const cy = (centre - cx) / w;
     let claim: number[] = [];
@@ -426,9 +431,9 @@ export class Game {
     }
     // A crowded spot (less than about a third of the disc free) is no place to start,
     // unless it is a whole small island: that is taken as it is (at least MIN_START_CELLS).
-    if (claim.length < r * r) {
-      const island = this.freeRegion(centre, 4 * r * r);
-      if (island.length < MIN_START_CELLS || island.length >= 4 * r * r) return null;
+    if (claim.length < base * base) {
+      const island = this.freeRegion(centre, 4 * base * base);
+      if (island.length < MIN_START_CELLS || island.length >= 4 * base * base) return null;
       claim = island;
     }
 
@@ -693,10 +698,10 @@ export class Game {
       type: spec.type,
       elite,
       homeTerrain,
-      troops: rulesOf({ type: spec.type, elite }).startTroops,
+      troops: Math.round(rulesOf({ type: spec.type, elite }).startTroops * (spec.strength ?? 1)),
       cells: 0,
       capacity: 0,
-      gold: rulesOf({ type: spec.type, elite }).startGold + (spec.type === 'AI_TRIBE' ? 0 : this.rules.startGold),
+      gold: Math.round((rulesOf({ type: spec.type, elite }).startGold + (spec.type === 'AI_TRIBE' ? 0 : this.rules.startGold)) * (spec.strength ?? 1)),
       income: 0,
       cityCapacity: 0,
       growthPct: 0,
@@ -705,7 +710,7 @@ export class Game {
       protected: false,
       nation: spec.nation ?? null,
       flag: spec.flag ?? null,
-      bonus: bonusOf(spec.nation?.doctrine),
+      bonus: strengthened(bonusOf(spec.nation?.doctrine), spec.strength),
       rally: -1,
       alive: true,
       team: 0,

@@ -11,6 +11,8 @@ export interface SpawnPoint {
   kind: SpawnKind;
   /** Library flag id for a nation that is not named after a state (e.g. 'aq'); otherwise the flag is found by name. */
   flag?: string;
+  /** A stronger start, 1 to 4 (1 if omitted): start area, troops and gold grow with it, and the population grows faster. */
+  strength?: number;
 }
 
 /** Where the terrain grid of a map comes from. */
@@ -51,12 +53,13 @@ export interface MapPackDefinition {
   spawns: SpawnPoint[];
   /**
    * The countries the map is about, as ISO 3166 numeric codes (or Natural Earth names where a
-   * territory has no code). Land of any other country is out of bounds. Omit to play the whole box.
+   * territory has no code). Together with `area` the map's own land is the union of both; land of
+   * anything else is out of bounds. Omit both to play the whole box.
    */
   countries?: string[];
   /**
-   * A historic realm instead of today's countries: the id of a polygon file in `src/assets/regions/<id>.json`.
-   * Land outside it is out of bounds. Excludes `countries`; earth theme only.
+   * Land given by polygons: the id of a file in `src/assets/regions/<id>.json` (a historic realm, or the
+   * part of a country that `countries` cannot name). May be combined with `countries`; earth theme only.
    */
   area?: string;
   /** Extra tribes the seeded PRNG scatters over the remaining land. */

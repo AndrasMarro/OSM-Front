@@ -7,6 +7,33 @@ import { at, human, run, world } from './testkit';
 
 const { WATER, PLAINS, MOUNTAIN, FOREST } = Terrain;
 
+describe('start strength', () => {
+  it('gives a strength-3 nation more land, troops and gold than a strength-1 one', () => {
+    const g = world(60, 30);
+    const weak = g.addFaction({ name: 'A', type: 'AI_NATION' }, at(g, 12, 15))!;
+    const strong = g.addFaction({ name: 'B', type: 'AI_NATION', strength: 3 }, at(g, 45, 15))!;
+    expect(strong.cells).toBeGreaterThan(weak.cells * 2);
+    expect(strong.troops).toBe(weak.troops * 3);
+    expect(strong.gold).toBe(weak.gold * 3);
+    expect(strong.bonus.growthPct).toBe(weak.bonus.growthPct + 40);
+  });
+
+  it('multiplies the start province and the reserve in provinces mode', () => {
+    const g = world(60, 30, undefined, 1, { mode: 'provinces' });
+    const weak = g.addFaction({ name: 'A', type: 'AI_NATION' }, at(g, 5, 15))!;
+    const strong = g.addFaction({ name: 'B', type: 'AI_NATION', strength: 3 }, at(g, 55, 15))!;
+    expect(strong.reserve).toBe(weak.reserve * 3);
+    expect(strong.troops).toBe(weak.troops * 3);
+  });
+
+  it('still finds room for a strong nation on a small island', () => {
+    const g = world(20, 20);
+    g.terrain.fill(WATER);
+    for (let y = 5; y < 10; y++) for (let x = 5; x < 10; x++) g.terrain[at(g, x, y)] = PLAINS;
+    expect(g.addFaction({ name: 'A', type: 'AI_NATION', strength: 4 }, at(g, 7, 7))!.cells).toBe(25);
+  });
+});
+
 describe('mulberry32', () => {
   it('repeats for the same seed and stays in [0, 1)', () => {
     const a = mulberry32(42);

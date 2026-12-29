@@ -64,6 +64,8 @@ export interface FactionSpec {
   elite?: boolean;
   nation?: NationProfile;
   flag?: string;
+  /** Start strength of a map's spawn point, 1 to 4: start area, troops, gold and population growth rise with it. */
+  strength?: number;
 }
 
 interface Rules {

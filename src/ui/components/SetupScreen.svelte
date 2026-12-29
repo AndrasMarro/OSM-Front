@@ -45,7 +45,8 @@
     ['Eigene Karten', 'edit', (id) => !presetIds.has(id)],
   ];
   const CONTINENTS = new Set(['World', 'WorldEqualArea', 'Europe', 'Asia', 'Africa', 'Americas', 'NorthAmerica', 'SouthAmerica', 'Australia', 'Antarctica']);
-  const EMPIRES = new Set(['RomanEmpire', 'MongolEmpire', 'OttomanEmpire', 'Qing', 'AustriaHungary', 'BritishEmpire', 'GermanReich', 'JapaneseEmpire', 'SovietUnion']);
+  const EMPIRES = new Set(['RomanEmpire', 'MongolEmpire', 'OttomanEmpire', 'Qing', 'AustriaHungary', 'BritishEmpire', 'GermanReich', 'JapaneseEmpire', 'SovietUnion',
+    'SpanishEmpire', 'PortugueseEmpire', 'FrenchEmpire', 'ItalianEmpire', 'DutchEmpire', 'GermanEmpire', 'ByzantineEmpire', 'HolyRomanEmpire', 'FrankishEmpire', 'UmayyadCaliphate', 'AlexanderEmpire', 'RussianEmpire']);
   const CITIES = new Set(['Vienna', 'Berlin', 'London', 'Paris', 'Rome', 'Moscow', 'Istanbul', 'NewYork', 'Beijing', 'Tokyo']);
   const presetIds = new Set(PRESETS.map((p) => p.id));
   // City maps are too small a board for provinces.

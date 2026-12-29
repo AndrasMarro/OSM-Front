@@ -27,11 +27,12 @@ export function validateMapPack(p: MapPackDefinition): string[] {
   if (!Array.isArray(p.spawns) || p.spawns.length > 500) errors.push('spawns must be an array of at most 500 points');
   else if (!p.spawns.every((s) => typeof s?.name === 'string' && s.name.length <= 60 && Array.isArray(s.lngLat) && s.lngLat.slice(0, 2).every(Number.isFinite) && ['nation', 'tribe', 'eliteTribe'].includes(s.kind)))
     errors.push('every spawn needs a name, lngLat and a kind (nation, tribe, eliteTribe)');
+  else if (!p.spawns.every((s) => s.strength === undefined || (Number.isFinite(s.strength) && s.strength >= 1 && s.strength <= 4)))
+    errors.push('spawn strength must be a number from 1 to 4');
   if (p.countries !== undefined && !(Array.isArray(p.countries) && p.countries.length <= 300 && p.countries.every((c) => typeof c === 'string' && c.length <= 40)))
     errors.push('countries must be an array of at most 300 short strings');
   if (p.area !== undefined) {
     if (typeof p.area !== 'string' || !/^[a-z0-9-]{1,40}$/.test(p.area)) errors.push('area must be a region id (a-z, 0-9, -; at most 40 characters)');
-    if (p.countries !== undefined) errors.push('area and countries exclude each other');
     if (p.theme && p.theme !== 'earth') errors.push('area needs the earth theme');
   }
   if (p.terrain?.type === 'osm' && p.terrain.ancient !== undefined && typeof p.terrain.ancient !== 'boolean') errors.push('terrain.ancient must be a boolean');

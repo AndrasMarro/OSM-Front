@@ -2,7 +2,7 @@ import { feature, mesh } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import atlasUrl from 'world-atlas/countries-50m.json?url';
 import { atlasLine } from '../core/maps/equal-earth';
-import { worldX, worldY, type GridProjection } from '../core/maps/projection';
+import { GridProjection, worldX, worldY } from '../core/maps/projection';
 import type { BBox, MapPackDefinition } from '../core/maps/types';
 
 /**
@@ -38,12 +38,15 @@ export const polygonsOf = (topo: Atlas, c: Country): number[][][][] => {
   return geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : [];
 };
 
-/** The map's own land as lng/lat polygons (lists of rings): its countries, its historic area, or - for a plain box - all land. */
-async function ownPolygons(pack: MapPackDefinition): Promise<number[][][][]> {
-  if (pack.area) return loadArea(pack.area);
+/** Whether the pack says which land is its own; a plain box takes all land there is. */
+const bounded = (pack: MapPackDefinition) => !!(pack.countries?.length || pack.area);
+
+/** Land as lng/lat polygons (lists of rings): the map's own - its countries and its area together, or all land for a plain box - and the other countries. */
+async function landOf(pack: MapPackDefinition): Promise<{ own: number[][][][]; other: number[][][][] }> {
   const topo = await loadCountries();
-  const member = pack.countries?.length ? memberOf(pack) : () => true;
-  return topo.objects.countries.geometries.filter(member).flatMap((c) => polygonsOf(topo, c));
+  const member = bounded(pack) ? memberOf(pack) : () => true;
+  const of = (wanted: boolean) => topo.objects.countries.geometries.filter((c) => member(c) === wanted).flatMap((c) => polygonsOf(topo, c));
+  return { own: [...of(true), ...(pack.area ? await loadArea(pack.area) : [])], other: of(false) };
 }
 
 /** Even-odd point-in-polygon over many polygons; a ring's bounding box rules out most rings at once. */
@@ -69,6 +72,13 @@ export function insideOf(polygons: number[][][][]): (lng: number, lat: number) =
   };
   // -180 and 180 are the same meridian.
   return (lng, la) => odd(lng, la) || odd(lng > 0 ? lng - 360 : lng + 360, la);
+}
+
+/** Whether a real place lies on the map's own land. An atlas map has a dummy box: any land counts. */
+export async function ownLand(pack: MapPackDefinition): Promise<(lng: number, lat: number) => boolean> {
+  const inside = insideOf((await landOf(pack)).own);
+  const [w, s, e, n] = pack.theme === 'atlas' ? [-180, -90, 180, 90] : pack.bbox;
+  return (lng, la) => lng >= w && lng <= e && la >= s && la <= n && inside(lng, la);
 }
 
 /** A polyline cut to a box: a run is split where it leaves the box, and cut at the boundary (Liang-Barsky per segment). */
@@ -128,45 +138,61 @@ export function edgeRuns([w, s, e, n]: BBox, inside: (lng: number, lat: number) 
 /** Mercator has no poles. */
 const lat = (v: number) => Math.max(-85, Math.min(85, v));
 
-/** Outside the countries of the pack: 2. Inside: 1. Covered by no country at all (open sea, a stray islet): 0. */
+type Canvas2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
+/** Fills polygons on a grid's canvas in the current colour, one by one (they may overlap), `grow` pixels larger if wanted. */
+function fillLand(ctx: Canvas2D, proj: GridProjection, polygons: number[][][][], grow = 0): void {
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = grow * 2;
+  // Rings over the date line are cut there, or they would sweep across the whole grid.
+  for (const rings of polygons.flatMap(cutPolygon)) {
+    ctx.beginPath();
+    for (const ring of rings) {
+      ring.forEach(([lng, la], i) => {
+        const [x, y] = proj.fromWorld(worldX(lng), worldY(lat(la)));
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
+    }
+    ctx.fill('evenodd');
+    if (grow) ctx.stroke();
+  }
+}
+
+/** Spreads the marked cells over the unmarked ones (0) until all are taken: each gets the value of a nearest mark. */
+export function spread(mask: Uint8Array, width: number): Uint8Array {
+  const queue = new Uint32Array(mask.length);
+  let tail = 0;
+  for (let i = 0; i < mask.length; i++) if (mask[i]) queue[tail++] = i;
+  for (let head = 0; head < tail; head++) {
+    const c = queue[head];
+    const x = c % width;
+    for (const n of [x > 0 ? c - 1 : -1, x < width - 1 ? c + 1 : -1, c - width, c + width]) {
+      if (n < 0 || n >= mask.length || mask[n]) continue;
+      mask[n] = mask[c];
+      queue[tail++] = n;
+    }
+  }
+  return mask;
+}
+
+/**
+ * Whose land a cell is: 1 the map's own, 2 anybody else's. The outlines are coarser than the OSM coast, so shores
+ * and islets lie outside all of them: they belong to the nearest outline, and nothing is left undecided.
+ */
 export async function countryMask(pack: MapPackDefinition, proj: GridProjection): Promise<Uint8Array> {
   const { width: w, height: h } = proj;
   const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
-  ctx.lineJoin = 'round';
-  const draw = (polygons: number[][][][], color: string, grow: number) => {
-    ctx.beginPath();
-    for (const rings of polygons) {
-      for (const ring of rings) {
-        ring.forEach(([lng, la], i) => {
-          const [x, y] = proj.fromWorld(worldX(lng), worldY(lat(la)));
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.closePath();
-      }
-    }
-    ctx.fillStyle = ctx.strokeStyle = color;
-    ctx.lineWidth = grow * 2;
-    ctx.fill('evenodd');
-    ctx.stroke();
-  };
-  // The borders in the data are coarser than the OSM coastline. Everything is grown a little so that no
-  // strip of shore falls between the two; the pack's own countries are drawn last and win along the border.
-  if (pack.area) {
-    ctx.fillStyle = '#f00';
-    ctx.fillRect(0, 0, w, h);
-    draw(await loadArea(pack.area), '#0f0', 1.5);
-  } else {
-    const topo = await loadCountries();
-    const member = memberOf(pack);
-    const of = (wanted: boolean) => topo.objects.countries.geometries.filter((c) => member(c) === wanted).flatMap((c) => polygonsOf(topo, c));
-    draw(of(false), '#f00', 3);
-    draw(of(true), '#0f0', 1.5);
-  }
+  const { own, other } = await landOf(pack);
+  ctx.fillStyle = '#f00';
+  fillLand(ctx, proj, other);
+  // The own land is drawn last and a little larger: it wins along the border, and small islands leave a mark.
+  ctx.fillStyle = ctx.strokeStyle = '#0f0';
+  fillLand(ctx, proj, own, 0.75);
   const px = ctx.getImageData(0, 0, w, h).data;
   const mask = new Uint8Array(w * h);
   for (let i = 0; i < mask.length; i++) mask[i] = px[i * 4 + 1] >= 128 ? 1 : px[i * 4] >= 128 ? 2 : 0;
-  return mask;
+  return spread(mask, w);
 }
 
 /** A border that crosses the date line would be drawn once around the world: cut it where it jumps. */
@@ -180,6 +206,28 @@ export const splitLines = (lines: number[][][]) =>
     return parts.filter((part) => part.length > 1);
   });
 
+/** The stretches of `lines` that do not run along `others` (within some 0.2 degrees). */
+function apart(lines: number[][][], others: number[][][]): number[][][] {
+  const step = 0.2;
+  const dense = (l: number[][]) =>
+    l.flatMap(([x, y], i) => {
+      const [px, py] = l[Math.max(0, i - 1)];
+      const n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / step));
+      return Array.from({ length: n }, (_, k) => [px + ((x - px) * (k + 1)) / n, py + ((y - py) * (k + 1)) / n]);
+    });
+  const key = (x: number, y: number) => `${Math.round(x / step)},${Math.round(y / step)}`;
+  const near = new Set<string>();
+  for (const [x, y] of others.flatMap(dense)) for (const dx of [-step, 0, step]) for (const dy of [-step, 0, step]) near.add(key(x + dx, y + dy));
+  return lines.flatMap((l) => {
+    const runs: number[][][] = [[]];
+    for (const p of dense(l)) {
+      if (!near.has(key(p[0], p[1]))) runs[runs.length - 1].push(p);
+      else if (runs[runs.length - 1].length) runs.push([]);
+    }
+    return runs.filter((r) => r.length > 1);
+  });
+}
+
 /**
  * Border lines for the map, by `properties.kind`: 'all' every border between two countries (not on a historic map);
  * 'pack' the outer line around the map's own land, clipped to the box; 'edge' where the box edge cuts through that land.
@@ -189,14 +237,16 @@ export async function borderLines(pack: MapPackDefinition | null): Promise<GeoJS
   const countries = topo.objects.countries;
   const line = (kind: string, coordinates: number[][][]): GeoJSON.Feature => ({ type: 'Feature', properties: { kind }, geometry: { type: 'MultiLineString', coordinates } });
   const features: GeoJSON.Feature[] = [];
-  if (!pack?.area) features.push(line('all', splitLines(mesh(topo, countries, (a, b) => a !== b).coordinates)));
-  if (pack?.area) features.push(line('pack', splitLines((await loadArea(pack.area)).flat()).flatMap((l) => clipLine(l, pack.bbox))));
-  else if (pack?.countries?.length) {
+  if (!pack?.area || pack.countries?.length) features.push(line('all', splitLines(mesh(topo, countries, (a, b) => a !== b).coordinates)));
+  if (pack && bounded(pack)) {
+    const area = pack.area ? splitLines((await loadArea(pack.area)).flat()) : [];
     const member = memberOf(pack);
-    const outer = mesh(topo, countries, (a, b) => (a === b ? member(a as Country) : member(a as Country) !== member(b as Country)));
-    features.push(line('pack', splitLines(outer.coordinates).flatMap((l) => clipLine(l, pack.bbox))));
+    const around = pack.countries?.length ? splitLines(mesh(topo, countries, (a, b) => (a === b ? member(a as Country) : member(a as Country) !== member(b as Country))).coordinates) : [];
+    // Where the area borders on the countries, the line runs inside the map: it is no outer line.
+    const outer = area.length && around.length ? [...apart(area, around), ...apart(around, area)] : [...area, ...around];
+    features.push(line('pack', outer.flatMap((l) => clipLine(l, pack.bbox))));
   }
-  if (pack) features.push(line('edge', edgeRuns(pack.bbox, insideOf(await ownPolygons(pack)))));
+  if (pack) features.push(line('edge', edgeRuns(pack.bbox, insideOf((await landOf(pack)).own))));
   return { type: 'FeatureCollection', features };
 }
 
@@ -207,7 +257,7 @@ export async function borderLines(pack: MapPackDefinition | null): Promise<GeoJS
  */
 export async function silhouette(pack: MapPackDefinition, width = 120): Promise<{ own: string; other: string; cut: string; globe: string; width: number; height: number }> {
   const topo = await loadCountries();
-  const member = pack.countries?.length && !pack.area ? memberOf(pack) : () => !pack.area;
+  const member = bounded(pack) ? memberOf(pack) : () => true;
   // An atlas map shows the world in the Equal Earth shape: its coastlines are projected, and it has an outline.
   const atlas = pack.theme === 'atlas';
   const [w, s, e, n] = pack.bbox;
@@ -244,51 +294,49 @@ export async function silhouette(pack: MapPackDefinition, width = 120): Promise<
   const globe = atlas ? pathOf([[[[-180, -90], [0, -90], [180, -90], [180, 0], [180, 90], [0, 90], [-180, 90], [-180, 0], [-180, -90]]]]) : '';
   const cut = atlas
     ? ''
-    : edgeRuns(pack.bbox, insideOf(await ownPolygons(pack)))
+    : edgeRuns(pack.bbox, insideOf((await landOf(pack)).own))
         .map((run) => run.map(([lng, la], i) => `${i ? 'L' : 'M'}${((worldX(lng) - x0) * scale).toFixed(1)} ${((worldY(lat(la)) - y0) * scale).toFixed(1)}`).join(''))
         .join('');
   return { ...paths, cut, globe, width, height };
 }
 
+/** The world around the map's box, to be dimmed as a whole. The hole is a touch smaller than the box, so no gap shows between this and `dimLand`. */
+export function aroundBox([w, s, e, n]: BBox): GeoJSON.Feature {
+  const d = (e - w) / 2000;
+  const TOP = 85.051129; // where the web map ends; stopping at 85 would leave a bright sliver along its edge
+  const world = [[-180, -TOP], [180, -TOP], [180, TOP], [-180, TOP], [-180, -TOP]];
+  const [x0, y0, x1, y1] = [w > -180 ? w + d : w, s > -85 ? s + d : -TOP, e < 180 ? e - d : e, n < 85 ? n - d : TOP];
+  return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [world, [[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]] } };
+}
+
 /**
- * Everything that is not part of the map, as one GeoJSON area to dim: the land of other countries along their real
- * outlines, or - for a map that is a plain box - the world around the box. Without a hard edge of the grid's rectangle.
+ * Everything inside the box that is not the map's own land, painted in `color` for a picture over the box, or null
+ * for a plain box. The same rule as in the game (`countryMask`) decides shores and islets the outlines miss, so land
+ * is clearly in or out; along the borders the real outlines are drawn on top of it. The sea is the caller's to draw again.
  */
-export async function outsideArea(pack: MapPackDefinition | null): Promise<GeoJSON.FeatureCollection> {
-  const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
-  if (!pack) return empty;
-  const area = (geometry: GeoJSON.Geometry): GeoJSON.Feature => ({ type: 'Feature', properties: {}, geometry });
-  const world = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
-  if (pack.area) {
-    // The world ring runs counter-clockwise; MapLibre takes a ring of the opposite winding for a hole.
-    const turn = (ring: number[][]) => ring.reduce((sum, [x, y], i) => sum + x * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * y, 0);
-    const holes = (await loadArea(pack.area)).map((rings) => (turn(rings[0]) > 0 ? [...rings[0]].reverse() : rings[0]));
-    return { type: 'FeatureCollection', features: [area({ type: 'Polygon', coordinates: [world, ...holes] })] };
-  }
-  if (!pack.countries?.length) {
-    const [w, s, e, n] = pack.bbox;
-    const hole = [[w, s], [w, n], [e, n], [e, s], [w, s]];
-    return { type: 'FeatureCollection', features: [area({ type: 'Polygon', coordinates: [world, hole] })] };
-  }
-  const topo = await loadCountries();
-  const member = memberOf(pack);
-  const [w, s, e, n] = pack.bbox;
-  // The map's own countries can reach beyond the box (Anatolia on the Balkans map): those parts are dimmed too.
-  // Four strips around the box do not overlap, so nothing is dimmed twice.
-  const strips: [number, number, number, number][] = [[-180, -90, w, 90], [e, -90, 180, 90], [w, n, e, 90], [w, -90, e, s]];
-  const features: GeoJSON.Feature[] = [];
-  for (const c of topo.objects.countries.geometries) {
-    const polygons = polygonsOf(topo, c).flatMap(cutPolygon);
-    if (!member(c)) {
-      // The ice shelves of Antarctica (010) reach beyond its outline: everything south of 60 degrees; the sea is drawn on top again.
-      const south = [[-180, -90], [0, -90], [180, -90], [180, -60], [0, -60], [-180, -60], [-180, -90]];
-      features.push(area({ type: 'MultiPolygon', coordinates: c.id === '010' ? [[south]] : polygons }));
-      continue;
-    }
-    const parts = strips.flatMap((box) => polygons.map((rings) => rings.map((ring) => clip(ring, box)).filter((ring) => ring.length > 3)).filter((rings) => rings.length));
-    if (parts.length) features.push(area({ type: 'MultiPolygon', coordinates: parts }));
-  }
-  return { type: 'FeatureCollection', features };
+export async function dimLand(pack: MapPackDefinition, color: string): Promise<HTMLCanvasElement | null> {
+  if (!bounded(pack)) return null;
+  const SIDE = 2048;
+  const span = new GridProjection(pack.bbox, 1000);
+  const proj = new GridProjection(pack.bbox, span.height > 1000 ? Math.round((SIDE * 1000) / span.height) : SIDE);
+  const canvas = Object.assign(document.createElement('canvas'), { width: proj.width, height: proj.height });
+  const ctx = canvas.getContext('2d')!;
+  // Half the resolution is enough for the nearest-outline rule: its edges lie in the sea.
+  const coarse = new GridProjection(pack.bbox, proj.width >> 1);
+  const mask = await countryMask(pack, coarse);
+  const small = new OffscreenCanvas(coarse.width, coarse.height);
+  const picture = new ImageData(coarse.width, coarse.height);
+  for (let i = 0; i < mask.length; i++) picture.data[i * 4 + 3] = mask[i] === 1 ? 0 : 255;
+  small.getContext('2d')!.putImageData(picture, 0, 0);
+  ctx.drawImage(small, 0, 0, proj.width, proj.height);
+  const { own, other } = await landOf(pack);
+  fillLand(ctx, proj, other);
+  ctx.globalCompositeOperation = 'destination-out';
+  fillLand(ctx, proj, own, 1);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, proj.width, proj.height);
+  return canvas;
 }
 
 /**

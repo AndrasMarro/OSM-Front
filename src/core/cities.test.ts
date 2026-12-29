@@ -139,7 +139,7 @@ describe('nation presets', () => {
     const game = createGame(pack, proj, new Uint8Array(proj.width * proj.height).fill(Terrain.PLAINS), 7);
     expect(game.factions.find((f) => f.name === 'Frankreich')?.flag).toBe('fr');
     // The Russian regional centres east of Moscow (added to Europe) have no flag of their own.
-    const regional = new Set(['Kasan', 'Perm', 'Samara', 'Orenburg', 'Grosny']);
+    const regional = new Set(['Spitzbergen', 'Nowaja Semlja', 'Kasan', 'Perm', 'Samara', 'Orenburg', 'Grosny']);
     expect(game.factions.filter((f) => f.type === 'AI_NATION' && !regional.has(f.name)).every((f) => f.flag)).toBe(true);
     expect(game.factions.filter((f) => f.type === 'AI_TRIBE').every((f) => f.flag === null)).toBe(true);
   });

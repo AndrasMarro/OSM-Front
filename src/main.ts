@@ -8,9 +8,11 @@ import type { Faction } from './core/faction';
 import { MAX_NAME, sanitizeNation, type NationProfile } from './core/nation';
 import { CAPITAL_RADIUS, MIN_START_CELLS, DIFFICULTY, NEUTRAL, RETREAT_LOSS_PCT, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
 import { nearestLand } from './core/snap';
-import { GridProjection } from './core/maps/projection';
+import { REAL_CITIES } from './core/maps/cities';
+import { toAtlas } from './core/maps/equal-earth';
+import { GridProjection, worldX, worldY } from './core/maps/projection';
 import { mapRegistry, validateMapPack } from './core/maps/registry';
-import type { MapPackDefinition } from './core/maps/types';
+import type { BBox, MapPackDefinition } from './core/maps/types';
 import { createGame } from './core/setup';
 import { isLand, Terrain } from './core/terrain';
 import { etaTicks, mirvWarheads, planLaunch, unitCost, unitRegistry, type LaunchPlan, type UnitDefinition } from './core/units';
@@ -18,9 +20,10 @@ import * as account from './net/account';
 import { Lobby } from './net/lobby';
 import { Lockstep, SPEEDS, TICK_MS, type PlayerCommand } from './net/lockstep';
 import { localTransport, relayTransport, trysteroTransport, type Transport } from './net/transport';
-import { borderLines, outsideArea } from './osm/countries';
+import { aroundBox, borderLines, dimLand, ownLand } from './osm/countries';
 import { loadTerrain } from './osm/terrain';
 import { factionFlag, flagElement, flagImage } from './render/flag';
+import { CITY_COLOR, showStarts } from './render/starts';
 import { buildingIconUrl, unitIconUrl } from './render/icons';
 import { fadeRegionLabels, styleBasemap } from './render/basemap';
 import { decimal, drawLabels, factionIcon, formatTroops, landShare } from './render/labels';
@@ -129,12 +132,30 @@ const SPACE = '#0b0f15';
 /** Width of the menu panel over the left of the map; 0 in a game and where it covers almost everything. */
 let menuLeft = 0;
 const mapBox = document.getElementById('map')!;
+let zoomRange: [min: number, max: number] = [0, 22];
+/** The zoom at which a box just fits into a view of this size. */
+const fitZoom = ([w, s, e, n]: BBox, width: number, height: number) =>
+  Math.log2(Math.min(width / (worldX(e) - worldX(w)), height / (worldY(Math.max(-85, s)) - worldY(Math.min(85, n)))) / 512);
+let zoomFor = (): void => {};
+/** Zooming out ends a little beyond the map itself, and where the world would get smaller than the view. */
+function limitZoom(pack: MapPackDefinition, max: number, playing: boolean): void {
+  zoomFor = () => limitZoom(pack, max, playing);
+  const { clientWidth, clientHeight } = mapBox;
+  const free = clientWidth - menuLeft;
+  // The menu shows a world map whole; in a game it fills the width of the screen.
+  const world = !playing ? fitZoom([-180, -85, 180, 85], free - 80, clientHeight - 80) : Math.log2(free / 512);
+  zoomRange = [Math.max(0, world, Math.min(max, fitZoom(pack.bbox, free - 80, clientHeight - 80) - 0.7)), max];
+  map.setMinZoom(zoomRange[0]);
+  map.setMaxZoom(max);
+}
 /**
  * Keeps the camera on the world: along each axis the world covers everything visible, or - zoomed out
  * further - sits centred in it. Visible is what the menu panel leaves free.
  */
-function onWorld(lngLat: LngLat, zoom: number): { center: LngLat; zoom: number } {
+function onWorld(lngLat: LngLat, wanted: number): { center: LngLat; zoom: number } {
   const { clientWidth: w, clientHeight: h } = mapBox;
+  // This replaces MapLibre's own limits, so the zoom range has to be kept here too.
+  const zoom = Math.max(zoomRange[0], Math.min(zoomRange[1], wanted));
   const size = 512 * 2 ** zoom;
   // `lo` and `hi` are the centres at which a world edge meets the edge of the view; crossed: the world is smaller.
   const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
@@ -160,6 +181,7 @@ const map = new MapLibreMap({
   renderWorldCopies: false,
   transformConstrain: onWorld,
 });
+map.on('resize', () => zoomFor());
 map.touchZoomRotate.disableRotation();
 // The keyboard moves the camera through our own handler (WASD and arrows, smoothly), and a fast
 // series of attack clicks must never zoom the map.
@@ -251,7 +273,9 @@ async function applyTheme(pack: MapPackDefinition | null, terrain?: Uint8Array):
  * countries brightly. Strong behind the menu, subdued during a game.
  */
 const BORDER_LAYERS = ['borders-all', 'borders-glow', 'borders-pack', 'borders-edge'];
-const OUTSIDE_LAYERS = ['outside', 'outside-water', ...BORDER_LAYERS];
+const OUTSIDE_LAYERS = ['outside', 'outside-land', 'outside-water', ...BORDER_LAYERS];
+/** Land that is not part of the map. Opaque: overlapping layers show no seam, and nothing of the ground shines through. */
+const OUTSIDE = '#647c7a';
 let bordersFor: string | null | undefined;
 let outsideFor: string | undefined;
 async function showBorders(pack: MapPackDefinition | null, subdued: boolean): Promise<void> {
@@ -270,7 +294,7 @@ async function showBorders(pack: MapPackDefinition | null, subdued: boolean): Pr
       map.addSource('outside', { type: 'geojson', data: empty });
       const before = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
       // Land that is not part of the map, dimmed evenly along real outlines: no dark rectangle around the grid.
-      map.addLayer({ id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#4d6a6c', 'fill-opacity': 0.85 } }, before);
+      map.addLayer({ id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': OUTSIDE } }, before);
       // The sea is never dimmed: the basemap's water again on top of the dimming.
       const water = map.getStyle().layers.find((l) => l.type === 'fill' && l['source-layer'] === 'water');
       if (water && water.type === 'fill') map.addLayer({ ...water, id: 'outside-water' }, before);
@@ -287,8 +311,16 @@ async function showBorders(pack: MapPackDefinition | null, subdued: boolean): Pr
     }
     if (outsideFor !== pack?.id) {
       outsideFor = pack?.id;
-      const data = await outsideArea(pack);
-      if (outsideFor === pack?.id) map.getSource<GeoJSONSource>('outside')?.setData(data);
+      const land = pack && (await dimLand(pack, OUTSIDE));
+      if (outsideFor !== pack?.id) return; // another map was picked meanwhile
+      map.getSource<GeoJSONSource>('outside')?.setData({ type: 'FeatureCollection', features: pack ? [aroundBox(pack.bbox)] : [] });
+      if (map.getLayer('outside-land')) map.removeLayer('outside-land');
+      if (map.getSource('outside-land')) map.removeSource('outside-land');
+      if (land) {
+        const [w, s, e, n] = pack.bbox;
+        map.addSource('outside-land', { type: 'canvas', canvas: land, animate: false, coordinates: [[w, n], [e, n], [e, s], [w, s]] });
+        map.addLayer({ id: 'outside-land', type: 'raster', source: 'outside-land', paint: { 'raster-fade-duration': 0 } }, map.getLayer('outside-water') ? 'outside-water' : 'borders-all');
+      }
     }
     const opacity = subdued ? [0.5, 0.18, 0.75, 0.65] : [0.7, 0.28, 0.9, 0.85];
     map.setPaintProperty('borders-glow', 'line-width', subdued ? 6 : 9);
@@ -541,6 +573,7 @@ function showMenu(): void {
   ui.status = '';
   ui.offers = [];
   ui.busy = false;
+  picking = false;
   ui.menu = true;
   flyToSelected();
 }
@@ -607,9 +640,9 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   } else addRaster();
   void showBorders(pack, true);
   menuLeft = 0;
-  // A map round the whole globe never gets smaller than the screen is wide (one world, no empty margins).
-  map.setMinZoom(east - west >= 359 ? Math.max(pack.zoom.min, Math.log2(map.getContainer().clientWidth / 512)) : pack.zoom.min);
-  map.setMaxZoom(pack.zoom.max);
+  limitZoom(pack, pack.zoom.max, true);
+  if (tutorial || game.provinces) showStarts(map, []);
+  else markGameStarts(s);
   // Room at the bottom for the hotkey bar.
   map.fitBounds([west, south, east, north], { padding: { top: 20, left: 20, right: 20, bottom: 90 }, duration: 0 });
 
@@ -673,14 +706,41 @@ function flyToSelected(): void {
   flushSync(); // the panel must be in the document to be measured
   const right = document.querySelector('.setup .panel, .title-screen .column')?.getBoundingClientRect().right ?? 0;
   menuLeft = right < innerWidth * 0.7 ? right : 0;
-  // No further out than the whole world beside the panel.
-  const { clientWidth, clientHeight } = map.getContainer();
-  map.setMinZoom(Math.log2(Math.max(256, Math.min(clientWidth - menuLeft, clientHeight) - 80) / 512));
-  map.setMaxZoom(22);
+  limitZoom(pack, 22, false);
   map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left: menuLeft + 40 }, duration: 1500 });
   void applyTheme(pack);
   void showBorders(pack, false);
 }
+
+/** In the setup: where the nations of the selected map start (`count` of them, 0 clears the marks), and its real cities. */
+async function markStarts(count: number): Promise<void> {
+  const pack = selectedPack();
+  const own = pack && count ? await ownLand(pack) : () => false;
+  await mapReady;
+  if (!ui.menu || pack !== selectedPack()) return; // a game started, or another map was picked meanwhile
+  if (!pack || !count) return showStarts(map, []);
+  const theme = pack.theme ?? 'earth';
+  const cities = theme === 'earth' || theme === 'atlas' ? REAL_CITIES.filter(([, lng, lat]) => own(lng, lat)) : [];
+  showStarts(map, [
+    // The player's own nation does not play against itself.
+    ...pack.spawns.filter((s) => s.kind === 'nation' && s.name !== nation.name).slice(0, count).map((s) => ({ lngLat: s.lngLat, name: s.name, kind: 'nation' as const, weight: s.strength ?? 1, color: '#b0402f' })),
+    ...cities.map(([name, lng, lat, , tier]) => ({ lngLat: theme === 'atlas' ? toAtlas(lng, lat) : ([lng, lat] as [number, number]), name, kind: 'city' as const, weight: 4 - tier, color: CITY_COLOR })),
+  ]);
+}
+
+/** While the player picks a start: the other nations as they stand on the map, and the real cities with their bonus. */
+function markGameStarts({ game, proj }: Session): void {
+  const at = (cell: number) => proj.lngLat((cell % game.width) + 0.5, Math.floor(cell / game.width) + 0.5);
+  const nations = game.factions.filter((f) => f.alive && f.type === 'AI_NATION' && f.cells > 0);
+  const weakest = Math.min(...nations.map((f) => f.troops));
+  showStarts(map, [
+    ...nations.map((f) => ({ lngLat: proj.lngLat(f.sumX / f.cells + 0.5, f.sumY / f.cells + 0.5), name: f.name, kind: 'nation' as const, weight: Math.min(4, f.troops / weakest), color: `rgb(${factionColor(f).join(',')})` })),
+    ...game.cities.map((c) => ({ lngLat: at(c.cell), name: c.name, kind: 'city' as const, weight: 4 - c.tier, color: CITY_COLOR })),
+  ]);
+  picking = true;
+}
+/** The marks above are on the map, and the territories carry no names yet. */
+let picking = false;
 
 function selectMap(id: string): void {
   if (!mapRegistry.get(id)) return;
@@ -758,6 +818,7 @@ Object.assign(actions, {
     ui.game = 'main';
     void startMap(pack, 'easy');
   },
+  markStarts: (count: number) => void markStarts(count),
   openSetup: (game: GameKind) => {
     ui.screen = 'setup';
     if (ui.game === game || isGuest()) return;
@@ -2163,7 +2224,7 @@ function renderHud(): void {
     session.over = true;
     showBanner('Die Synchronisation mit dem Host ist verloren gegangen – für dich ist dieses Spiel vorbei.');
   } else if (netNote || behind > 10) showBanner(netNote || `Hole auf … (${behind.toLocaleString('de-DE')} Züge)`);
-  else if (!mine) showBanner(tutorial ? '' : 'Wähle dein Startgebiet: Klicke auf freies Land.');
+  else if (!mine) showBanner(tutorial ? '' : `Wähle dein Startgebiet: Klicke auf freies Land.${picking && game.cities.length ? ' Gelbe Punkte sind echte Städte mit Bonus.' : ''}`);
   else if (!mine.alive) endGame(session, false, mine);
   else if (game.result) endGame(session, game.result.winners.includes(mine.id), mine);
   else showBanner(session.lockstep.speed === 0 ? 'Pausiert – Karte, Bau-Planung und Diplomatie bleiben bedienbar.' : game.tick === 0 && lobby ? 'Warte auf die Mitspieler – gleich geht es los.' : '');
@@ -2421,7 +2482,11 @@ function frame(now: number): void {
     lastHud = now;
     renderHud();
   }
-  drawLabels(labels, map, session.game, session.proj);
+  if (picking && me()) {
+    picking = false;
+    showStarts(map, []);
+  }
+  drawLabels(labels, map, session.game, session.proj, picking);
   drawOverlay(labels, map, session.game, session.proj, { me: me()?.id ?? -1, selected: session.selected, ghost, hint: tutorialHint, cities: cityMarks, hover: hoverCell, supply: supplyMode, ship: session.ship, alpha: lockstep.alpha }, now);
   drawModes(labels, map, session.game, session.proj, { me: me()?.id ?? -1, province: session.province, hoverProvince: session.hoverProvince }, now);
 }

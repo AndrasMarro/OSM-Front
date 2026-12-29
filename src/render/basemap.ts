@@ -47,3 +47,11 @@ export function styleBasemap(map: MapLibreMap): void {
 export function fadeRegionLabels(map: MapLibreMap, faded: boolean): void {
   for (const layer of map.getStyle()?.layers ?? []) if (layer.type === 'symbol' && /^label_(country|state)/.test(layer.id)) map.setPaintProperty(layer.id, 'text-opacity', faded ? 0.35 : 1);
 }
+
+/** While the start marks name the real cities, the map's own city names would say the same twice. */
+export function hideCityLabels(map: MapLibreMap, hidden: boolean): void {
+  for (const { id, type } of map.getStyle()?.layers ?? []) {
+    if (!/^(label_(city|town|village|other)|atlas-city)/.test(id)) continue;
+    for (const property of type === 'circle' ? (['circle-opacity'] as const) : (['text-opacity', 'icon-opacity'] as const)) map.setPaintProperty(id, property, hidden ? 0 : undefined);
+  }
+}
