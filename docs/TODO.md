@@ -1,6 +1,6 @@
 # ToDo
 
-Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach 1.9.0 (Spielmodi, weiche Gebiete).
+Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach 1.10.0 (Provinzen als eigenes Spiel, MIRV, Flaggen).
 
 ## Leistung und Darstellung
 - [ ] **Leistung auf echter Hardware messen** (Menü → Leistungsanzeige), vor allem auf Welt und Asien. Bisher nur
@@ -26,6 +26,8 @@ Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach 1.9.0 (Spielmodi, 
       baut eine Stadt je 900 Zellen (auf der Weltkarte über 100); eventuell seltener.
 - [ ] **Antarktis:** riesige Eisfläche mit Stämmen; prüfen, ob sie das Spiel bremst oder zu viel Kapazität bringt.
 - [ ] **Spielmodi durch echte Partien abstimmen:** Provinzen-Größe, Verstärkung, Regionsbonus, Hauptstadt-Verteidigung.
+- [ ] **MIRV-Balance:** Kosten 3500, 12–24 Sprengköpfe; die KI setzt ihn jetzt wirklich ein. In echten Partien prüfen.
+- [ ] **Welt (echte Größen):** Balance und Leistung in echten Partien prüfen (1200 × 584 Zellen).
 - [ ] **Provinzen:** die KI verhandelt dort nicht; die Rangliste zeigt den Landanteil, das Siegziel zählt Provinzen.
 - [ ] **Teams und Hauptstadt im Mehrspieler** mit echten Spielern testen (nur Provinzen mit zwei Tabs geprüft).
 - [ ] **Kriegsschiff-Routen mit mehreren Wegpunkten** und Befehle für mehrere Schiffe auf einmal (jetzt: ein
@@ -42,4 +44,6 @@ Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach 1.9.0 (Spielmodi, 
 - [ ] **Quickplay / Matchmaking** nach `docs/konzept-matchmaking.md`.
 
 ## Inhalte
+- [ ] **Historische Flaggen:** rund 70 weitere Nationen (Polen-Litauen, Mogulreich, Kirchenstaat, Joseon …) sind eingetragen und
+      erscheinen, sobald ihre Bilddatei da ist; Liste mit Links in `docs/flaggen-quellen.md` („Noch offen“).
 - [ ] **Flaggen** für antike Staaten und Mars-/Mond-Kolonien (lokal erzeugen nach `docs/konzept-flaggen.md`).

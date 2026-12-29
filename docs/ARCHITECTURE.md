@@ -179,7 +179,7 @@ liest optionale Felder der Definition – ein neuer Typ ist ein `register({...})
 | `carriesTroops` | landet den gewählten Truppenanteil am Ziel an | `TransportShip`, `Paratrooper` (Reichweite 70) |
 | `blast` | Gebäudeschaden, Truppenverlust; `neutralize` macht das Land frei und verbrannt (`Game.scorched`, dunkel mit Asche, bis jemand es nimmt), `fallout` verstrahlt 60 s | `Bomber` (nur Schaden), `Missile` (Radius 3, 250), `Nuke` = Wasserstoffbombe (Radius 9, 1500, mit Fallout), `Warhead` (Radius 2) |
 | `interceptPct` | Anteil der normalen Abfangchance | `Nuke` 35 %, `MIRV` 25 % (Rakete und Sprengköpfe 100 %) |
-| `mirv` | zielt auf eine Fraktion; über dem Ziel zerfällt sie in `warheads` Sprengköpfe auf zufällige Zellen dieser Fraktion, jeder einzeln abfangbar (`child`-Einheiten sind nicht käuflich) | `MIRV`: 10 Sprengköpfe, 4000 |
+| `mirv` | zielt auf eine Fraktion; nach 60 % des Wegs (`MIRV_SPLIT`) trennt sie sich in 12 bis 24 Sprengköpfe (`mirvWarheads`: 12 + 1 je 400 Zellen), die nacheinander über das ganze Reich fallen, jeder dritte auf ein Gebäude; jeder ist einzeln abfangbar (`child`-Einheiten sind nicht käuflich) | `MIRV`: 3500 |
 | `guns` | Patrouille: beschießt feindliche Schiffe und Küsten; kapert feindliche (Krieg oder Embargo) Handelsschiffe samt Ladung und ruht danach `captureCooldown` Ticks; jedes versenkte Kriegsschiff hebt die Stufe (bis `maxLevel`, je `hpPerLevel` Trefferpunkte mehr) | `Warship`: 10 s Ruhe, Stufe 4, +2 |
 | `trade` | fährt zum nächsten fremden Hafen (kein Krieg, kein Embargo), Gold an beide Enden, dann ist die Fahrt vorbei | `TradeShip` |
 | `arming` | Ticks nach dem Bau, bis es wirkt | `SAMSite`: 150 (15 s) |
@@ -857,6 +857,27 @@ Bekannte Grenzen nach Version 1.7:
       Umriss, wo der Besitzer wechselt. Hochgeladen wird nur das geänderte Rechteck (`texSubImage2D`). Ohne WebGL2 oder mit
       `osm-front:raster-territory` = 1 gilt die alte Raster-Ebene.
 - [x] **Rangliste** mit „Alle anzeigen“ (`osm-front:rank-all`); **Antarktis-Nationen** auf der Weltkarte (`SpawnPoint.flag`).
+
+### Version 1.10 – Provinzen als eigenes Spiel, echte Größen, MIRV, Flaggen (abgeschlossen)
+
+- [x] **Welt (echte Größen)** (`WorldEqualArea`, Thema `atlas`): Das Raster liegt auf der flächentreuen Equal-Earth-Projektion
+      (`src/core/maps/equal-earth.ts`: `toAtlas`, `fromAtlas`, `atlasLine`), 1200 × 584 Zellen. Das Gelände ist eine Maske
+      (`scripts/build-atlas-mask.mjs`), der Boden kommt aus den mitgelieferten Länder-Umrissen (`src/render/atlas.ts`),
+      nicht aus den OSM-Kacheln.
+- [x] **Provinzen als eigenes Spiel:** `ui.game` (`main` | `provinces`) schaltet Setup, Karte, Schwierigkeit und Siegziel um
+      (`currentMapId`, `currentDifficulty`, `currentRules`); gespeichert unter `osm-front:provinces`. Gäste erkennen das Spiel
+      am `mode` der Host-Regeln. Der Kern kennt weiterhin nur `Rules.mode`.
+- [x] **MIRV** trennt sich im Flug (`MIRV_SPLIT` = 0,6); Anzahl nach Größe des Ziels (`mirvWarheads`). Eine Salve ist beim
+      Opfer ein einziger Alarm. Behoben: Die KI-Bedingung war nie erfüllbar, die KI schoss nie einen MIRV.
+- [x] **Flaggen:** Kategorie `region` (Ids `r-…`), alle Staaten, mehr historische Nationen. `SAME_FLAG` ordnet Nationen eine
+      vorhandene Flagge zu (England, Schottland …). Quellen und Lizenzen in `docs/flaggen-quellen.md`. Eine Nation ohne
+      Bilddatei bleibt verborgen; Datei `src/assets/flags/<id>.webp` ablegen genügt.
+- [x] **Startnation Schweiz**; die unveränderte alte Standardnation wird umgestellt (`isOldDefault`). KI-Nationen mit dem Namen
+      eines Mitspielers entfallen vor dem Start. Gleiche Farbe im Raum: Farbe und Nummer weichen aus („Schweiz 2“).
+- [x] **Menükarte** bleibt auf der Welt (`transformConstrain`), gerechnet für den Bereich neben dem Menü. Die Antarktis wird
+      samt Schelfeis bis 60° Süd abgedunkelt.
+- [x] Geprüft: 262 Vitest-Tests; im Browser Startmenü am Südrand, Flaggen- und Doktrin-Dialog, Provinzen, die neue Welt, eine
+      Salve mit 24 Sprengköpfen auf den Spieler und zwei Tabs (gleicher Spielstand).
 
 Bekannte Grenzen: siehe `docs/TODO.md`.
 

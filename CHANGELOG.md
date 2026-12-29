@@ -2,6 +2,29 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.10.0] – 2026-12-29 · Provinzen, echte Größen, neue Flaggen
+
+- **Provinzen ist ein eigenes Spiel:** Es steht im Startmenü direkt unter „Neues Spiel“ und hat eine eigene
+  Vorbereitung mit Karte, Gegnern, Siegziel und kurzer Anleitung. Aus den Regeln des Hauptspiels ist es verschwunden;
+  beide Spiele merken sich ihre Einstellungen getrennt.
+- **Neue Karte „Welt (echte Größen)“:** flächentreu statt gestreckt. Grönland, Russland und die Antarktis sind so groß,
+  wie sie wirklich sind, und Afrika ist rund 14-mal so groß wie Grönland.
+- **MIRV neu:** Die Trägerrakete trennt sich auf dem Anflug, und 12 bis 24 Sprengköpfe (je nach Größe des Ziels) gehen
+  über der ganzen Nation nieder, ein Drittel davon auf Gebäude. Jeder Sprengkopf lässt sich einzeln abfangen. Neues Symbol,
+  Feuerschweif und Leuchtspuren; beim Zielen ist die ganze Nation markiert. Kosten 3500 statt 4000 Gold.
+- **KI und MIRV:** Durch einen Rechenfehler konnte die KI nie einen MIRV starten. Jetzt setzt sie ihn selten ein, und nur
+  gegen große Gegner.
+- **Deine Nation:** Neue Spieler starten als Schweiz statt mit einer selbst gemachten Flagge. Der Dialog hat eine feste
+  Größe, die Flaggen reichen bis ganz nach unten, Namen werden nicht mehr abgeschnitten.
+- **Doktrinen** haben eigene Symbole und werden in einem eigenen Fenster gewählt.
+- **Über 300 Flaggen:** alle Staaten der Welt, 61 Regionen (Bayern, Bretagne, Texas, Queensland …) und mehr historische
+  Nationen (Republik Venedig, Königreich Frankreich, Spanisches Weltreich, DDR, Tibet, Königreich Jerusalem …).
+  Dadurch tragen auch über 80 KI-Nationen auf den Karten jetzt ihre echte Flagge.
+- **Behoben:**
+  - Im Menü ließ sich die Karte über den Rand der Welt hinaus ziehen; dort erschien ein heller Streifen.
+  - Ein Teil der Antarktis war auf den Länderkarten nicht abgedunkelt.
+  - Mars und Mond hatten echte Erdstädte.
+
 ## [1.9.0] – 2026-12-29 · Spielmodi und Generalstabskarte
 
 - **Spielmodi:** im Schritt „Regeln“ wählst du den Modus, dazu ein Siegziel von 50 bis 100 %.

@@ -20,7 +20,7 @@ Raketensilos, schmiede Bündnisse – allein gegen die KI oder mit Freunden. Dir
   die Alpen bremsen dich wirklich, der Ärmelkanal braucht wirklich eine Flotte.
 - ⚔️ **Schnelle Fronten, tiefe Strategie.** Ein Klick schickt Truppen über die Grenze; dahinter warten Wirtschaft,
   Diplomatie, Marine, Luftwaffe und Atomraketen.
-- 👑 **Deine eigene Nation.** Flagge, Farben, Herrscher und Doktrin – oder eine von über hundert echten und
+- 👑 **Deine eigene Nation.** Flagge, Farben, Herrscher und Doktrin – oder eine von über 300 echten und
   historischen Vorlagen vom Römischen Reich bis zur UdSSR.
 - 🤝 **Mit Freunden.** Raum erstellen, Code `0i6l90` weitergeben, losspielen. Konto mit Google, Freundesliste,
   Rangliste.
@@ -55,7 +55,7 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 
 ## Was drin ist
 
-- **53 Karten** von der Welt über Afrika, die Nil-Region und Mittelamerika bis Italien und Japan, Länder wie die
+- **54 Karten** von der Welt (gestreckt wie gewohnt oder in echten Größen) über Afrika, die Nil-Region und Mittelamerika bis Italien und Japan, Länder wie die
   Schweiz und Österreich, neun historische Reiche (von Rom 117 n. Chr. über das Mongolische Reich und die
   Qing-Dynastie bis Österreich-Ungarn, Japan 1942 und die Sowjetunion) und zehn Städte mit ihren echten Grenzen
   (Wien, New York, London, Paris, Berlin, Rom, Moskau, Istanbul, Peking, Großraum Tokio), dazu eigene Karten für
@@ -74,14 +74,18 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 - **Seehandel:** Häfen schicken Handelsschiffe von selbst; Kriegsschiffe kapern sie und steigen im Gefecht auf.
 - **Echte Grenzen und Städte:** Länderkarten enden an den echten Staatsgrenzen; eine Stadt auf einer echten
   Metropole übernimmt deren Namen und Bonus.
-- **Flaggen-Bibliothek:** über hundert heutige Staaten und historische Reiche als Vorlage für die eigene Nation.
+- **Flaggen-Bibliothek:** über 300 echte Flaggen – alle Staaten der Welt, 61 Regionen und fast 50 historische Reiche.
 - **Tutorial:** ein geführtes erstes Spiel in sechs Schritten, direkt vom Startbildschirm.
 - **Mehrspieler:** „Raum erstellen“, Code oder Link verschicken, losspielen – über den OSM-Front-Server auf
   Cloudflare, mit Peer-to-Peer (WebRTC) als Rückfall.
 - **Gegner nach Maß:** wie viele KI-Nationen und Stämme mitspielen, stellst du je Karte ein.
+- **Spielmodi:** jeder gegen jeden, Teams, Hauptstadt und Zeitlimit, mit einstellbarem Siegziel.
+- **Provinzen:** ein zweites, ruhigeres Spiel auf denselben Karten – Truppen auf Gebiete setzen, mit Würfeln angreifen,
+  Großregionen für Verstärkung halten. Eigener Eintrag im Startmenü, allein oder im Raum.
 - **Hausregeln:** Startgold, Einkommen, Bevölkerungswachstum; einzelne Gebäude und Waffen ausschalten.
-- **Drei Raketen:** billige Rakete, Wasserstoffbombe, MIRV – getroffenes Land brennt und muss neu erobert werden.
-- **Flaggen-Designer:** Grundmuster, Auflage und Emblem in Ebenen – oder eine von über hundert Vorlagen.
+- **Drei Raketen:** billige Rakete, Wasserstoffbombe und MIRV mit 12 bis 24 Sprengköpfen über einer ganzen Nation –
+  getroffenes Land brennt und muss neu erobert werden.
+- **Flaggen-Designer:** Grundmuster, Auflage und Emblem in Ebenen – oder eine der über 300 Vorlagen.
 - **Konto (optional):** Anmeldung mit Google; Nation, Einstellungen und eigene Karten auf jedem Gerät, Statistik,
   Rangliste und Freunde.
 
