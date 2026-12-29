@@ -299,8 +299,8 @@ veröffentlicht.
 - Grenzen der übrigen historischen Reiche, der Städte und des Kaukasus: aus [Natural Earth](https://www.naturalearthdata.com/)
   Admin-1-Einheiten und US-Countys (gemeinfrei) zusammengesetzt, mit `scripts/build-regions.mjs`; die Reiche sind
   Näherungen, keine exakten historischen Grenzen.
-- Historische Flaggen: [Wikimedia Commons](https://commons.wikimedia.org/wiki/Historical_flags) (gemeinfrei bzw. CC BY-SA,
-  siehe die jeweilige Dateiseite); heutige Flaggen: flag-icons.
-- Ländergrenzen: [Natural Earth](https://www.naturalearthdata.com/) über `world-atlas`; Städte: [GeoNames](https://www.geonames.org/) (CC BY 4.0);
-  Flaggen: [flag-icons](https://github.com/lipis/flag-icons) (MIT).
+- Flaggen: heutige Staaten aus [flag-icons](https://github.com/lipis/flag-icons) (MIT), Regionen aus Openclipart (gemeinfrei),
+  historische aus [Wikimedia Commons](https://commons.wikimedia.org/wiki/Historical_flags) (gemeinfrei bzw. CC BY-SA);
+  Einzelnachweise in `docs/flaggen-quellen.md`.
+- Ländergrenzen: [Natural Earth](https://www.naturalearthdata.com/) über `world-atlas`; Städte: [GeoNames](https://www.geonames.org/) (CC BY 4.0).
 - [MapLibre GL JS](https://maplibre.org/), [Trystero](https://github.com/dmotz/trystero).
