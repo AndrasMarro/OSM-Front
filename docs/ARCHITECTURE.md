@@ -833,7 +833,7 @@ Bekannte Grenzen nach Version 1.7:
 - [x] **„Zum Hauptmenü“:** warf einen Fehler am entfernten `#offers`-Element und führt jetzt zum Startbildschirm
       (im Mehrspieler-Raum zurück in den Raum).
 
-### Nach 1.8 – Generalstabskarte, Rückzug, KI-Ausgaben (noch nicht veröffentlicht)
+### Version 1.9 – Spielmodi, weiche Gebiete, Generalstabskarte, Rückzug (abgeschlossen)
 
 - [x] **Neuer Look** über Tokens und `basemap.ts`; Titelbildschirm neu aufgebaut.
 - [x] **Rückzug, Prognose, Übersicht der Angriffe**; `Game.growthOf()` liefert das reine Truppenwachstum für das HUD und
@@ -842,6 +842,21 @@ Bekannte Grenzen nach Version 1.7:
       Nation noch fehlt; sonst gilt die Reihenfolge von `NATION_WISHES`. „Billigstes zuerst“ halbierte die Städte und
       machte „Unmöglich“ zu schwach (`impossible.test.ts`).
 - [x] **Handy:** Quellenangabe eingeklappt, Uhr und Rangliste beginnen unter Tempo-Leiste und Alarmen (`--top`).
+- [x] **Spielmodi** (`Rules.mode`: `ffa`, `teams`, `capitals`, `timed`, `provinces`; dazu `teams`, `victoryPct`, `minutes`).
+      `normalizeRules()` füllt alte Regeln auf (ffa, 80 %). Das Ergebnis `Game.result` (`winners`, `reason`) entscheidet
+      der Kern einmal pro Sekunde in `step()`; die UI liest es nur. Teams: `Faction.team`, fest verbündet
+      (`Diplomacy.teamUp`). Hauptstadt: `Faction.capital`, +100 % Verteidigung im Radius 3, Fall annektiert das Reich
+      (Ereignis `capital`).
+- [x] **Provinzen** (`src/core/provinces.ts`): Provinzen aus einem gejitterten Saat-Raster (ca. Landzellen/3000, 16–64)
+      und einer Flutung über Land; kleine Provinzen werden verschmolzen, kleine Inseln bleiben frei. Seeverbindungen bis
+      10 Wasserzellen. Großregionen per Farthest-Point, Bonus = max(1, n/2). Befehle `place`, `strike` (Würfel 3 gegen 2,
+      Gleichstand für den Verteidiger), `shift`; Verstärkung alle `ROUND_TICKS` = 300. Zellbefehle sind in diesem Modus
+      `disabled`. Darstellung in `src/render/modes.ts` (Grenzen als Path2D, Truppen-Plaketten, Kronen).
+- [x] **Weiche Gebiete** (`src/render/territory-layer.ts`): MapLibre-Custom-Layer (WebGL2). Der Shader wählt je Pixel die
+      Farbe mit dem größten bilinearen Gewicht der vier Nachbarzellen, glättet die Kante per `fwidth` und zeichnet einen
+      Umriss, wo der Besitzer wechselt. Hochgeladen wird nur das geänderte Rechteck (`texSubImage2D`). Ohne WebGL2 oder mit
+      `osm-front:raster-territory` = 1 gilt die alte Raster-Ebene.
+- [x] **Rangliste** mit „Alle anzeigen“ (`osm-front:rank-all`); **Antarktis-Nationen** auf der Weltkarte (`SpawnPoint.flag`).
 
 Bekannte Grenzen: siehe `docs/TODO.md`.
 

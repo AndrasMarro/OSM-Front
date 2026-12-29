@@ -2,8 +2,24 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
-## [Unveröffentlicht] · Generalstabskarte
+## [1.9.0] – 2026-12-29 · Spielmodi und Generalstabskarte
 
+- **Spielmodi:** im Schritt „Regeln“ wählst du den Modus, dazu ein Siegziel von 50 bis 100 %.
+  - **Jeder gegen jeden:** das klassische Spiel.
+  - **Teams:** 2, 3 oder 4 Teams nach Lage auf der Karte. Teamkameraden sind fest verbündet, und das ganze Team
+    gewinnt gemeinsam.
+  - **Hauptstadt:** Fällt die Hauptstadt einer Nation, fällt ihr ganzes Reich an den Eroberer. Die Hauptstadt
+    verteidigt sich doppelt so stark und trägt auf der Karte eine Krone.
+  - **Zeitlimit:** 10 bis 45 Minuten; danach gewinnt das größte Reich. Die Uhr zählt herunter.
+  - **Provinzen:** Die Karte ist in Provinzen und Großregionen geteilt. Alle 30 Sekunden kommen Verstärkungen,
+    mehr für ganze Großregionen. Truppen setzen, angreifen (Würfelkampf) und verlegen, alles per Klick.
+- **Sieg und Niederlage entscheidet jetzt das Spiel selbst,** für alle Mitspieler gleich. Hält eine KI das Siegziel,
+  endet die Partie.
+- **Weiche Gebietsgrenzen:** Gebiete haben runde Kanten statt Treppenstufen und einen feinen Umriss. Auch winzige
+  eroberte Stücke anderer Nationen bleiben dadurch sichtbar. Der Umriss nimmt die Zweitfarbe deiner Nation.
+- **Rangliste:** „Alle anzeigen“ listet jede Nation, auch die ganz kleinen; winzige Anteile stehen als „<0,01 %“.
+- **Antarktis:** Auf der Weltkarte gibt es sieben Nationen in der Antarktis (Königin-Maud-Land, Ross-Gebiet,
+  Adélieland und weitere) mit der Antarktis-Flagge.
 - **Neuer Look:** sandfarbenes Land, petrolfarbenes Meer, deutsche Ortsnamen und eine neue Schrift. Ausgewähltes
   sieht aus wie Papier, Rot steht nur noch für Angriff und Gefahr.
 - **Angriffe zurückziehen:** links stehen deine laufenden Angriffe mit den Truppen darin. „Zurückziehen“ holt sie
