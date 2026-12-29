@@ -9,6 +9,8 @@ export interface SpawnPoint {
   name: string;
   lngLat: [lng: number, lat: number];
   kind: SpawnKind;
+  /** Library flag id for a nation that is not named after a state (e.g. 'aq'); otherwise the flag is found by name. */
+  flag?: string;
 }
 
 /** Where the terrain grid of a map comes from. */

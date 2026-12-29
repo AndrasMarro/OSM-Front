@@ -197,6 +197,19 @@ function catalogue(bbox: BBox, maxTier: number): SpawnPoint[] {
 /** Every catalogued nation and great tribe inside a box - the spawn points of a custom map. */
 export const spawnsIn = (bbox: BBox): SpawnPoint[] => catalogue(bbox, 3);
 
+/** The territorial claims on Antarctica, as nations of the world map; they fly the Antarctic flag. Points lie inland on the ice sheet. */
+const ANTARCTIC_CLAIMS: SpawnPoint[] = (
+  [
+    ['Königin-Maud-Land', 10, -75],
+    ['Australisches Antarktis-Territorium', 95, -77],
+    ['Adélieland', 140, -72],
+    ['Ross-Gebiet', 160, -80],
+    ['Marie-Byrd-Land', -125, -79],
+    ['Antártica Chilena', -75, -79],
+    ['Britisches Antarktis-Territorium', -62, -73],
+  ] as [string, number, number][]
+).map((e) => ({ ...spawn('nation')(e), flag: 'aq' }));
+
 const nations = (...list: [string, number, number][]): SpawnPoint[] => list.map(spawn('nation'));
 const elites = (...list: [string, number, number][]): SpawnPoint[] => list.map(spawn('eliteTribe'));
 
@@ -230,7 +243,7 @@ const SOUTH_AMERICA: BBox = [-92, -57, -33, 13.5];
 const BALKANS: BBox = [13, 34.5, 30.5, 48.5];
 
 export const PRESETS: MapPackDefinition[] = [
-  preset('World', 'Welt', WORLD, [0, 6], 1024, catalogue(WORLD, 1), 70),
+  preset('World', 'Welt', WORLD, [0, 6], 1024, [...catalogue(WORLD, 1), ...ANTARCTIC_CLAIMS], 70),
   preset(
     'Europe',
     'Europa',

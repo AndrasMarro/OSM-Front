@@ -10,7 +10,7 @@ const wikimedia = import.meta.glob<string>('/src/assets/flags/*.{svg,webp,png}',
 // Only the flags the presets use are bundled.
 // prettier-ignore
 const modern = import.meta.glob<string>(
-  '/node_modules/flag-icons/flags/4x3/{de,at,ch,fr,it,gb,us,cn,ru,tr,br,jp,es,pl,ua,se,pt,ie,nl,be,cz,hu,ro,bg,gr,rs,hr,no,fi,dk,by,lt,lv,ee,sk,is,ba,al,mk,me,xk,si,md,in,mn,kz,ir,sa,pk,id,th,kr,kp,iq,af,vn,ph,mm,bd,uz,my,il,sy,np,lk,eg,ng,za,et,cd,dz,ma,ke,tz,ao,sd,ly,ml,gh,mg,sn,ca,mx,ar,co,pe,cl,ve,cu,bo,ec,py,uy,gt,ni,pa,do,gl,au,nz,pg}.svg',
+  '/node_modules/flag-icons/flags/4x3/{de,at,ch,fr,it,gb,us,cn,ru,tr,br,jp,es,pl,ua,se,pt,ie,nl,be,cz,hu,ro,bg,gr,rs,hr,no,fi,dk,by,lt,lv,ee,sk,is,ba,al,mk,me,xk,si,md,in,mn,kz,ir,sa,pk,id,th,kr,kp,iq,af,vn,ph,mm,bd,uz,my,il,sy,np,lk,eg,ng,za,et,cd,dz,ma,ke,tz,ao,sd,ly,ml,gh,mg,sn,ca,mx,ar,co,pe,cl,ve,cu,bo,ec,py,uy,gt,ni,pa,do,gl,au,nz,pg,aq}.svg',
   { query: '?url', import: 'default', eager: true },
 );
 
