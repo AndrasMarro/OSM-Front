@@ -78,7 +78,8 @@ Datumsgrenze kreuzen, werden entfaltet bzw. dort geteilt (keine Linien quer übe
 
 **Weltstädte (`src/core/maps/cities.ts`):** 837 echte Städte aus GeoNames (CC BY 4.0) mit deutschen Namen, wo
 gebräuchlich, und einer Stufe: 1 Weltmetropole, 2 Großstadt, 3 Regionalstadt. `createGame` legt die Städte jeder
-Karte als Zellen in `Game.cities` ab.
+Karte als Zellen in `Game.cities` ab. `CAPITALS` nennt die 169 Hauptstädte darunter; einige fehlen, weil im Katalog ein größerer
+Nachbar für sie steht (z. B. Manila, Islamabad).
 
 **Custom Maps:** Das Kartenformat ist ein standardisiertes JSON-/Binär-Schema (`MapPackDefinition`). Eigene
 Regionen (per OSM-Bounding-Box-Generator) oder von Spielern gezeichnete/importierte Karten (PNG-Heightmap bzw.
@@ -266,13 +267,16 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
   `canBuild()` zustimmt, sonst rot mit Grund am Cursor. Bei der Stadt (`1`) pulsieren Marker an allen noch freien
   echten Städten, und der Hinweis nennt den Standort-Bonus („Standort-Bonus: Izmir (+30 % Wachstum, +15 % Gold)“).
 - **Titelbildschirm (`TitleScreen.svelte`):** Logo, Banner der eigenen Nation (öffnet den Nations-Dialog), zwei gleich große
-  Kacheln für die beiden Spiele („Feldzug“, „Provinzen“) mit gerenderten Dioramen, darunter Mehrspieler, Tutorial und Patch Notes; Konto unten. Alles Weitere liegt eine Ebene tiefer.
+  Kacheln für die beiden Spiele („Feldzug“, „Provinzen“, Texte und Bilder in `ui/games.ts`) mit gerenderten Dioramen. Die Kacheln
+  wählen nur aus (`chooseGame`, native Radios), der Knopf darunter öffnet die Vorbereitung (`openSetup`); deren Kopf (`SetupHeader.svelte`)
+  zeigt dasselbe Bild auf demselben Grund. Darunter Mehrspieler, Tutorial und Patch Notes; Konto unten. Alles Weitere liegt eine Ebene tiefer.
 - **Patch Notes (`PatchNotesDialog.svelte`, `ui/changelog.ts`):** `CHANGELOG.md` ist die einzige Quelle, als Text eingebunden und
   zerlegt (`parseChangelog`). Ein Punkt `- **Kopf:** Text` bekommt eine Überschrift, `- **Behoben:**` wird ein eigener Abschnitt; das
   Symbol folgt aus Stichwörtern. „neu“ steht am Eintrag, bis die neueste Version geöffnet wurde (`osm-front:seen-version`).
 - **Kartenstart (`main.ts` `showMap`, `basemap.ts` `staffMap`):** Der Kartenstil wird umgefärbt und eingedeutscht, bevor MapLibre ihn
   bekommt (`transformStyle`). Die Kamera steht von Anfang an auf der gewählten Karte; sichtbar wird `#map` erst, wenn Grenzen und
   Abdunklung liegen und MapLibre `idle` meldet, spätestens nach 6 s. `mapReady` wartet nur noch auf `style.load`, nicht auf Kacheln.
+  Ändert sich im Menü die Fenstergröße, rückt `frameSelected` die gewählte Karte wieder in den freien Bereich.
 - **Provinzen einrichten (`BoardSetup.svelte`):** eine Seite statt vier Schritte: Spielregeln mit Figuren, Spielbrett (Karte), Gegner,
   Siegziel. Die Kartenauswahl (`MapPicker.svelte`) teilen sich beide Spiele. `body.board` tauscht die Farb-Tokens gegen Holz und
   Papier, im Setup und im laufenden Provinzen-Spiel (`ui.board`).
@@ -904,7 +908,9 @@ Bekannte Grenzen nach Version 1.7:
       Wachstum je Punkt über 1. Gemessen auf der Karte „Deutsches Reich 1942“ mit 6 Seeds: nach 3 Minuten immer Platz 1–3
       (ohne den Wachstumsbonus Platz 3–6), nach 6 Minuten offen.
 - [x] **Startmarken** (`src/render/starts.ts`): Nationen und echte Städte als MapLibre-Ebenen mit Kollisionsprüfung, im Setup
-      aus dem Pack, in der Startphase aus dem Spiel. Solange sie zu sehen sind, blendet `hideCityLabels` die Ortsnamen der Grundkarte aus.
+      aus dem Pack, in der Startphase aus dem Spiel. Seit 1.12.1 nennt die Karte nur Hauptstädte, ab Zoom 3 und leise; andere Städte
+      sind nur in der Startphase zu sehen, als Punkte. `markBasemap` blendet so lange die Ortsnamen der Grundkarte und die Ländernamen
+      der markierten Nationen aus; `paintLabels` ist die einzige Stelle, die diese Deckkraft setzt.
 - [x] **Zoom-Grenze:** `limitZoom` setzt sie je Karte und Fenstergröße; `transformConstrain` ersetzt die eingebaute Grenze
       von MapLibre und muss sie deshalb selbst einhalten (`onWorld`).
 - [x] **Firefox-Flaggen:** SVGs nur mit `viewBox` bekommen vor dem Zeichnen eine feste Größe (`drawable` in `src/render/flag.ts`).
@@ -947,6 +953,16 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       Provinzen auf Europa, Welt und Mars, Angriff und Verteidigung, Sieg und Niederlage, 375 px Breite, reduzierte Bewegung,
       danach ein Feldzug ohne Reste vom Brett; je Spiel zwei Tabs mit gleichem Spielstand, 0 Konsolenfehler.
       Nicht geprüft: das Brett über die alte Raster-Ebene (`osm-front:raster-territory`), echte Handys.
+
+### Version 1.12.1 – Klare Spielwahl, ruhige Karte (abgeschlossen)
+
+- [x] **Spielwahl:** Auswählen und Einrichten sind getrennt, Kachel und Kopf der Vorbereitung sehen gleich aus.
+- [x] **Karte springt nicht:** Die Drift-Animation im Setup ist weg (sie begann mit Skalierung 1,06 und 73 px Versatz). Gemessen: Wien
+      liegt im Startmenü, in beiden Vorbereitungen und nach dem Zurückgehen auf demselben Pixel; nach 2000 → 1184 px Fensterbreite
+      liegt Europa bei x = 600–1089 statt 439–1242 (frei sind 520–1184).
+- [x] **Nur Hauptstädte**, siehe Startmarken (1.11).
+- [x] Geprüft: 300 Vitest-Tests; im Browser Startmenü und beide Vorbereitungen bei 1600 und 375 px, Balkan, Schweiz, Römisches Reich,
+      Startwahl und laufendes Spiel auf Europa, Sicht des Gasts; je Spiel zwei Tabs mit gleichem Spielstand, 0 Konsolenfehler.
 
 Bekannte Grenzen: siehe `docs/TODO.md`.
 

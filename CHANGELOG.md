@@ -2,6 +2,17 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.12.1] – 2026-12-30 · Klare Spielwahl, ruhige Karte
+
+- **Erst wählen, dann einrichten:** Im Startmenü markierst du „Feldzug“ oder „Provinzen“, erst der Knopf darunter öffnet die
+  Vorbereitung. Dort steht oben immer Bild und Name des Spiels, und auch der Startknopf nennt es.
+- **Weniger Namen auf der Karte:** Vor dem Spiel zeigt die Karte nur noch Hauptstädte, klein und erst beim Hineinzoomen. Bei
+  der Wahl des Startgebiets bleiben die anderen Städte als gelbe Punkte ohne Namen.
+- **Behoben:**
+  - Beim Öffnen der Vorbereitung sprang die Karte ein Stück zur Seite und wurde größer.
+  - Wurde das Fenster kleiner oder größer, rutschte die gewählte Karte hinter das Menü oder aus dem Bild.
+  - Manche Ländernamen standen doppelt auf der Karte.
+
 ## [1.12.0] – 2026-12-30 · Friedliche Stämme, flüssige Front, Provinzen als Brettspiel
 
 - **Viele kleine Stämme:** Auf jeder Karte leben jetzt fünfmal so viele. Sie greifen nicht an, breiten sich nicht aus und

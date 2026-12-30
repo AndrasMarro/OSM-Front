@@ -55,6 +55,17 @@ body.board {
   --land: #efe0bd;
   color: var(--text);
 }
+/* Each game on its own ground, on its title tile and on the band of its setup: the plotting table and the wooden board. */
+.games .main,
+.band.main {
+  --ground: #1f434d;
+  --edge: #4f7a86;
+}
+.games .provinces,
+.band.provinces {
+  --ground: #4a2f1d;
+  --edge: #8a6440;
+}
 /* A playing piece: neutral white renderings (scripts/blender) in the colour of a nation. */
 .piece {
   background: var(--art) center / contain no-repeat var(--tint, #c8402a);

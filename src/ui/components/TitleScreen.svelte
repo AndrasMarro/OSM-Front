@@ -1,8 +1,7 @@
 <script lang="ts">
-  import board from '../../assets/3d/board.webp';
-  import campaign from '../../assets/3d/campaign.webp';
   import { doctrineRegistry } from '../../core/nation';
   import { releases } from '../changelog';
+  import { GAMES } from '../games';
   import { DOCTRINE_ICON } from '../icons';
   import { actions, ui, type GameKind } from '../store.svelte';
   import FlagView from './FlagView.svelte';
@@ -11,18 +10,15 @@
   /** The first screen: the game's name, the player's banner and the big choices. Everything else is one level down. */
   const profile = $derived(ui.profile);
   const guest = $derived(ui.room !== null && !ui.lobby?.isHost);
-  // The two games side by side. A guest sees which one the host has set up.
-  const game = (kind: GameKind, name: string, alone: string, picture: string) => ({
-    kind,
-    name,
-    picture,
-    hint: ui.room === null ? alone : !guest ? `Für Raum ${ui.room} einrichten` : ui.game === kind ? 'Vom Host gewählt – ansehen' : 'Der Host hat das andere Spiel gewählt',
-    disabled: guest && ui.game !== kind,
-  });
-  const games = $derived([
-    game('main', 'Feldzug', 'Echtzeit-Krieg um jedes Feld, mit Städten, Flotten und Raketen', campaign),
-    game('provinces', 'Provinzen', 'Brettspiel mit Figuren, Würfeln und Großregionen', board),
-  ]);
+  // The two games side by side: picking one only selects it. A guest sees which one the host has set up.
+  const games = $derived(
+    (['main', 'provinces'] as const).map((kind) => ({
+      ...GAMES[kind],
+      kind,
+      hint: ui.room === null ? GAMES[kind].tagline : !guest ? `Für Raum ${ui.room} einrichten` : ui.game === kind ? 'Vom Host gewählt' : 'Der Host hat das andere Spiel gewählt',
+      disabled: guest && ui.game !== kind,
+    })),
+  );
   // Whether this browser has opened the patch notes of the newest release.
   const newest = releases[0];
   const SEEN_KEY = 'osm-front:seen-version';
@@ -69,14 +65,18 @@
         </span>
       </button>
 
-      <nav class="games" aria-label="Spiel wählen">
+      <fieldset class="games">
+        <legend>Spiel wählen</legend>
         {#each games as g (g.kind)}
-          <button type="button" class={g.kind} disabled={g.disabled} onclick={() => actions.openSetup(g.kind)}>
+          <label class={g.kind} class:disabled={g.disabled}>
+            <input type="radio" name="game" value={g.kind} checked={ui.game === g.kind} disabled={g.disabled} onchange={() => actions.chooseGame(g.kind)} />
             <img src={g.picture} alt="" width="600" height="440" />
+            {#if ui.game === g.kind}<span class="picked"><Icon name="check" /> Gewählt</span>{/if}
             <span class="text"><strong>{g.name}</strong><small>{g.hint}</small></span>
-          </button>
+          </label>
         {/each}
-      </nav>
+      </fieldset>
+      <button type="button" class="primary enter" onclick={() => actions.openSetup()}>{GAMES[ui.game].name} {guest ? 'ansehen' : 'einrichten'} <Icon name="arrow_forward" /></button>
       <nav class="menu" aria-label="Weitere Einträge">
         {#each entries as e (e.label)}
           <button type="button" disabled={e.disabled} onclick={e.act}>
@@ -125,7 +125,7 @@
     gap: 24px;
     width: var(--column);
     box-sizing: border-box;
-    padding: 40px 32px 20px;
+    padding: 40px 24px 20px;
     overflow-y: auto;
     border-right: 1px solid var(--line);
     background: var(--panel);
@@ -175,35 +175,70 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
-    margin-bottom: 12px;
+    min-width: 0;
+    margin: 0 0 12px;
+    padding: 0;
+    border: 0;
   }
-  /* Each game on its own ground: the plotting table and the wooden board. */
-  .games button {
-    --ground: #1f434d;
-    --edge: #4f7a86;
+  legend,
+  .games input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* The ground of each game: style.css. */
+  .games label {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-width: 0;
     padding: 12px 12px 16px;
-    border-color: var(--edge);
+    border: 2px solid var(--edge);
     border-radius: var(--radius-l);
     background: var(--ground);
-    text-align: left;
+    cursor: pointer;
   }
-  .games .provinces {
-    --ground: #4a2f1d;
-    --edge: #8a6440;
+  .games label:hover:not(.disabled) {
+    border-color: var(--muted);
   }
-  .games button:hover:not(:disabled) {
+  .games label:has(:checked) {
     border-color: var(--paper);
-    background: var(--ground);
+  }
+  .games label:has(:focus-visible) {
+    outline: 2px solid var(--paper);
+    outline-offset: 2px;
+  }
+  .games label.disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .picked {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px 2px 6px;
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 600;
   }
   .games img {
     width: 100%;
     height: auto;
     transition: transform 0.25s var(--ease);
   }
-  .games button:hover:not(:disabled) img {
+  .games label:not(:has(:checked)) img {
+    opacity: 0.55;
+  }
+  .games label:hover:not(.disabled) img {
     transform: translateY(-4px) scale(1.03);
   }
   .games .text {
@@ -217,6 +252,16 @@
     color: #d5d8cb;
     font-size: 1em;
     line-height: 1.35;
+  }
+  .enter {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    margin-bottom: 12px;
+    padding: 12px;
+    font: 700 1.4em var(--font-display);
   }
   .menu {
     display: grid;
@@ -297,7 +342,7 @@
       padding: 24px 18px 16px;
       border-right: 0;
     }
-    .games button {
+    .games label {
       padding: 8px 10px 14px;
     }
   }
@@ -305,7 +350,7 @@
     .games img {
       transition: none;
     }
-    .games button:hover:not(:disabled) img {
+    .games label:hover:not(.disabled) img {
       transform: none;
     }
   }

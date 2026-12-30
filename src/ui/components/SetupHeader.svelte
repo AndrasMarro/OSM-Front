@@ -1,0 +1,68 @@
+<script lang="ts">
+  import { GAMES } from '../games';
+  import { ui } from '../store.svelte';
+  import Icon from './Icon.svelte';
+
+  /** The top of both setups: the way back, and which game this is - looking like the tile picked on the title. */
+  const game = $derived(GAMES[ui.game]);
+</script>
+
+<header>
+  <div class="bar">
+    <button type="button" class="ghost back" onclick={() => (ui.screen = 'title')}><Icon name="arrow_back" size="1.4em" /> Spiel wählen</button>
+    {#if ui.room}<span class="room">Raum {ui.room}</span>{/if}
+  </div>
+  <div class="band {ui.game}">
+    <img src={game.picture} alt="" width="600" height="440" />
+    <div>
+      <h1>{game.name}</h1>
+      <p>{game.tagline}</p>
+    </div>
+  </div>
+</header>
+
+<style>
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .back {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    margin-left: -8px;
+    padding: 0 8px;
+  }
+  .room {
+    margin-left: auto;
+    color: var(--muted);
+  }
+  .band {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 6px;
+    padding: 8px 12px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-l);
+    background: var(--ground);
+  }
+  .band img {
+    flex: none;
+    width: 96px;
+    height: auto;
+  }
+  h1 {
+    margin: 0;
+    font-size: 2em;
+    line-height: 1.1;
+  }
+  p {
+    margin: 2px 0 0;
+    color: #d5d8cb;
+    line-height: 1.35;
+  }
+</style>

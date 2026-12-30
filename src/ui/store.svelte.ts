@@ -271,8 +271,10 @@ export const locked = () => ui.busy || (ui.room !== null && !ui.lobby?.isHost);
 export const actions = {
   play: () => {},
   tutorial: () => {},
-  /** Shows the setup of one of the two games. */
-  openSetup: (_game: GameKind) => {},
+  /** Picks one of the two games on the title screen; the screen stays. */
+  chooseGame: (_game: GameKind) => {},
+  /** Shows the setup of the chosen game. */
+  openSetup: () => {},
   selectMap: (_id: string) => {},
   /** Shows where the first `count` nations of the selected map start, and its cities; 0 clears the marks. */
   markStarts: (_count: number) => {},

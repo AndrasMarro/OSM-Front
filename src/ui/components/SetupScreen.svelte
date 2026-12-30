@@ -8,6 +8,7 @@
   import DifficultyIcon from './DifficultyIcon.svelte';
   import Icon from './Icon.svelte';
   import MapPicker from './MapPicker.svelte';
+  import SetupHeader from './SetupHeader.svelte';
   import Toggle from './Toggle.svelte';
 
   /**
@@ -64,7 +65,7 @@
   const guest = $derived(ui.room !== null && !ui.lobby?.isHost);
   const toggle = (id: string) => setRule({ disabled: ui.rules.disabled.includes(id) ? ui.rules.disabled.filter((d) => d !== id) : [...ui.rules.disabled, id] });
   const index = $derived(STEPS.findIndex(([s]) => s === step));
-  const playLabel = $derived(ui.room === null ? 'Spiel starten' : ui.lobby?.isHost ? 'Spiel für alle starten' : 'Warte auf den Host');
+  const playLabel = $derived(ui.room === null ? 'Feldzug starten' : ui.lobby?.isHost ? 'Feldzug für alle starten' : 'Warte auf den Host');
   const level = $derived(LEVELS.find(([l]) => l === currentDifficulty())![1]);
   const victory = $derived(ui.rules.victoryPct ?? 80);
   const pct = (v: number) => `${v} %`;
@@ -79,11 +80,7 @@
 
 <div class="setup">
   <aside class="panel">
-    <header>
-      <button type="button" class="ghost back" onclick={() => (ui.screen = 'title')} aria-label="Zurück zum Hauptmenü"><Icon name="arrow_back" size="1.4em" /></button>
-      <h1>Feldzug</h1>
-      {#if ui.room}<span class="room">Raum {ui.room}</span>{/if}
-    </header>
+    <SetupHeader />
 
     <nav class="steps" aria-label="Schritte">
       {#each STEPS as [s, label, ic], i (s)}
@@ -226,24 +223,11 @@
     width: var(--column);
     height: 100%;
     box-sizing: border-box;
-    padding: 18px 22px 16px;
-    border-right: 1px solid var(--line);
+    padding: 18px 24px 16px;
+    border-width: 0 1px 0 0;
+    border-radius: 0;
     background: var(--panel);
     pointer-events: auto;
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  h1 {
-    margin: 0;
-    font-size: 2em;
-  }
-  .back {
-    width: 40px;
-    height: 40px;
-    padding: 0;
   }
   .steps {
     display: grid;
@@ -263,10 +247,6 @@
     border: 0;
     background: transparent;
     font: 700 1.15em var(--font-display);
-  }
-  .room {
-    margin-left: auto;
-    color: var(--muted);
   }
   .note {
     display: flex;

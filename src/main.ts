@@ -858,8 +858,10 @@ Object.assign(actions, {
     void startMap(pack, 'easy');
   },
   markStarts: (count: number) => void markStarts(count),
-  openSetup: (game: GameKind) => {
+  openSetup: () => {
     ui.screen = 'setup';
+  },
+  chooseGame: (game: GameKind) => {
     if (ui.game === game || isGuest()) return;
     ui.game = game;
     publishSettings();
@@ -986,7 +988,7 @@ function renderLobby(): void {
     players: [{ id: self, nation, host: self === host, self: true }, ...[...lobby.roster].map(([id, p]) => ({ id, nation: p.nation, host: id === host, self: false }))],
     isHost: lobby.isHost,
     status: lobby.isHost
-      ? `Du bist Host (${lobby.roster.size + 1} im Raum): Schließe dieses Fenster, wähle Karte, Schwierigkeit und Gegner und drücke „Spiel für alle starten“.`
+      ? `Du bist Host (${lobby.roster.size + 1} im Raum): Schließe dieses Fenster, wähle Karte, Schwierigkeit und Gegner und starte das Spiel für alle.`
       : host
         ? 'Der Host wählt Karte, Schwierigkeit und Gegner. Es geht los, sobald er startet.'
         : 'Warte auf den Host …',

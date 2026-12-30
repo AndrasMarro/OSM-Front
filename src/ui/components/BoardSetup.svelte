@@ -1,5 +1,4 @@
 <script lang="ts">
-  import board from '../../assets/3d/board.webp';
   import cavalry from '../../assets/3d/cavalry.webp';
   import dice from '../../assets/3d/dice.webp';
   import infantry from '../../assets/3d/infantry.webp';
@@ -7,6 +6,7 @@
   import { actions, currentMapId, defaultProvinces, locked, maxOptions, optionsFor, playersFor, storeProvinces, ui } from '../store.svelte';
   import Icon from './Icon.svelte';
   import MapPicker from './MapPicker.svelte';
+  import SetupHeader from './SetupHeader.svelte';
 
   /**
    * Setting up the province game: one page like the lid of a board game's box - how to play, the board, the players,
@@ -23,7 +23,7 @@
   const most = $derived(pack ? maxOptions(pack).nations : 1);
   const isLocked = $derived(locked());
   const guest = $derived(ui.room !== null && !ui.lobby?.isHost);
-  const playLabel = $derived(ui.room === null ? 'Spiel starten' : ui.lobby?.isHost ? 'Spiel für alle starten' : 'Warte auf den Host');
+  const playLabel = $derived(ui.room === null ? 'Provinzen starten' : ui.lobby?.isHost ? 'Provinzen für alle starten' : 'Warte auf den Host');
   let choosing = $state(false);
 
   const save = () => {
@@ -48,14 +48,9 @@
 
 <div class="setup">
   <aside class="panel">
-    <header>
-      <button type="button" class="ghost back" onclick={() => (ui.screen = 'title')} aria-label="Zurück zum Hauptmenü"><Icon name="arrow_back" size="1.4em" /></button>
-      <h1>Provinzen</h1>
-      {#if ui.room}<span class="room">Raum {ui.room}</span>{/if}
-    </header>
+    <SetupHeader />
 
     <div class="content">
-      <img class="lid" src={board} alt="" width="600" height="440" />
       {#if guest}<p class="note"><Icon name="info" /> Vom Host festgelegt: Karte, Gegner und Siegziel.</p>{/if}
 
       <h2>So wird gespielt</h2>
@@ -124,40 +119,17 @@
     width: var(--column);
     height: 100%;
     box-sizing: border-box;
-    padding: 18px 22px 16px;
-    border-right: 1px solid var(--line);
+    padding: 18px 24px 16px;
+    border-width: 0 1px 0 0;
+    border-radius: 0;
     background: var(--panel);
     pointer-events: auto;
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  h1 {
-    margin: 0;
-    font-size: 2em;
-  }
-  .back {
-    width: 40px;
-    height: 40px;
-    padding: 0;
-  }
-  .room {
-    margin-left: auto;
-    color: var(--muted);
   }
   .content {
     flex: 1;
     min-height: 0;
     padding-right: 4px;
     overflow-y: auto;
-  }
-  .lid {
-    display: block;
-    width: min(100%, 340px);
-    height: auto;
-    margin: 0 auto;
   }
   .note {
     display: flex;
