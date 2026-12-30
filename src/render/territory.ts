@@ -47,6 +47,10 @@ const FALLOUT_TINT = pack(150, 215, 40, 150);
 /** Free land a missile has burnt: charred, with ash flecks, until somebody takes it. */
 const SCORCHED_TINT = pack(52, 40, 34, 175);
 const ASH_TINT = pack(96, 84, 74, 175);
+/** How long a cell that changed hands keeps glowing in the smooth layer; the glide is never longer than this. */
+const GLOW_MS = 600;
+/** `born` of a cell that has not flipped: far enough back to count as settled. */
+const SETTLED = -1e9;
 
 /**
  * Paints the ownership grid into a canvas with one pixel per cell. MapLibre
@@ -88,6 +92,17 @@ export class TerritoryPainter {
   private rate = 0;
   private carry = 0;
   private revealedAt = 0;
+  /** Per cell, for the gliding front: the pixel and owner shown before its last flip, and when that was (`clock` ms). */
+  private readonly prevPixelData: Uint32Array;
+  /** The previous pixels as bytes (RGBA), for the WebGL texture. */
+  readonly prevBytes: Uint8Array;
+  private readonly prevOwnerData: Uint16Array;
+  private readonly bornData: Float32Array;
+  private readonly created = performance.now();
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
+  private flippedAt = SETTLED;
+  /** True from a reveal until one frame after its glow has run out. */
+  private glowing = false;
 
   constructor(width: number, height: number) {
     this.canvas.width = width;
@@ -96,11 +111,37 @@ export class TerritoryPainter {
     this.image = this.ctx.createImageData(width, height);
     this.pixels = new Uint32Array(this.image.data.buffer);
     this.bytes = new Uint8Array(this.image.data.buffer);
+    this.prevPixelData = new Uint32Array(width * height);
+    this.prevBytes = new Uint8Array(this.prevPixelData.buffer);
+    this.prevOwnerData = new Uint16Array(width * height);
+    this.bornData = new Float32Array(width * height).fill(SETTLED);
   }
 
   /** The owners as shown on screen (what the pixels were painted from). */
   get owners(): Uint16Array {
     return this.shown;
+  }
+
+  get prevOwners(): Uint16Array {
+    return this.prevOwnerData;
+  }
+
+  get born(): Float32Array {
+    return this.bornData;
+  }
+
+  /** Milliseconds since the painter was created: the time base of `born`. */
+  get clock(): number {
+    return performance.now() - this.created;
+  }
+
+  /** How long a flipped cell takes to glide in; 0 = flip at once (reduced motion). */
+  get glideMs(): number {
+    return this.calm.matches ? 0 : Math.min(600, Math.max(60, 2.5 * this.tickMs));
+  }
+
+  get glowMs(): number {
+    return this.calm.matches ? 0 : GLOW_MS;
   }
 
   /** Switches between the raster fallback (canvas mirror, border colours in cells) and the smooth WebGL layer. */
@@ -157,27 +198,36 @@ export class TerritoryPainter {
   /**
    * Brings the canvas up to date with the game. Only the box in which cells
    * changed hands is repainted; the whole grid when a faction is new, and
-   * every ten seconds so that expired fallout fades. Returns false if there
-   * was nothing to do.
+   * every ten seconds so that expired fallout fades. Cells still waiting to
+   * show stay queued either way. Returns false if there was nothing to do.
    */
   paint(game: Game): boolean {
     const { owner, width: w, height: h, factions, tick } = game;
     const box = game.takeChanges();
     let full = tick - this.fullAt >= FULL_REPAINT_TICKS;
     if (this.border.length !== factions.length || this.shown.length !== owner.length) {
+      // Only the first paint (or a new grid) takes the owners over as they are.
+      if (this.shown.length !== owner.length) {
+        this.shown = owner.slice();
+        this.queued = new Uint8Array(owner.length);
+        this.pendingLen = 0;
+        this.pendingAt = 0;
+      }
       this.buildPalette(factions);
       full = true;
     }
     if (!full && !box) return false;
-    if (full) {
-      this.fullAt = tick;
-      this.shown = owner.slice();
-      this.queued = new Uint8Array(owner.length);
-      this.pendingLen = 0;
-      this.pendingAt = 0;
-      this.drawRect(game, 0, 0, w - 1, h - 1);
-      return true;
-    }
+    if (full) this.fullAt = tick;
+    if (box) this.queue(game, box);
+    // Fallout and the like in the box show at once; owner flips come in over the next frames.
+    if (full) this.drawRect(game, 0, 0, w - 1, h - 1);
+    else this.drawRect(game, Math.max(0, box![0] - 1), Math.max(0, box![1] - 1), Math.min(w - 1, box![2] + 1), Math.min(h - 1, box![3] + 1));
+    return true;
+  }
+
+  /** Puts the cells of the box that differ from what is shown into the queue. */
+  private queue(game: Game, box: NonNullable<ReturnType<Game['takeChanges']>>): void {
+    const { owner, width: w } = game;
     // What is still queued stays queued: it is spread over the next tick together with the new cells,
     // so the backlog never lags more than about one tick.
     const { shown, queued } = this;
@@ -187,8 +237,8 @@ export class TerritoryPainter {
       this.pendingAt = 0;
     }
     const first = this.pendingLen;
-    for (let y = box![1]; y <= box![3]; y++) {
-      for (let x = box![0], i = y * w + x; x <= box![2]; x++, i++) {
+    for (let y = box[1]; y <= box[3]; y++) {
+      for (let x = box[0], i = y * w + x; x <= box[2]; x++, i++) {
         if (shown[i] === owner[i] || queued[i]) continue;
         if (this.pendingLen === this.pending.length) {
           const bigger = new Int32Array(Math.max(1024, this.pending.length * 2));
@@ -210,21 +260,28 @@ export class TerritoryPainter {
     this.rate = this.pendingLen / this.tickMs;
     this.revealedAt = performance.now();
     this.carry = 0;
-    // Fallout and the like in the box show at once; owner flips come in over the next frames.
-    this.drawRect(game, Math.max(0, box![0] - 1), Math.max(0, box![1] - 1), Math.min(w - 1, box![2] + 1), Math.min(h - 1, box![3] + 1));
-    return true;
   }
 
-  /** Called every frame: shows the share of the queue that is due. True if pixels changed. */
+  /**
+   * Called every frame: shows the share of the queue that is due. True if the map needs a new frame: pixels changed,
+   * or (smooth layer only) cells are still gliding or glowing.
+   */
   advance(game: Game): boolean {
-    if (this.pendingAt >= this.pendingLen) return false;
-    const now = performance.now();
-    this.carry += (now - this.revealedAt) * this.rate;
-    this.revealedAt = now;
-    const count = Math.min(this.pendingLen - this.pendingAt, Math.floor(this.carry));
-    if (count <= 0) return false;
-    this.carry -= count;
-    this.reveal(game, count);
+    let changed = false;
+    if (this.pendingAt < this.pendingLen) {
+      const now = performance.now();
+      this.carry += (now - this.revealedAt) * this.rate;
+      this.revealedAt = now;
+      const count = Math.min(this.pendingLen - this.pendingAt, Math.floor(this.carry));
+      if (count > 0) {
+        this.carry -= count;
+        this.reveal(game, count);
+        changed = true;
+      }
+    }
+    if (this.mirror || !this.glowing) return changed;
+    // One frame past the end, so the last one drawn is the settled picture.
+    this.glowing = this.clock - this.flippedAt < this.glowMs;
     return true;
   }
 
@@ -233,8 +290,17 @@ export class TerritoryPainter {
     const { owner, width: w, height: h } = game;
     const end = Math.min(this.pendingLen, this.pendingAt + count);
     let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    const now = this.clock;
+    this.flippedAt = now;
+    this.glowing = this.glowMs > 0;
     for (let k = this.pendingAt; k < end; k++) {
       const i = this.pending[k];
+      // Remember what is on screen now, before the loop below paints over it.
+      if (this.shown[i] !== owner[i]) {
+        this.prevPixelData[i] = this.pixels[i];
+        this.prevOwnerData[i] = this.shown[i];
+        this.bornData[i] = now;
+      }
       this.shown[i] = owner[i];
       this.queued[i] = 0;
       const x = i % w, y = (i - x) / w;
