@@ -51,6 +51,9 @@ export interface ProvinceMap {
   regions: Region[];
 }
 
+/** One throw of a battle: the attacker's up to three dice and the defender's up to two, highest first. */
+export type Throw = [attacker: number[], defender: number[]];
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const sq = (v: number) => v * v;
 
@@ -309,18 +312,20 @@ export function syncTroops(g: Game): void {
 
 export const roundTicksLeft = (g: Game): number => ROUND_TICKS - (g.tick % ROUND_TICKS);
 
-/** Every ROUND_TICKS: max(3, a third of the provinces) plus the bonus of each fully held region goes to the reserve. */
+/** What faction `id` gets next round as things stand: max(3, a third of its provinces) plus the bonus of each region it holds whole. */
+export function reinforcement(g: Game, id: number): number {
+  const { provinces, regions } = g.provinces!;
+  let held = 0;
+  for (const p of provinces) if (p.owner === id) held++;
+  let n = Math.max(3, Math.floor(held / 3));
+  for (const r of regions) if (r.provinces.every((p) => provinces[p].owner === id)) n += r.bonus;
+  return n;
+}
+
+/** Every ROUND_TICKS the reinforcements go to the reserves. */
 export function reinforce(g: Game): void {
   if (g.tick % ROUND_TICKS !== 0) return;
-  const { provinces, regions } = g.provinces!;
-  const held = new Array<number>(g.factions.length).fill(0);
-  const bonus = new Array<number>(g.factions.length).fill(0);
-  for (const p of provinces) held[p.owner]++;
-  for (const r of regions) {
-    const o = provinces[r.provinces[0]].owner;
-    if (o && r.provinces.every((id) => provinces[id].owner === o)) bonus[o] += r.bonus;
-  }
-  for (const f of g.factions) if (f.alive && f.id) f.reserve += Math.max(3, Math.floor(held[f.id] / 3)) + bonus[f.id];
+  for (const f of g.factions) if (f.alive && f.id) f.reserve += reinforcement(g, f.id);
 }
 
 // --- commands ------------------------------------------------------------
@@ -345,17 +350,19 @@ export function place(g: Game, f: Faction, province: number, amount: number): Or
 }
 
 /** One side of a dice battle: the troops left of both after fighting until one is wiped out. */
-function dice(g: Game, att: number, def: number): [att: number, def: number] {
+function dice(g: Game, att: number, def: number): { att: number; def: number; rolls: Throw[] } {
+  const rolls: Throw[] = [];
   const roll = (k: number) => Array.from({ length: k }, () => 1 + Math.floor(g.rng() * 6)).sort((a, b) => b - a);
   while (att > 0 && def > 0) {
     const a = roll(Math.min(3, att));
     const d = roll(Math.min(2, def));
+    rolls.push([a, d]);
     for (let i = 0; i < Math.min(a.length, d.length); i++) {
       if (a[i] > d[i]) def--;
       else att--; // ties go to the defender
     }
   }
-  return [att, def];
+  return { att, def, rolls };
 }
 
 export function strike(g: Game, f: Faction, from: number, to: number, percent: number): OrderResult {
@@ -367,9 +374,10 @@ export function strike(g: Game, f: Faction, from: number, to: number, percent: n
   if (!d || d.owner === f.id || !a.neighbors.includes(to) || !hostileTo(g, f.id, d.owner)) return 'target';
   const sent = troopsFor(a.troops, percent);
   const defenders = d.troops;
+  const against = d.owner;
   a.troops -= sent;
   if (d.owner) g.diplo.hostile(g, f.id, d.owner);
-  const [att, def] = dice(g, sent, defenders);
+  const { att, def, rolls } = dice(g, sent, defenders);
   if (def === 0) {
     d.troops = att;
     setProvinceOwner(g, d, f.id);
@@ -377,7 +385,7 @@ export function strike(g: Game, f: Faction, from: number, to: number, percent: n
     a.troops += att;
     d.troops = def;
   }
-  g.emit('battle', d.label, 0, { owner: f.id, attack: sent, defense: defenders, troops: att });
+  g.emit('battle', d.label, 0, { owner: f.id, against, attack: sent, defense: defenders, troops: att, rolls });
   return 'ok';
 }
 

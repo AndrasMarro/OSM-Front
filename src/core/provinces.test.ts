@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from './commands';
-import { DEFAULT_RULES, Game } from './game';
+import { DEFAULT_RULES, Game, NEUTRAL } from './game';
 import { setProvinceOwner, type Province } from './provinces';
 import { Terrain } from './terrain';
 import { at, human, run, world } from './testkit';
@@ -156,6 +156,31 @@ describe('provinces mode', () => {
     };
     expect(outcome()).toEqual(outcome());
     expect(outcome()[0]).toBe(true); // 29 against 12: wins
+  });
+
+  it('reports every throw of a battle: replaying the dice gives exactly the losses', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const g = world(60, 40, archipelago(), seed, rules);
+      const a = human(g, 5, 5, 'A');
+      const from = pm(g).provinces.find((p) => p.owner === a.id)!;
+      const target = pm(g).provinces[from.neighbors[0]];
+      from.troops = 15;
+      target.troops = 12;
+      expect(execute(g, a.id, { type: 'strike', from: from.id, to: target.id, percent: 100 })).toBe('ok');
+      const e = g.events.find((x) => x.type === 'battle')!;
+      expect(e.against).toBe(NEUTRAL);
+      let att = e.attack!;
+      let def = e.defense!;
+      for (const [x, y] of e.rolls!) {
+        expect(x).toHaveLength(Math.min(3, att));
+        expect(y).toHaveLength(Math.min(2, def));
+        for (const die of [...x, ...y]) expect(die >= 1 && die <= 6).toBe(true);
+        for (let i = 0; i < Math.min(x.length, y.length); i++) x[i] > y[i] ? def-- : att--;
+      }
+      expect(Math.min(att, def)).toBe(0);
+      expect(att).toBe(e.troops);
+      expect(def).toBe(target.owner === a.id ? 0 : target.troops);
+    }
   });
 
   it('a lost strike leaves the defenders standing and the attackers go home', () => {

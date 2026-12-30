@@ -5,7 +5,7 @@ import { loot, peaceful, rulesOf, type Faction, type FactionSpec } from './facti
 import { type Bonus, bonusOf } from './nation';
 import { mulberry32 } from './rng';
 import { CAPACITY, CONQUER_DELAY, DEFENSE_PCT, isLand, Terrain } from './terrain';
-import { buildProvinces, freeProvinceNear, reinforce, roundTicksLeft, setProvinceOwner, START_RESERVE, START_TROOPS, syncTroops, type ProvinceMap } from './provinces';
+import { buildProvinces, freeProvinceNear, reinforce, roundTicksLeft, setProvinceOwner, START_RESERVE, START_TROOPS, syncTroops, type ProvinceMap, type Throw } from './provinces';
 import { stepUnits, type Unit } from './units';
 
 export const TICKS_PER_SECOND = 10;
@@ -67,6 +67,10 @@ export interface GameEvent {
   /** 'conquest': `owner` took the last cell of faction `loser` and got `gold` as a prize (0 for nations). */
   loser?: number;
   gold?: number;
+  /** 'battle' only: whose province was struck (0 = neutral). */
+  against?: number;
+  /** 'battle' only: every throw in order, the attacker's and the defender's dice, highest first. */
+  rolls?: Throw[];
 }
 
 /** A front flooding from `attacker` into the territory of `target`. */
@@ -385,7 +389,7 @@ export class Game {
     return c[2] < 0 ? null : c;
   }
 
-  emit(type: GameEvent['type'], cell: number, radius: number, extra?: Partial<Pick<GameEvent, 'from' | 'owner' | 'troops' | 'attack' | 'defense' | 'loser' | 'gold'>>): void {
+  emit(type: GameEvent['type'], cell: number, radius: number, extra?: Partial<Pick<GameEvent, 'from' | 'owner' | 'troops' | 'attack' | 'defense' | 'loser' | 'gold' | 'against' | 'rolls'>>): void {
     const e: GameEvent = { type, cell, radius, tick: this.tick };
     if (extra) Object.assign(e, extra);
     // A failed landing leaves its numbers behind for the 'repelled' event the caller emits right after.
