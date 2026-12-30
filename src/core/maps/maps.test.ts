@@ -86,16 +86,16 @@ describe('createGame', () => {
   const proj = new GridProjection(pack.bbox, 256);
   const terrain = new Uint8Array(proj.width * proj.height).map((_, i) => (i % 5 === 0 ? Terrain.MOUNTAIN : Terrain.PLAINS));
 
-  it('spawns nations plus mostly standard and a few elite tribes', () => {
+  it('spawns nations plus mostly peaceful and very few elite tribes', () => {
     const g = createGame(pack, proj, terrain, 1);
     const nations = g.factions.filter((f) => f.type === 'AI_NATION');
     const tribes = g.factions.filter((f) => f.id > 0 && f.type === 'AI_TRIBE');
     const eliteShare = tribes.filter((f) => f.elite).length / tribes.length;
     expect(nations.length).toBeGreaterThan(20);
     expect(nations.some((f) => f.name === 'Deutschland')).toBe(true);
-    expect(tribes.length).toBeGreaterThan(30);
-    expect(eliteShare).toBeGreaterThanOrEqual(0.15);
-    expect(eliteShare).toBeLessThanOrEqual(0.2);
+    expect(tribes.length).toBeGreaterThan(200);
+    expect(eliteShare).toBeGreaterThanOrEqual(0.03);
+    expect(eliteShare).toBeLessThanOrEqual(0.08);
   });
 
   it('places exactly the chosen number of opponents, skipping capitals off the map', () => {

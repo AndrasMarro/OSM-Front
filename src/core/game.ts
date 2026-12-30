@@ -1,7 +1,7 @@
 import { decide } from './ai';
 import { refreshEconomy, type Building } from './buildings';
 import { Diplomacy, TRAITOR_DEFENSE_PCT } from './diplomacy';
-import { rulesOf, type Faction, type FactionSpec } from './faction';
+import { loot, peaceful, rulesOf, type Faction, type FactionSpec } from './faction';
 import { type Bonus, bonusOf } from './nation';
 import { mulberry32 } from './rng';
 import { CAPACITY, CONQUER_DELAY, DEFENSE_PCT, isLand, Terrain } from './terrain';
@@ -49,7 +49,7 @@ const strengthened = (bonus: Bonus, strength = 1): Bonus => ({ ...bonus, growthP
 
 /** Something worth showing: explosions, interceptions, landings. No effect on the simulation. */
 export interface GameEvent {
-  type: 'explosion' | 'nuke' | 'intercept' | 'landing' | 'repelled' | 'hit' | 'sunk' | 'captured' | 'battle' | 'capital';
+  type: 'explosion' | 'nuke' | 'intercept' | 'landing' | 'repelled' | 'hit' | 'sunk' | 'captured' | 'battle' | 'capital' | 'conquest';
   cell: number;
   radius: number;
   tick: number;
@@ -64,6 +64,9 @@ export interface GameEvent {
   /** 'battle' (provinces): `owner` struck with `attack` troops against `defense`; `troops` survived. 'capital': `owner` took the capital of the nation that fell. */
   /** 'repelled' only: the landing was called off because the shore now belongs to a treaty partner; `owner` is the lander. */
   aborted?: boolean;
+  /** 'conquest': `owner` took the last cell of faction `loser` and got `gold` as a prize (0 for nations). */
+  loser?: number;
+  gold?: number;
 }
 
 /** A front flooding from `attacker` into the territory of `target`. */
@@ -370,7 +373,7 @@ export class Game {
     return c[2] < 0 ? null : c;
   }
 
-  emit(type: GameEvent['type'], cell: number, radius: number, extra?: Partial<Pick<GameEvent, 'from' | 'owner' | 'troops' | 'attack' | 'defense'>>): void {
+  emit(type: GameEvent['type'], cell: number, radius: number, extra?: Partial<Pick<GameEvent, 'from' | 'owner' | 'troops' | 'attack' | 'defense' | 'loser' | 'gold'>>): void {
     const e: GameEvent = { type, cell, radius, tick: this.tick };
     if (extra) Object.assign(e, extra);
     // A failed landing leaves its numbers behind for the 'repelled' event the caller emits right after.
@@ -424,27 +427,51 @@ export class Game {
     const cx = centre % w;
     const cy = (centre - cx) / w;
     let claim: number[] = [];
-    for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++) {
-      for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) {
-        if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r && this.isFreeLand(y * w + x)) claim.push(y * w + x);
+    if (spec.area !== undefined) {
+      claim = this.blob(centre, spec.area);
+      if (claim.length < MIN_START_CELLS) return null;
+    } else {
+      for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++) {
+        for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) {
+          if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r && this.isFreeLand(y * w + x)) claim.push(y * w + x);
+        }
       }
-    }
-    // A crowded spot (less than about a third of the disc free) is no place to start,
-    // unless it is a whole small island: that is taken as it is (at least MIN_START_CELLS).
-    if (claim.length < base * base) {
-      const island = this.freeRegion(centre, 4 * base * base);
-      if (island.length < MIN_START_CELLS || island.length >= 4 * base * base) return null;
-      claim = island;
+      // A crowded spot (less than about a third of the disc free) is no place to start,
+      // unless it is a whole small island: that is taken as it is (at least MIN_START_CELLS).
+      if (claim.length < base * base) {
+        const island = this.freeRegion(centre, 4 * base * base);
+        if (island.length < MIN_START_CELLS || island.length >= 4 * base * base) return null;
+        claim = island;
+      }
     }
 
     const f = this.blankFaction(this.factions.length, spec, this.terrain[centre]);
     this.factions.push(f);
     for (const c of claim) this.setOwner(c, f.id);
+    if (peaceful(f)) f.troops = Math.max(1, Math.floor(0.8 * this.maxTroops(f)));
     if (this.rules.mode === 'capitals' && spec.type !== 'AI_TRIBE') {
       f.capital = centre;
       this.capitals.set(centre, f.id);
     }
     return f;
+  }
+
+  /** An irregular patch of up to `size` free land cells grown from `centre`, one random frontier cell at a time. */
+  private blob(centre: number, size: number): number[] {
+    const claim = [centre];
+    const seen = new Set(claim);
+    const frontier: number[] = [];
+    for (let next = centre; claim.length < size; claim.push(next)) {
+      this.eachNeighbor(next, (n) => {
+        if (!seen.has(n) && this.isFreeLand(n)) (seen.add(n), frontier.push(n));
+      });
+      if (frontier.length === 0) break;
+      const i = Math.floor(this.rng() * frontier.length);
+      next = frontier[i];
+      const last = frontier.pop()!;
+      if (i < frontier.length) frontier[i] = last;
+    }
+    return claim;
   }
 
   /**
@@ -882,9 +909,24 @@ export class Game {
       def.troops -= Math.min(def.troops, Math.floor(def.troops / def.cells));
       def.lastAttacker = attacker;
     }
-    this.setOwner(cell, attacker);
+    this.conquer(cell, attacker);
     this.flipped.push(cell);
-    this.buryIfGone(target);
+  }
+
+  /** A cell changes hands by conquest: a tribe pays loot for it, and a faction that loses its last one is reported. */
+  private conquer(cell: number, to: number): void {
+    const from = this.owner[cell];
+    this.setOwner(cell, to);
+    if (from === NEUTRAL) return;
+    const loser = this.factions[from];
+    const { cell: perCell, prize } = loot(loser);
+    const conqueror = this.factions[to];
+    conqueror.gold += (perCell * this.rules.incomePct) / 100;
+    if (loser.cells > 0) return;
+    const gold = (prize * this.rules.incomePct) / 100;
+    conqueror.gold += gold;
+    this.emit('conquest', cell, 0, { owner: to, loser: from, gold });
+    this.buryIfGone(from);
   }
 
   /**
@@ -1035,9 +1077,8 @@ export class Game {
           // A fresh landing is a pocket by nature: it holds until its beachhead expires (ponytail: then tidied if still tiny).
           if (this.beachheadAt(q, o) || (mate >= 0 && this.beachheadAt(mate, o))) continue;
           if (o !== NEUTRAL && !this.attacks.some((a) => (a.attacker === by && a.target === o) || (a.attacker === o && a.target === by))) continue;
-          this.setOwner(q, by);
-          if (mate >= 0) this.setOwner(mate, by);
-          this.buryIfGone(o);
+          this.conquer(q, by);
+          if (mate >= 0) this.conquer(mate, by);
         }
       }
     }

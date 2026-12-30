@@ -218,6 +218,9 @@ const nations = (...list: [string, number, number, number?][]): SpawnPoint[] =>
   list.map(([name, lng, lat, strength]) => ({ ...spawn('nation')([name, lng, lat]), ...(strength && { strength }) }));
 const elites = (...list: [string, number, number][]): SpawnPoint[] => list.map(spawn('eliteTribe'));
 
+/** The maps list their tribes in small numbers; peaceful tribes are loot and fill the land, so there are far more. */
+const TRIBE_FACTOR = 5;
+
 function preset(
   id: string,
   name: string,
@@ -228,7 +231,7 @@ function preset(
   randomTribes: number,
   extra: Partial<MapPackDefinition> = {},
 ): MapPackDefinition {
-  return { id, name, bbox, zoom: { min: zoom[0], max: zoom[1] }, grid: { width }, terrain: { type: 'osm' }, spawns, randomTribes, ...extra };
+  return { id, name, bbox, zoom: { min: zoom[0], max: zoom[1] }, grid: { width }, terrain: { type: 'osm' }, spawns, randomTribes: Math.min(300, randomTribes * TRIBE_FACTOR), ...extra };
 }
 
 /** Catalogue entries inside the Europe box that belong to no member country (Near East, North Africa, Central Asia). */

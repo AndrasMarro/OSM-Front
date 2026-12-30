@@ -30,6 +30,7 @@ const EFFECT_COLOR: Record<GameEvent['type'], string> = {
   captured: '255 212 94',
   battle: '255 150 40',
   capital: '255 212 94',
+  conquest: '255 212 94',
 };
 
 /** What would be built or hit at the cursor: a preview that follows the mouse. */

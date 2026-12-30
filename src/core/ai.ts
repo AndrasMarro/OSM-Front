@@ -1,5 +1,5 @@
 import { build, buildingRegistry, MAX_LEVEL, price, upgrade, upgradeCost, type OrderResult } from './buildings';
-import { rulesOf, type Faction } from './faction';
+import { peaceful, rulesOf, type Faction } from './faction';
 import { NEUTRAL, type Game } from './game';
 import { hostileTo, place, shift, strike, type Province } from './provinces';
 import { isLand } from './terrain';
@@ -12,11 +12,12 @@ import { launch, seaRoute, unitCost, unitRegistry } from './units';
  * - AI nations take free land, strike back when attacked, start wars against
  *   their weakest neighbour as often as their aggression allows, and use the
  *   whole toolbox: economy, navy, air force, missiles and diplomacy.
- * - Standard tribes settle a small area, keep to themselves and build next to nothing.
+ * - Peaceful tribes do nothing at all.
  * - Elite tribes stay put too, fortify, and answer an attack with almost everything they have.
  */
 export function decide(g: Game, f: Faction): void {
   if (g.provinces) return decideProvinces(g, f);
+  if (peaceful(f)) return;
   develop(g, f);
   if (f.type === 'AI_NATION') {
     negotiate(g, f);
@@ -46,7 +47,7 @@ function fight(g: Game, f: Faction): void {
   if (f.lastAttacker) {
     const enemy = g.factions[f.lastAttacker];
     f.lastAttacker = 0;
-    if (enemy.alive && (!tribe || f.elite)) {
+    if (enemy.alive) {
       g.attack(f.id, enemy.id, f.elite ? 80 : 40);
       return;
     }
@@ -59,7 +60,20 @@ function fight(g: Game, f: Faction): void {
     g.attack(f.id, NEUTRAL, tribe ? 15 : 30);
     return;
   }
-  if (tribe && !f.elite && g.rng() * 100 >= f.aggression) return;
+  // No free land left to take: a bordering peaceful tribe without a treaty is loot, ahead of any war.
+  if (!tribe) {
+    let loot: Faction | undefined;
+    for (const id of f.neighbors) {
+      const n = g.factions[id];
+      if (!n.alive || !peaceful(n) || g.diplo.trading(f.id, id)) continue;
+      const status = g.diplo.status(g, f.id, id);
+      if (status !== 'Alliance' && status !== 'NonAggressionPact' && (!loot || n.troops < loot.troops)) loot = n;
+    }
+    if (loot && f.troops * 10 > loot.troops * 12) {
+      g.attack(f.id, loot.id, 30);
+      return;
+    }
+  }
 
   // A running war (ours or an ally's) is fought on; otherwise the weakest neighbour we have no treaty with is prey.
   let foe: Faction | undefined;
@@ -84,9 +98,9 @@ function fight(g: Game, f: Faction): void {
     g.attack(f.id, foe.id, f.elite ? 60 : 40);
     return;
   }
-  // Elite tribes never start a war. Tribes only pick on the clearly weaker; nations accept a modest edge.
-  if (f.elite || !prey || (!tribe && g.rng() * 100 >= f.aggression)) return;
-  if (f.troops * 10 > prey.troops * (tribe ? 30 : 12)) g.attack(f.id, prey.id, tribe ? 30 : 50);
+  // Elite tribes never start a war; nations accept a modest edge.
+  if (tribe || !prey || g.rng() * 100 >= f.aggression) return;
+  if (f.troops * 10 > prey.troops * 12) g.attack(f.id, prey.id, 50);
 }
 
 /** Cells from our land within which an enemy capital tempts the AI. */
@@ -176,11 +190,9 @@ function develop(g: Game, f: Faction): void {
     return n;
   };
   if (f.type === 'AI_TRIBE') {
-    if (f.elite) {
-      const bunkers = count('Bunker');
-      const cities = count('City');
-      if (bunkers + cities < ELITE_BUILDINGS) site(g, f, bunkers <= cities ? 'Bunker' : 'City');
-    } else if (g.rng() < 0.05 && count('Bunker') === 0) site(g, f, 'Bunker'); // rarely, and only ever one
+    const bunkers = count('Bunker');
+    const cities = count('City');
+    if (bunkers + cities < ELITE_BUILDINGS) site(g, f, bunkers <= cities ? 'Bunker' : 'City');
     return;
   }
   const arms = g.level.armsPct / 100;
@@ -248,7 +260,9 @@ function negotiate(g: Game, f: Faction): void {
 
 function operate(g: Game, f: Faction): void {
   // Strikes and landings go against the war enemy - or, in a coalition, against the player who leads.
-  const enemy = f.enemy && g.factions[f.enemy].alive && g.diplo.status(g, f.id, f.enemy) === 'War' ? g.factions[f.enemy] : rivalOf(g, f);
+  // A peaceful tribe is loot, not worth a missile.
+  const foe = g.factions[f.enemy];
+  const enemy = f.enemy && foe.alive && !peaceful(foe) && g.diplo.status(g, f.id, f.enemy) === 'War' ? foe : rivalOf(g, f);
 
   if (enemy) {
     // Aim at a building, or failing that at the heart of the enemy's land.

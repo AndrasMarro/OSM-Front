@@ -66,6 +66,17 @@ export interface FactionSpec {
   flag?: string;
   /** Start strength of a map's spawn point, 1 to 4: start area, troops, gold and population growth rise with it. */
   strength?: number;
+  /** Start area in cells for a tribe of the map's setup; without it the kind's spawn radius decides. */
+  area?: number;
+}
+
+/** A peaceful tribe never attacks, expands, builds or strikes back: a neutral holding worth looting. */
+export const peaceful = (f: { type: FactionType; elite?: boolean }): boolean => f.type === 'AI_TRIBE' && !f.elite;
+
+/** Gold a conqueror gets: per cell taken, and once when the last one falls. Nations carry no loot. */
+export function loot(f: { type: FactionType; elite?: boolean }): { cell: number; prize: number } {
+  if (f.type !== 'AI_TRIBE') return { cell: 0, prize: 0 };
+  return f.elite ? { cell: 1, prize: 300 } : { cell: 0.5, prize: 40 };
 }
 
 interface Rules {
@@ -75,7 +86,7 @@ interface Rules {
   /** Troop capacity independent of territory. */
   baseCapacity: number;
   spawnRadius: number;
-  /** AI stops grabbing free land beyond this many cells. */
+  /** AI stops grabbing free land beyond this many cells (peaceful tribes never grab any). */
   maxCells: number;
   startGold: number;
   /** Gold per tick: a flat part plus a part per owned cell. */
@@ -84,7 +95,8 @@ interface Rules {
 }
 
 const NATION: Rules = { growth: 6, startTroops: 2000, baseCapacity: 3000, spawnRadius: 5, maxCells: Infinity, startGold: 300, income: 0.5, cellIncome: 0.0015 };
-const TRIBE: Rules = { growth: 2, startTroops: 300, baseCapacity: 500, spawnRadius: 3, maxCells: 220, startGold: 0, income: 0.05, cellIncome: 0.0005 };
+// A peaceful tribe has no capacity of its own: its troops follow its land.
+const TRIBE: Rules = { growth: 2, startTroops: 300, baseCapacity: 0, spawnRadius: 3, maxCells: 0, startGold: 0, income: 0.05, cellIncome: 0.0005 };
 const ELITE_TRIBE: Rules = { growth: 4, startTroops: 6000, baseCapacity: 8000, spawnRadius: 4, maxCells: 400, startGold: 100, income: 0.3, cellIncome: 0.001 };
 
 export function rulesOf(f: { type: FactionType; elite?: boolean }): Rules {

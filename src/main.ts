@@ -361,7 +361,7 @@ function snapToLand(cell: number): number {
 
 /** What a successful order sounds like, by kind; anything else gets the plain confirmation. */
 const ORDER_SOUND: Partial<Record<PlayerCommand['type'], Sound>> = { build: 'build', attack: 'attack', spawn: 'build' };
-const EVENT_SOUND: Record<GameEvent['type'], Sound> = { explosion: 'explosion', nuke: 'nuke', intercept: 'intercept', landing: 'landing', repelled: 'hit', hit: 'hit', sunk: 'explosion', captured: 'offer', battle: 'battle', capital: 'capital' };
+const EVENT_SOUND: Record<GameEvent['type'], Sound> = { explosion: 'explosion', nuke: 'nuke', intercept: 'intercept', landing: 'landing', repelled: 'hit', hit: 'hit', sunk: 'explosion', captured: 'offer', battle: 'battle', capital: 'capital', conquest: 'capital' };
 
 const volumeSlider = $<HTMLInputElement>('volume');
 /** The volume before muting, to come back to. */

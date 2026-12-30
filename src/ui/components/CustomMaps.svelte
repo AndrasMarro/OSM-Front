@@ -9,7 +9,7 @@
   let name = $state('Meine Karte');
   let box = $state<BBox>([5, 45, 17, 55]);
   let width = $state(768);
-  let tribes = $state(30);
+  let tribes = $state(120);
 
   const create = (e: SubmitEvent) => {
     e.preventDefault();
@@ -56,7 +56,7 @@
         <option value={1024}>1024 Zellen breit</option>
       </select>
     </label>
-    <label>Zufällige Stämme <input type="number" min="0" max="200" bind:value={tribes} required /></label>
+    <label>Zufällige Stämme <input type="number" min="0" max="300" bind:value={tribes} required /></label>
     <div class="buttons">
       <button type="submit" class="primary">Karte anlegen</button>
       <label class="file">JSON importieren <input type="file" accept="application/json,.json" onchange={importFile} /></label>

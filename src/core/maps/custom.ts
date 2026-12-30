@@ -6,7 +6,7 @@ import type { BBox, MapPackDefinition } from './types';
  * capitals and great tribes inside the box as spawn points, and random tribes
  * for the rest. The result is plain JSON, ready to register, export or share.
  */
-export function packFromBBox(name: string, bbox: BBox, width = 768, randomTribes = 30): MapPackDefinition {
+export function packFromBBox(name: string, bbox: BBox, width = 768, randomTribes = 120): MapPackDefinition {
   // Zoomed out, the whole box fits a screen about 1000 px wide; players may zoom in six levels from there.
   let min = 0;
   while (min < 12 && (bbox[2] - bbox[0]) * 2 ** (min + 1) < 360 * 2) min++;

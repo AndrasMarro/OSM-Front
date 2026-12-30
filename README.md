@@ -66,7 +66,7 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
   Gelände kommt aus OSM: Wasser, Städte, Wälder, Gebirge, Autobahnen, Schienen, Eis.
 - **Eigene Nation:** Name, Herrscher, Farben, Flagge aus dem Designer und eine Doktrin mit kleinem Bonus.
 - **Gegner:** KI-Nationen, die Wirtschaft, Marine, Luftwaffe und Raketen einsetzen und verhandeln; dazu
-  Stämme und einzelne starke Elite-Stämme. Vier Schwierigkeitsgrade von „Leicht“ bis „Unmöglich“.
+  viele kleine, friedliche Stämme, die Gold bringen, und einzelne starke Elite-Stämme. Vier Schwierigkeitsgrade von „Leicht“ bis „Unmöglich“.
 - **Sieben Gebäude, acht Einheiten:** Stadt, Fabrik, Bunker, Hafen, Fliegerhorst, Raketensilo, SAM-Stellung;
   Transporter, Kriegs- und Handelsschiffe, Jäger, Bomber, Fallschirmjäger, Raketen, Atomraketen.
 - **Diplomatie:** Nichtangriffspakt, Bündnis, Handel, Hilfslieferungen, Embargo – auch mit Stämmen.

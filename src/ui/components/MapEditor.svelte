@@ -51,7 +51,7 @@
   let theme = $state<MapTheme>(existing?.theme ?? 'plain');
   let width = $state(existing?.grid.width ?? 512);
   let template = $state<Template>('islands');
-  let tribes = $state(existing?.randomTribes ?? 20);
+  let tribes = $state(existing?.randomTribes ?? 60);
   let tool = $state<Tool>('brush');
   let brush = $state<number>(T.PLAINS);
   let size = $state(5);
@@ -569,7 +569,7 @@
             </div>
           {/if}
         {/if}
-        <label class="slider">Zufällige Stämme <output>{tribes}</output><input type="range" min="0" max="60" bind:value={tribes} oninput={() => (dirty = true)} /></label>
+        <label class="slider">Zufällige Stämme <output>{tribes}</output><input type="range" min="0" max="300" bind:value={tribes} oninput={() => (dirty = true)} /></label>
         {#if findings}
           <div class="check" class:open={panel}>
             <h2>Prüfergebnis</h2>

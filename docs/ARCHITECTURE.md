@@ -119,9 +119,11 @@ die nach einem echten Staat heißen, tragen dessen Flagge (`Faction.flag`).
 
 **Tribes:**
 
-- *Standard-Tribes (ca. 80–85 %):* deutlich schwächeres Bevölkerungswachstum, geringe Aggressivität, fast keine
-  Gebäude (maximal vereinzelt ein einfacher Verteidigungsposten), keine High-Tech-Waffen (keine Luftwaffe/Silos).
-- *Elite-/Groß-Tribes (ca. 15–20 %, z. B. „Warlord-Clans“, „Stammeskonföderationen“):* hohe Start-Truppenzahlen,
+- *Friedliche Tribes (ca. 95 %, `peaceful()` in `faction.ts`):* tun von sich aus nichts – kein Angriff, kein
+  Gegenangriff, keine Ausdehnung, keine Gebäude. Sie belegen freies Land in unregelmäßigen Flecken von 25–150 Feldern
+  (`FactionSpec.area`), ein Feld kostet etwa doppelt so viel wie freies Land. Beute (`loot()`): 0,5 Gold je Feld und
+  40 Gold für das letzte, mal Einkommens-Regel; Elite-Tribes 1 je Feld und 300. Sie geht an jeden Eroberer, auch an die KI.
+- *Elite-/Groß-Tribes (ca. 5 %, z. B. „Warlord-Clans“, „Stammeskonföderationen“):* hohe Start-Truppenzahlen,
   starke Verteidigungsboni auf ihrem Heimat-Terrain (Gebirge, Dschungel, Wüste …), bauen Basislager/Bunker und
   schlagen bei Angriffen massiv zurück.
 
@@ -199,8 +201,9 @@ Karte sind sie entsprechend groß. Der Wachstumsbonus aller Gebäude ist bei +10
 Gebäudepreise steigen je weiterem Gebäude desselben Typs um die Hälfte des Grundpreises. Eroberte Zellen
 übergeben ihr Gebäude dem Eroberer. Gold: Nationen 0,5/Tick + 0,0015 je Zelle (Tribes deutlich weniger).
 
-**KI-Verhalten (`src/core/ai.ts`):** Standard-Tribes bauen selten einen einzelnen Bunker, Elite-Tribes bis zu fünf
-Bunker/Städte, Nationen arbeiten die Wunschliste `NATION_WISHES` ab, bauen danach aus, stationieren Jäger, schicken
+**KI-Verhalten (`src/core/ai.ts`):** Friedliche Tribes entscheiden nichts, Elite-Tribes bauen bis zu fünf
+Bunker/Städte. Nationen nehmen erst freies Land, dann angrenzende friedliche Tribes ohne Vertrag oder Handel (nie mit
+Raketen), dann erst Kriegsziele; sie arbeiten die Wunschliste `NATION_WISHES` ab, bauen danach aus, stationieren Jäger, schicken
 Kriegsschiffe, landen an feindlichen Küsten bzw. auf freien Inseln und setzen Bomber, Raketen und Nukes gegen
 ihren Kriegsgegner ein – höchstens ein Schlag je 10 s und ein Atomschlag je 60 s pro Nation, damit ein
 angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen können.
@@ -895,6 +898,17 @@ Bekannte Grenzen nach Version 1.7:
 - [x] **Firefox-Flaggen:** SVGs nur mit `viewBox` bekommen vor dem Zeichnen eine feste Größe (`drawable` in `src/render/flag.ts`).
 - [x] **Regionen:** `scripts/build-regions.mjs <ne_admin1.geojson> [<ne_counties.geojson>] [<ne_rivers.geojson>] [id…]`
       schneidet jetzt auch entlang von Polygonen und Flüssen (Front Ende 1942, Nordgrenze der Mongolen) und behält Enklaven ab 0,5 Quadratgrad.
+
+### Version 1.12 – Friedliche Stämme, flüssige Front, Provinzen als Brettspiel (in Arbeit)
+
+Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspiel-design.md` und der gleichnamige Plan.
+
+- [x] **Friedliche Stämme:** fünfmal so viele Zufallsstämme je Karte (`TRIBE_FACTOR` in `presets.ts`, höchstens 300), 5 % Elite.
+      Beute und Fall einer Fraktion laufen über `Game.conquer()` (auch wenn `smooth()` die letzte Tasche schluckt) und melden
+      das Ereignis `conquest` (`owner`, `loser`, `gold`). Gemessen auf Europa ohne Mitspieler: von 218 Stämmen leben nach
+      2,5 Minuten 207, nach 5 Minuten 86, nach 7,5 Minuten 5.
+- [x] Geprüft: 283 Vitest-Tests; im Browser Europa mit 229 Stämmen, ein Stamm mit 59 Feldern erobert (40 Gold Prämie),
+      zwei Tabs mit gleichem Spielstand, 0 Konsolenfehler.
 
 Bekannte Grenzen: siehe `docs/TODO.md`.
 

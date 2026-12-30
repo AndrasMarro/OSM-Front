@@ -289,7 +289,7 @@ export function optionsFor(pack: MapPackDefinition): MapOptions {
 export const maxOptions = (pack: MapPackDefinition): MapOptions => {
   const own = spawnsOf(pack);
   if (ui.game === 'provinces') return { nations: Math.min(PROVINCE_NATIONS.most, own.nations), tribes: 0 };
-  return { nations: own.nations, tribes: Math.max(own.tribes * 2, 20) };
+  return { nations: own.nations, tribes: Math.min(500, Math.max(own.tribes * 2, 20)) };
 };
 
 /** The pack with the chosen number of opponents (`createGame` counts them). The host sends it, so every peer plays the same. */
