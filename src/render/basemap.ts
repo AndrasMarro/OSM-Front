@@ -5,7 +5,7 @@ import type { ExpressionSpecification, LayerSpecification, Map as MapLibreMap, S
  * Works by layer type and source layer, so a changed upstream style loses a tint at worst and never throws.
  */
 
-const SAND = '#e9dfc6';
+export const SAND = '#e9dfc6';
 const SEA = '#34626e';
 const INK = '#1b2a2c';
 
@@ -62,15 +62,29 @@ function staffLayer(layer: LayerSpecification): LayerSpecification {
 /** The sea of the province game's board, and everything around it: printed paper instead of the basemap. */
 export const PAPER_SEA = '#e6d8b4';
 
+let faded = false;
+/** The nations named by the start marks; null while there are no marks. */
+let marked: string[] | null = null;
+
 /** The basemap's country and state names collide with the nation names, so a game fades them. */
-export function fadeRegionLabels(map: MapLibreMap, faded: boolean): void {
-  for (const layer of map.getStyle()?.layers ?? []) if (layer.type === 'symbol' && /^label_(country|state)/.test(layer.id)) map.setPaintProperty(layer.id, 'text-opacity', faded ? 0.35 : 1);
+export function fadeRegionLabels(map: MapLibreMap, fade: boolean): void {
+  faded = fade;
+  paintLabels(map);
 }
 
-/** While the start marks name the real cities, the map's own city names would say the same twice. */
-export function hideCityLabels(map: MapLibreMap, hidden: boolean): void {
+/** While there are start marks, the map's own city names and the marked nations' country names would say the same twice. */
+export function markBasemap(map: MapLibreMap, nations: string[] | null): void {
+  marked = nations;
+  paintLabels(map);
+}
+
+/** The one owner of the basemap's label opacity; call again when layers were added. */
+export function paintLabels(map: MapLibreMap): void {
+  const base = faded ? 0.35 : 1;
+  const region: number | ExpressionSpecification = marked?.length ? ['case', ['in', GERMAN, ['literal', marked]], 0, base] : base;
   for (const { id, type } of map.getStyle()?.layers ?? []) {
-    if (!/^(label_(city|town|village|other)|atlas-city)/.test(id)) continue;
-    for (const property of type === 'circle' ? (['circle-opacity'] as const) : (['text-opacity', 'icon-opacity'] as const)) map.setPaintProperty(id, property, hidden ? 0 : undefined);
+    if (type === 'symbol' && /^label_(country|state)/.test(id)) map.setPaintProperty(id, 'text-opacity', region);
+    else if (/^(label_(city|town|village|other)|atlas-city)/.test(id))
+      for (const property of type === 'circle' ? (['circle-opacity'] as const) : (['text-opacity', 'icon-opacity'] as const)) map.setPaintProperty(id, property, marked ? 0 : undefined);
   }
 }

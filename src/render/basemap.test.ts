@@ -1,6 +1,6 @@
-import type { StyleSpecification } from 'maplibre-gl';
+import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
 import { describe, expect, it } from 'vitest';
-import { staffMap } from './basemap';
+import { fadeRegionLabels, markBasemap, staffMap } from './basemap';
 
 const STYLE = {
   version: 8,
@@ -31,5 +31,25 @@ describe('staffMap', () => {
   it('leaves the style it was given alone', () => {
     expect(STYLE.layers).toHaveLength(4);
     expect(STYLE.layers[1].paint).toEqual({ 'fill-color': '#c2c8ca', 'fill-antialias': true });
+  });
+});
+
+describe('basemap labels', () => {
+  const set = new Map<string, unknown>();
+  const map = {
+    getStyle: () => ({ layers: [{ id: 'label_country_1', type: 'symbol' }, { id: 'label_city', type: 'symbol' }] }),
+    setPaintProperty: (id: string, property: string, value: unknown) => set.set(`${id} ${property}`, value),
+  } as unknown as MapLibreMap;
+
+  it('hides marked nations and all city names, fading or not', () => {
+    markBasemap(map, ['Island']);
+    fadeRegionLabels(map, true);
+    expect(JSON.stringify(set.get('label_country_1 text-opacity'))).toContain('["literal",["Island"]]],0,0.35]');
+    expect(set.get('label_city text-opacity')).toBe(0);
+    markBasemap(map, null);
+    expect(set.get('label_country_1 text-opacity')).toBe(0.35);
+    expect(set.get('label_city text-opacity')).toBeUndefined();
+    fadeRegionLabels(map, false);
+    expect(set.get('label_country_1 text-opacity')).toBe(1);
   });
 });

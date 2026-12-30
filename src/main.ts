@@ -9,7 +9,7 @@ import { MAX_NAME, sanitizeNation, type NationProfile } from './core/nation';
 import { CAPITAL_RADIUS, MIN_START_CELLS, DIFFICULTY, NEUTRAL, RETREAT_LOSS_PCT, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
 import { reinforcement, ROUND_TICKS } from './core/provinces';
 import { nearestLand } from './core/snap';
-import { REAL_CITIES } from './core/maps/cities';
+import { CAPITALS, REAL_CITIES } from './core/maps/cities';
 import { toAtlas } from './core/maps/equal-earth';
 import { GridProjection, worldX, worldY } from './core/maps/projection';
 import { mapRegistry, validateMapPack } from './core/maps/registry';
@@ -26,7 +26,7 @@ import { loadTerrain } from './osm/terrain';
 import { factionFlag, flagElement, flagImage } from './render/flag';
 import { CITY_COLOR, showStarts } from './render/starts';
 import { buildingIconUrl, unitIconUrl } from './render/icons';
-import { fadeRegionLabels, PAPER_SEA, staffMap } from './render/basemap';
+import { fadeRegionLabels, paintLabels, PAPER_SEA, staffMap } from './render/basemap';
 import { decimal, drawLabels, factionIcon, formatTroops, landShare } from './render/labels';
 import { addGold, addShot, addSink, drawOverlay, frontOf, type Ghost } from './render/overlay';
 import { addFlash, clearFlashes, drawModes, NEUTRAL_COLOR } from './render/modes';
@@ -250,7 +250,7 @@ async function applyTheme(pack: MapPackDefinition | null, terrain?: Uint8Array):
     if (map.getSource('ground')) map.removeSource('ground');
   }
   const atlas = showAtlas(map, board ? null : pack); // adds the atlas ground, or hides it
-  if (board || pack?.theme === 'atlas') return atlas;
+  if (board || pack?.theme === 'atlas') return atlas.then(() => paintLabels(map)); // the atlas brings its own labels, late
   if (!off || map.getSource('ground')) return;
   let grid = terrain;
   if (!grid && pack!.terrain.type === 'planet') {
@@ -743,7 +743,7 @@ function flyToSelected(): void {
   });
 }
 
-/** In the setup: where the nations of the selected map start (`count` of them, 0 clears the marks), and its real cities. */
+/** In the setup: where the nations of the selected map start (`count` of them, 0 clears the marks), and its capitals. */
 async function markStarts(count: number): Promise<void> {
   const pack = selectedPack();
   const own = pack && count ? await ownLand(pack) : () => false;
@@ -751,22 +751,22 @@ async function markStarts(count: number): Promise<void> {
   if (!ui.menu || pack !== selectedPack()) return; // a game started, or another map was picked meanwhile
   if (!pack || !count) return showStarts(map, []);
   const theme = pack.theme ?? 'earth';
-  const cities = theme === 'earth' || theme === 'atlas' ? REAL_CITIES.filter(([, lng, lat]) => own(lng, lat)) : [];
+  const capitals = theme === 'earth' || theme === 'atlas' ? REAL_CITIES.filter(([name, lng, lat]) => CAPITALS.has(name) && own(lng, lat)) : [];
   showStarts(map, [
     // The player's own nation does not play against itself.
     ...pack.spawns.filter((s) => s.kind === 'nation' && s.name !== nation.name).slice(0, count).map((s) => ({ lngLat: s.lngLat, name: s.name, kind: 'nation' as const, weight: s.strength ?? 1, color: '#b0402f' })),
-    ...cities.map(([name, lng, lat, , tier]) => ({ lngLat: theme === 'atlas' ? toAtlas(lng, lat) : ([lng, lat] as [number, number]), name, kind: 'city' as const, weight: 4 - tier, color: CITY_COLOR })),
+    ...capitals.map(([name, lng, lat, , tier]) => ({ lngLat: theme === 'atlas' ? toAtlas(lng, lat) : ([lng, lat] as [number, number]), name, kind: 'capital' as const, weight: 4 - tier, color: '#7a6a45' })),
   ]);
 }
 
-/** While the player picks a start: the other nations as they stand on the map, and the real cities with their bonus. */
+/** While the player picks a start: the other nations as they stand on the map, and the real cities with their bonus (capitals named). */
 function markGameStarts({ game, proj }: Session): void {
   const at = (cell: number) => proj.lngLat((cell % game.width) + 0.5, Math.floor(cell / game.width) + 0.5);
   const nations = game.factions.filter((f) => f.alive && f.type === 'AI_NATION' && f.cells > 0);
   const weakest = Math.min(...nations.map((f) => f.troops));
   showStarts(map, [
     ...nations.map((f) => ({ lngLat: proj.lngLat(f.sumX / f.cells + 0.5, f.sumY / f.cells + 0.5), name: f.name, kind: 'nation' as const, weight: Math.min(4, f.troops / weakest), color: `rgb(${factionColor(f).join(',')})` })),
-    ...game.cities.map((c) => ({ lngLat: at(c.cell), name: c.name, kind: 'city' as const, weight: 4 - c.tier, color: CITY_COLOR })),
+    ...game.cities.flatMap((c) => (CAPITALS.has(c.name) ? (['city', 'capital'] as const) : (['city'] as const)).map((kind) => ({ lngLat: at(c.cell), name: c.name, kind, weight: 4 - c.tier, color: CITY_COLOR }))),
   ]);
   picking = true;
 }

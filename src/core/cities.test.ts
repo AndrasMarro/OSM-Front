@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { build, CITY_TIERS } from './buildings';
 import { Game, type RealCity } from './game';
-import { REAL_CITIES } from './maps/cities';
+import { CAPITALS, REAL_CITIES } from './maps/cities';
 import { GridProjection } from './maps/projection';
 import { mapRegistry } from './maps/registry';
 import { applyPreset, flagFor, NATION_PRESETS } from './nation-presets';
@@ -108,6 +108,12 @@ describe('real-world cities', () => {
     for (const name of ['Belgrad', 'Athen', 'Sofia', 'Bukarest', 'Zagreb', 'Istanbul']) expect(names).toContain(name);
     expect(names).not.toContain('Paris');
     expect(new Set(game.cities.map((c) => c.cell)).size).toBe(game.cities.length);
+  });
+
+  it('knows the capitals, each exactly once in the catalogue', () => {
+    for (const name of CAPITALS) expect(REAL_CITIES.filter((c) => c[0] === name), name).toHaveLength(1);
+    for (const name of ['Wien', 'Bern', 'Ankara', 'Washington, D.C.']) expect(CAPITALS.has(name)).toBe(true);
+    for (const name of ['Istanbul', 'Mailand', 'New York', 'Sankt Petersburg']) expect(CAPITALS.has(name)).toBe(false);
   });
 });
 
