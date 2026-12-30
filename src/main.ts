@@ -26,7 +26,7 @@ import { loadTerrain } from './osm/terrain';
 import { factionFlag, flagElement, flagImage } from './render/flag';
 import { CITY_COLOR, showStarts } from './render/starts';
 import { buildingIconUrl, unitIconUrl } from './render/icons';
-import { fadeRegionLabels, PAPER_SEA, styleBasemap } from './render/basemap';
+import { fadeRegionLabels, PAPER_SEA, staffMap } from './render/basemap';
 import { decimal, drawLabels, factionIcon, formatTroops, landShare } from './render/labels';
 import { addGold, addShot, addSink, drawOverlay, frontOf, type Ghost } from './render/overlay';
 import { addFlash, clearFlashes, drawModes, NEUTRAL_COLOR } from './render/modes';
@@ -180,7 +180,6 @@ function onWorld(lngLat: LngLat, wanted: number): { center: LngLat; zoom: number
 setWorkerUrl(workerUrl);
 const map = new MapLibreMap({
   container: 'map',
-  style: BASEMAP_STYLE,
   center: [10, 30],
   zoom: 1.5,
   dragRotate: false,
@@ -205,26 +204,25 @@ map.doubleClickZoom.disable();
 /** Ids of the basemap's own layers, hidden on worlds without an Earth basemap. */
 let baseLayers: string[] = [];
 const mapReady = new Promise<void>((resolve) =>
-  map.once('load', () => {
-    styleBasemap(map);
-    // The compact credits start folded; a tap on the "i" opens them.
-    const credits = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
-    credits?.classList.remove('maplibregl-compact-show');
-    credits?.removeAttribute('open');
-    // Beyond 85 degrees and past the date line there is no map: dark there, the land colour only on the world itself.
-    const [background, next] = map.getStyle().layers;
-    if (background?.type === 'background') {
-      const land = map.getPaintProperty(background.id, 'background-color') as string;
-      map.setPaintProperty(background.id, 'background-color', SPACE);
-      const ring = [[-180, -85.051129], [180, -85.051129], [180, 85.051129], [-180, 85.051129], [-180, -85.051129]];
-      map.addSource('world', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } } });
-      map.addLayer({ id: 'world-land', type: 'fill', source: 'world', paint: { 'fill-color': land, 'fill-antialias': false } }, next?.id);
-    }
-    baseLayers = map.getStyle().layers.map((l) => l.id);
-    map.addLayer({ id: 'space', type: 'background', paint: { 'background-color': SPACE }, layout: { visibility: 'none' } }, baseLayers[0]);
+  map.once('style.load', () => {
+    baseLayers = map.getStyle().layers.map((l) => l.id).filter((id) => id !== 'space');
     resolve();
   }),
 );
+map.setStyle(BASEMAP_STYLE, { transformStyle: (_, style) => staffMap(style, SPACE) });
+map.once('load', () => {
+  // The compact credits start folded; a tap on the "i" opens them.
+  const credits = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+  credits?.classList.remove('maplibregl-compact-show');
+  credits?.removeAttribute('open');
+});
+/** The first picture stays covered until it is complete: no single tiles, no borders popping in, no flight across the world. */
+let mapShown = false;
+function showMap(): void {
+  mapShown = true;
+  document.body.classList.add('map-shown');
+}
+setTimeout(showMap, 6000); // a slow connection: a map in pieces is better than none
 const terrainNames = () => themeOf(session?.pack).names;
 /** Is the province game on the table? */
 const isBoard = () => !!session?.game.provinces;
@@ -673,6 +671,7 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   const narrow = innerWidth <= 720;
   map.fitBounds([west, south, east, north], { padding: game.provinces && narrow ? { top: 150, left: 8, right: 8, bottom: 170 } : { top: 20, left: 20, right: 20, bottom: 90 }, duration: 0 });
 
+  showMap();
   ui.busy = false;
   ui.board = !!game.provinces;
   // On a phone the lists would cover half the board: folded there.
@@ -735,9 +734,13 @@ function flyToSelected(): void {
   flushSync(); // the panel must be in the document to be measured
   menuLeft = menuWidth();
   limitZoom(pack, 22, false);
-  map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left: menuLeft + 40 }, duration: 1500 });
-  void applyTheme(pack);
-  void showBorders(pack, false);
+  map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left: menuLeft + 40 }, duration: mapShown ? 1500 : 0 });
+  const dressed = Promise.all([applyTheme(pack), showBorders(pack, false)]);
+  if (mapShown) return;
+  void dressed.then(() => {
+    map.once('idle', showMap);
+    map.triggerRepaint(); // `idle` only follows a frame
+  });
 }
 
 /** In the setup: where the nations of the selected map start (`count` of them, 0 clears the marks), and its real cities. */
@@ -806,7 +809,6 @@ for (const pack of storedMaps()) if (validateMapPack(pack).length === 0) mapRegi
 ui.maps = mapRegistry.list();
 if (!mapRegistry.get(ui.mapId)) ui.mapId = 'Europe';
 if (!mapRegistry.get(ui.prov.map)) ui.prov.map = 'Europe';
-void mapReady.then(flyToSelected);
 
 /** The player's own nation, as made in the editor. It goes out with the spawn command and to the room. */
 let nation = sanitizeNation(ui.nation);
@@ -906,6 +908,7 @@ Object.assign(actions, {
   },
 });
 mount(App, { target: $('ui') });
+flyToSelected();
 // The player's own attacks sit in the HUD column, under the hover line.
 mount(Fronts, { target: hud });
 // The map's credits, banner and toast stay above the dock, whatever its height.

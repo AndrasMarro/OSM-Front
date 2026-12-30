@@ -85,6 +85,30 @@ body {
   -webkit-touch-callout: none;
   user-select: none;
 }
+/* The map fades in once its first picture is complete (main.ts `showMap`). */
+#map {
+  transition: opacity 0.5s var(--ease);
+}
+body:not(.map-shown) #map {
+  opacity: 0;
+}
+/* Only a slow start gets a word: it appears after a second, centred in what the menu leaves free. */
+#map-loading {
+  position: fixed;
+  inset: 50% 0 auto var(--column);
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+  animation: appear 0.3s 1s both;
+}
+.map-shown #map-loading {
+  display: none;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
 #labels {
   pointer-events: none;
 }
