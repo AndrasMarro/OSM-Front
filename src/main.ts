@@ -131,6 +131,11 @@ const labels = $<HTMLCanvasElement>('labels').getContext('2d')!;
 const SPACE = '#0b0f15';
 /** Width of the menu panel over the left of the map; 0 in a game and where it covers almost everything. */
 let menuLeft = 0;
+/** The menu covers the left side: the map is fitted into what stays visible, unless it covers almost all, as on phones. */
+const menuWidth = (): number => {
+  const right = document.querySelector('.setup .panel, .title-screen .column')?.getBoundingClientRect().right ?? 0;
+  return right < innerWidth * 0.7 ? right : 0;
+};
 const mapBox = document.getElementById('map')!;
 let zoomRange: [min: number, max: number] = [0, 22];
 /** The zoom at which a box just fits into a view of this size. */
@@ -181,7 +186,10 @@ const map = new MapLibreMap({
   renderWorldCopies: false,
   transformConstrain: onWorld,
 });
-map.on('resize', () => zoomFor());
+map.on('resize', () => {
+  if (ui.menu) menuLeft = menuWidth();
+  zoomFor();
+});
 map.touchZoomRotate.disableRotation();
 // The keyboard moves the camera through our own handler (WASD and arrows, smoothly), and a fast
 // series of attack clicks must never zoom the map.
@@ -702,10 +710,8 @@ function flyToSelected(): void {
   const pack = selectedPack();
   if (!pack || !ui.menu) return;
   const [w, s, e, n] = pack.bbox;
-  // The setup panel covers the left side; fit the map into what stays visible (unless it covers almost all, as on phones).
   flushSync(); // the panel must be in the document to be measured
-  const right = document.querySelector('.setup .panel, .title-screen .column')?.getBoundingClientRect().right ?? 0;
-  menuLeft = right < innerWidth * 0.7 ? right : 0;
+  menuLeft = menuWidth();
   limitZoom(pack, 22, false);
   map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left: menuLeft + 40 }, duration: 1500 });
   void applyTheme(pack);
