@@ -731,18 +731,6 @@ h4 {
 #toast {
   bottom: calc(var(--dock, 0px) + 12px);
 }
-/* While the menu is open the map behind it drifts slowly. */
-body:has(.start) #map {
-  animation: drift 50s ease-in-out infinite alternate;
-}
-@keyframes drift {
-  from {
-    transform: scale(1.06) translate(-1.5%, -1%);
-  }
-  to {
-    transform: scale(1.14) translate(1.5%, 1%);
-  }
-}
 dialog:not(.ui-dialog) {
   max-width: min(92vw, 560px);
   padding: 20px 24px;

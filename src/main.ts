@@ -193,6 +193,8 @@ const map = new MapLibreMap({
   transformConstrain: onWorld,
 });
 map.on('resize', () => {
+  // In the menu the selected map stays framed beside the panel - unless the player frames or draws a map of their own.
+  if (ui.menu && !ui.picking && ui.editor === null) return frameSelected(0);
   if (ui.menu) menuLeft = menuWidth();
   zoomFor();
 });
@@ -726,15 +728,22 @@ async function startMap(chosen: MapPackDefinition, level: Difficulty = currentDi
 const PRESET_IDS = new Set(mapRegistry.list().map((p) => p.id));
 const selectedPack = () => mapRegistry.get(currentMapId());
 
-/** The background map travels to the selected map while the menu is open. */
-function flyToSelected(): void {
+/** Puts the selected map into the part of the screen the menu panel leaves free. */
+function frameSelected(duration: number): void {
   const pack = selectedPack();
-  if (!pack || !ui.menu) return;
+  if (!pack || !ui.menu) return zoomFor();
   const [w, s, e, n] = pack.bbox;
   flushSync(); // the panel must be in the document to be measured
   menuLeft = menuWidth();
   limitZoom(pack, 22, false);
-  map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left: menuLeft + 40 }, duration: mapShown ? 1500 : 0 });
+  map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left: menuLeft + 40 }, duration });
+}
+
+/** The background map travels to the selected map while the menu is open. */
+function flyToSelected(): void {
+  const pack = selectedPack();
+  if (!pack || !ui.menu) return;
+  frameSelected(mapShown ? 1500 : 0);
   const dressed = Promise.all([applyTheme(pack), showBorders(pack, false)]);
   if (mapShown) return;
   void dressed.then(() => {
