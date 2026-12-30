@@ -259,7 +259,8 @@ SQL-Editor ausführen → Variablen `SUPABASE_URL` und `SUPABASE_ANON_KEY`. Beid
 
 ## Versionen
 
-Die Version steht in `package.json` und im Startmenü, Änderungen in [`CHANGELOG.md`](CHANGELOG.md). Ein
+Die Version steht in `package.json` und im Startmenü, Änderungen in [`CHANGELOG.md`](CHANGELOG.md) und daraus im Spiel
+unter „Patch Notes“. Ein
 [Release](https://github.com/AndrasMarro/OSM-Front/releases) mit den Notizen der Version entsteht über den Workflow
 „Release“ (*Run workflow* mit Version und Commit) oder durch einen Tag `vX.Y.Z`.
 

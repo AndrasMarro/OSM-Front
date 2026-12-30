@@ -2,6 +2,7 @@
   import board from '../../assets/3d/board.webp';
   import campaign from '../../assets/3d/campaign.webp';
   import { doctrineRegistry } from '../../core/nation';
+  import { releases } from '../changelog';
   import { DOCTRINE_ICON } from '../icons';
   import { actions, ui, type GameKind } from '../store.svelte';
   import FlagView from './FlagView.svelte';
@@ -22,9 +23,30 @@
     game('main', 'Feldzug', 'Echtzeit-Krieg um jedes Feld, mit Städten, Flotten und Raketen', campaign),
     game('provinces', 'Provinzen', 'Brettspiel mit Figuren, Würfeln und Großregionen', board),
   ]);
+  // Whether this browser has opened the patch notes of the newest release.
+  const newest = releases[0];
+  const SEEN_KEY = 'osm-front:seen-version';
+  function readSeen() {
+    try {
+      return localStorage.getItem(SEEN_KEY);
+    } catch {
+      return null;
+    }
+  }
+  let seen = $state(readSeen());
+  function openNotes() {
+    ui.dialog = 'notes';
+    seen = newest.version;
+    try {
+      localStorage.setItem(SEEN_KEY, newest.version);
+    } catch {
+      /* private mode: the mark returns next time */
+    }
+  }
   const entries = $derived([
     { icon: 'groups', label: 'Mehrspieler', hint: ui.room ? `Raum ${ui.room}` : 'Raum erstellen oder beitreten', act: () => (ui.dialog = 'lobby') },
-    { icon: 'school', label: 'Tutorial', hint: 'Die Grundlagen in einer Minute', act: () => actions.tutorial(), disabled: ui.busy || ui.room !== null, suggest: ui.suggestTutorial },
+    { icon: 'school', label: 'Tutorial', hint: 'Die Grundlagen in einer Minute', act: () => actions.tutorial(), disabled: ui.busy || ui.room !== null, mark: ui.suggestTutorial ? 'empfohlen' : '' },
+    { icon: 'campaign', label: 'Patch Notes', hint: `Version ${newest.version}: ${newest.title}`, act: openNotes, mark: seen === newest.version ? '' : 'neu' },
   ]);
   // The front line under the wordmark, as on a military map: a wavy line with teeth pointing at the enemy.
   const wave = (x: number) => 14 + 5 * Math.sin(x / 34);
@@ -60,7 +82,7 @@
           <button type="button" disabled={e.disabled} onclick={e.act}>
             <Icon name={e.icon} size="1.6em" />
             <span class="text"><strong>{e.label}</strong><small>{e.hint}</small></span>
-            {#if e.suggest}<em>empfohlen</em>{/if}
+            {#if e.mark}<em>{e.mark}</em>{/if}
             <Icon name="arrow_forward" />
           </button>
         {/each}
@@ -72,7 +94,7 @@
 
     <footer>
       <div class="meta">
-        <span>v{__APP_VERSION__}</span>
+        <button type="button" class="version" aria-label="Patch Notes öffnen" onclick={openNotes}>v{__APP_VERSION__}</button>
         {#if ui.accounts}
           <button type="button" class="account" onclick={() => (ui.dialog = 'account')}>
             {#if profile?.avatar_url}<img src={profile.avatar_url} alt="" width="24" height="24" referrerpolicy="no-referrer" />{:else}<Icon name="account_circle" size="1.5em" />{/if}
@@ -236,6 +258,14 @@
     justify-content: space-between;
     gap: 12px;
     color: var(--muted);
+  }
+  .version {
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+  }
+  .version:hover {
+    text-decoration: underline;
   }
   .account {
     display: flex;

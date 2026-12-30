@@ -72,7 +72,7 @@ export interface MapOptions {
   nations: number;
   tribes: number;
 }
-export type DialogName = 'nation' | 'lobby' | 'account' | null;
+export type DialogName = 'nation' | 'lobby' | 'account' | 'notes' | null;
 
 const NATION_KEY = 'osm-front:nation';
 /** Colours for a second player with the same look; the first ones double as the old random starter colours. */

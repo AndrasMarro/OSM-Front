@@ -266,7 +266,13 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
   `canBuild()` zustimmt, sonst rot mit Grund am Cursor. Bei der Stadt (`1`) pulsieren Marker an allen noch freien
   echten Städten, und der Hinweis nennt den Standort-Bonus („Standort-Bonus: Izmir (+30 % Wachstum, +15 % Gold)“).
 - **Titelbildschirm (`TitleScreen.svelte`):** Logo, Banner der eigenen Nation (öffnet den Nations-Dialog), zwei gleich große
-  Kacheln für die beiden Spiele („Feldzug“, „Provinzen“) mit gerenderten Dioramen, darunter Mehrspieler und Tutorial; Konto unten. Alles Weitere liegt eine Ebene tiefer.
+  Kacheln für die beiden Spiele („Feldzug“, „Provinzen“) mit gerenderten Dioramen, darunter Mehrspieler, Tutorial und Patch Notes; Konto unten. Alles Weitere liegt eine Ebene tiefer.
+- **Patch Notes (`PatchNotesDialog.svelte`, `ui/changelog.ts`):** `CHANGELOG.md` ist die einzige Quelle, als Text eingebunden und
+  zerlegt (`parseChangelog`). Ein Punkt `- **Kopf:** Text` bekommt eine Überschrift, `- **Behoben:**` wird ein eigener Abschnitt; das
+  Symbol folgt aus Stichwörtern. „neu“ steht am Eintrag, bis die neueste Version geöffnet wurde (`osm-front:seen-version`).
+- **Kartenstart (`main.ts` `showMap`, `basemap.ts` `staffMap`):** Der Kartenstil wird umgefärbt und eingedeutscht, bevor MapLibre ihn
+  bekommt (`transformStyle`). Die Kamera steht von Anfang an auf der gewählten Karte; sichtbar wird `#map` erst, wenn Grenzen und
+  Abdunklung liegen und MapLibre `idle` meldet, spätestens nach 6 s. `mapReady` wartet nur noch auf `style.load`, nicht auf Kacheln.
 - **Provinzen einrichten (`BoardSetup.svelte`):** eine Seite statt vier Schritte: Spielregeln mit Figuren, Spielbrett (Karte), Gegner,
   Siegziel. Die Kartenauswahl (`MapPicker.svelte`) teilen sich beide Spiele. `body.board` tauscht die Farb-Tokens gegen Holz und
   Papier, im Setup und im laufenden Provinzen-Spiel (`ui.board`).
@@ -905,7 +911,7 @@ Bekannte Grenzen nach Version 1.7:
 - [x] **Regionen:** `scripts/build-regions.mjs <ne_admin1.geojson> [<ne_counties.geojson>] [<ne_rivers.geojson>] [id…]`
       schneidet jetzt auch entlang von Polygonen und Flüssen (Front Ende 1942, Nordgrenze der Mongolen) und behält Enklaven ab 0,5 Quadratgrad.
 
-### Version 1.12 – Friedliche Stämme, flüssige Front, Provinzen als Brettspiel (fertig, noch nicht veröffentlicht)
+### Version 1.12 – Friedliche Stämme, flüssige Front, Provinzen als Brettspiel (abgeschlossen)
 
 Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspiel-design.md` und der gleichnamige Plan.
 
@@ -937,7 +943,7 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       (`shownThrows`), Ton und Schriftzug kommen nach dem letzten Wurf. `reinforcement(g, id)` liefert Regel und Anzeige dieselbe Zahl.
       Eigenes HUD: Reserve mit Rundenbalken, Provinzen und Ziel, Tafel der Großregionen, Rangliste nach Provinzen, eigene Hilfe.
       Markup nur für ein Spiel trägt `.only-board` bzw. `.only-campaign`. Auf dem Handy starten Rangliste und Regionen eingeklappt.
-- [x] Geprüft: 292 Vitest-Tests; im Browser Europa mit 229 Stämmen, ein Stamm mit 59 Feldern erobert (40 Gold Prämie);
+- [x] Geprüft: 298 Vitest-Tests; im Browser Europa mit 229 Stämmen, ein Stamm mit 59 Feldern erobert (40 Gold Prämie);
       Provinzen auf Europa, Welt und Mars, Angriff und Verteidigung, Sieg und Niederlage, 375 px Breite, reduzierte Bewegung,
       danach ein Feldzug ohne Reste vom Brett; je Spiel zwei Tabs mit gleichem Spielstand, 0 Konsolenfehler.
       Nicht geprüft: das Brett über die alte Raster-Ebene (`osm-front:raster-territory`), echte Handys.

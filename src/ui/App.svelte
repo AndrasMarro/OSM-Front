@@ -7,6 +7,7 @@
   import MapEditor from './components/MapEditor.svelte';
   import Icon from './components/Icon.svelte';
   import Offers from './components/Offers.svelte';
+  import PatchNotesDialog from './components/PatchNotesDialog.svelte';
   import SetupScreen from './components/SetupScreen.svelte';
   import TitleScreen from './components/TitleScreen.svelte';
   import { actions, currentMapId, optionsFor, picker, ui } from './store.svelte';
@@ -38,6 +39,7 @@
 <NationDialog />
 <LobbyDialog />
 <AccountDialog />
+<PatchNotesDialog />
 
 <style>
   .take {
