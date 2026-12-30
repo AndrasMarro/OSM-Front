@@ -37,12 +37,40 @@
   font: 14px/1.4 var(--font-body);
   color: var(--text);
 }
+/* The province game is a board game on a wooden table: the same tokens, another material. */
+body.board {
+  --bg: #1f130b;
+  --panel: #2f1e12;
+  --panel-2: #44301f;
+  --line: #75543a;
+  --text: #f8efdc;
+  --muted: #cdb994;
+  --paper: #f0e2c2;
+  --ink: #2a1a0f;
+  --attack: #d9583f;
+  --bad: #d9583f;
+  --gold: #e9b949;
+  --troops: #f0e2c2;
+  --sea: #b9c9bd;
+  --land: #efe0bd;
+  color: var(--text);
+}
+/* A playing piece: neutral white renderings (scripts/blender) in the colour of a nation. */
+.piece {
+  --tint: #c8402a;
+  background: var(--art) center / contain no-repeat var(--tint);
+  background-blend-mode: multiply;
+  mask: var(--art) center / contain no-repeat;
+}
 html,
 body {
   height: 100%;
   margin: 0;
   overflow: hidden;
   background: var(--bg);
+}
+body {
+  scrollbar-color: var(--line) transparent;
 }
 #map,
 #labels {

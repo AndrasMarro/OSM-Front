@@ -213,6 +213,8 @@ export const ui = $state({
   /** Which menu screen: the title with the main choices, or the setup of a new game. */
   screen: 'title' as Screen,
   game: 'main' as GameKind,
+  /** The running game is the province game. */
+  board: false,
   prov: loadProvinces(),
   picking: false,
   /** The map editor overlay: null = closed, id = editing that map, '' = a new map. */

@@ -265,9 +265,15 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
   stationierten Einheiten, Wirkungsradius) und bei Fabriken die Linie zur angeschlossenen Stadt; grün, wenn
   `canBuild()` zustimmt, sonst rot mit Grund am Cursor. Bei der Stadt (`1`) pulsieren Marker an allen noch freien
   echten Städten, und der Hinweis nennt den Standort-Bonus („Standort-Bonus: Izmir (+30 % Wachstum, +15 % Gold)“).
-- **Titelbildschirm (`TitleScreen.svelte`):** Logo, Hauptmenü (Neues Spiel, Mehrspieler, Tutorial, Nation) und das
-  Banner der eigenen Nation; Konto oben rechts. Alles Weitere liegt eine Ebene tiefer.
-- **Spiel einrichten (`SetupScreen.svelte`):** Panel links über der Karte, vier Schritte –
+- **Titelbildschirm (`TitleScreen.svelte`):** Logo, Banner der eigenen Nation (öffnet den Nations-Dialog), zwei gleich große
+  Kacheln für die beiden Spiele („Feldzug“, „Provinzen“) mit gerenderten Dioramen, darunter Mehrspieler und Tutorial; Konto unten. Alles Weitere liegt eine Ebene tiefer.
+- **Provinzen einrichten (`BoardSetup.svelte`):** eine Seite statt vier Schritte: Spielregeln mit Figuren, Spielbrett (Karte), Gegner,
+  Siegziel. Die Kartenauswahl (`MapPicker.svelte`) teilen sich beide Spiele. `body.board` tauscht die Farb-Tokens gegen Holz und
+  Papier, im Setup und im laufenden Provinzen-Spiel (`ui.board`).
+- **3D-Bilder (`src/assets/3d/`):** gerendert aus `scripts/blender/render-assets.py` (Aufruf im Kopf der Datei). Figuren sind
+  neutral weiß und werden eingefärbt (`.piece` in `style.css`); `dice.webp` ist ein Bogen: Zeile Angreifer/Verteidiger, sechs
+  Seiten, dann acht Rollbilder.
+- **Feldzug einrichten (`SetupScreen.svelte`):** Panel links über der Karte, vier Schritte –
   *Karte* (Kategorien „Welt & Kontinente“, „Regionen & Länder“, „Eigene Karten“; Kacheln mit dem Umriss ihrer Länder aus
   Natural Earth (`silhouette()`), Nationen, Stämmen und empfohlener Spielerzahl (`playersFor()`); die Karte im Hintergrund
   fliegt zur Auswahl), *Gegner* (Schwierigkeit als Rang-Abzeichen 1–3 Winkel bzw. Totenkopf, `DifficultyIcon.svelte`;
@@ -907,6 +913,12 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       Beute und Fall einer Fraktion laufen über `Game.conquer()` (auch wenn `smooth()` die letzte Tasche schluckt) und melden
       das Ereignis `conquest` (`owner`, `loser`, `gold`). Gemessen auf Europa ohne Mitspieler: von 218 Stämmen leben nach
       2,5 Minuten 207, nach 5 Minuten 86, nach 7,5 Minuten 5.
+- [x] **Gleitende Front** (`territory.ts`, `territory-layer.ts`): Jede Zelle merkt sich, was sie vor dem letzten Wechsel zeigte und
+      wann er war (`prevBytes`, `prevOwners`, `born`). Der Shader mischt alte und neue Farbe über 2,5 Ticks (60–600 ms) und lässt
+      frisches Land 600 ms leuchten; bei `prefers-reduced-motion` entfällt beides. Die Vollzeichnung alle 10 s verwirft die
+      Warteschlange nicht mehr. Behoben: dünne Linien im Gebiet durch Ableitungen nach einem frühen `return` im Shader.
+- [x] **Zwei Spiele, zwei Eingänge:** Startmenü mit zwei Kacheln, eigenes Setup für Provinzen. Behoben: Fehler in `limitZoom`,
+      wenn das Fenster im Menü schmaler wurde als das Panel.
 - [x] Geprüft: 283 Vitest-Tests; im Browser Europa mit 229 Stämmen, ein Stamm mit 59 Feldern erobert (40 Gold Prämie),
       zwei Tabs mit gleichem Spielstand, 0 Konsolenfehler.
 

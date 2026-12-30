@@ -1,4 +1,6 @@
 <script lang="ts">
+  import board from '../../assets/3d/board.webp';
+  import campaign from '../../assets/3d/campaign.webp';
   import { doctrineRegistry } from '../../core/nation';
   import { DOCTRINE_ICON } from '../icons';
   import { actions, ui, type GameKind } from '../store.svelte';
@@ -8,21 +10,21 @@
   /** The first screen: the game's name, the player's banner and the big choices. Everything else is one level down. */
   const profile = $derived(ui.profile);
   const guest = $derived(ui.room !== null && !ui.lobby?.isHost);
-  // The two games: the main one and the province game. A guest sees which one the host has set up.
-  const game = (kind: GameKind, name: string, alone: string) => ({
-    icon: kind === 'main' ? 'swords' : 'casino',
-    label: name,
+  // The two games side by side. A guest sees which one the host has set up.
+  const game = (kind: GameKind, name: string, alone: string, picture: string) => ({
+    kind,
+    name,
+    picture,
     hint: ui.room === null ? alone : !guest ? `Für Raum ${ui.room} einrichten` : ui.game === kind ? 'Vom Host gewählt – ansehen' : 'Der Host hat das andere Spiel gewählt',
-    act: () => actions.openSetup(kind),
-    main: guest ? ui.game === kind : kind === 'main',
     disabled: guest && ui.game !== kind,
   });
+  const games = $derived([
+    game('main', 'Feldzug', 'Echtzeit-Krieg um jedes Feld, mit Städten, Flotten und Raketen', campaign),
+    game('provinces', 'Provinzen', 'Brettspiel mit Figuren, Würfeln und Großregionen', board),
+  ]);
   const entries = $derived([
-    game('main', 'Neues Spiel', 'Karte, Gegner und Regeln wählen'),
-    game('provinces', 'Provinzen', 'Strategie mit Gebieten, Würfeln und Großregionen'),
     { icon: 'groups', label: 'Mehrspieler', hint: ui.room ? `Raum ${ui.room}` : 'Raum erstellen oder beitreten', act: () => (ui.dialog = 'lobby') },
     { icon: 'school', label: 'Tutorial', hint: 'Die Grundlagen in einer Minute', act: () => actions.tutorial(), disabled: ui.busy || ui.room !== null, suggest: ui.suggestTutorial },
-    { icon: 'flag', label: 'Nation', hint: 'Name, Farben, Flagge, Doktrin', act: () => (ui.dialog = 'nation') },
   ]);
   // The front line under the wordmark, as on a military map: a wavy line with teeth pointing at the enemy.
   const wave = (x: number) => 14 + 5 * Math.sin(x / 34);
@@ -45,9 +47,17 @@
         </span>
       </button>
 
-      <nav class="menu" aria-label="Hauptmenü">
+      <nav class="games" aria-label="Spiel wählen">
+        {#each games as g (g.kind)}
+          <button type="button" class={g.kind} disabled={g.disabled} onclick={() => actions.openSetup(g.kind)}>
+            <img src={g.picture} alt="" width="600" height="440" />
+            <span class="text"><strong>{g.name}</strong><small>{g.hint}</small></span>
+          </button>
+        {/each}
+      </nav>
+      <nav class="menu" aria-label="Weitere Einträge">
         {#each entries as e (e.label)}
-          <button type="button" class:primary={e.main} disabled={e.disabled} onclick={e.act}>
+          <button type="button" disabled={e.disabled} onclick={e.act}>
             <Icon name={e.icon} size="1.6em" />
             <span class="text"><strong>{e.label}</strong><small>{e.hint}</small></span>
             {#if e.suggest}<em>empfohlen</em>{/if}
@@ -139,21 +149,64 @@
     border-color: var(--line);
     background: transparent;
   }
+  .games {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  /* Each game on its own ground: the plotting table and the wooden board. */
+  .games button {
+    --ground: #1f434d;
+    --edge: #4f7a86;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 12px 16px;
+    border-color: var(--edge);
+    border-radius: var(--radius-l);
+    background: var(--ground);
+    text-align: left;
+  }
+  .games .provinces {
+    --ground: #4a2f1d;
+    --edge: #8a6440;
+  }
+  .games button:hover:not(:disabled) {
+    border-color: var(--paper);
+    background: var(--ground);
+  }
+  .games img {
+    width: 100%;
+    height: auto;
+    transition: transform 0.25s var(--ease);
+  }
+  .games button:hover:not(:disabled) img {
+    transform: translateY(-4px) scale(1.03);
+  }
+  .games .text {
+    flex: none;
+    gap: 4px;
+  }
+  .games .text strong {
+    font-size: 1.75em;
+  }
+  .games .text small {
+    color: #d5d8cb;
+    font-size: 1em;
+    line-height: 1.35;
+  }
   .menu {
     display: grid;
   }
-  .menu button:not(.primary) {
+  .menu button {
     border-width: 0 0 1px;
     border-radius: 0;
     border-color: var(--line);
     background: transparent;
   }
-  .menu button:not(.primary):hover:not(:disabled) {
+  .menu button:hover:not(:disabled) {
     background: var(--panel-2);
-  }
-  .menu button.primary {
-    margin-bottom: 8px;
-    padding-block: 16px;
   }
   .text {
     display: grid;
@@ -166,9 +219,6 @@
   }
   .text small {
     color: var(--muted);
-  }
-  .primary .text small {
-    color: var(--ink);
   }
   em {
     color: var(--paper);
@@ -216,6 +266,17 @@
     .column {
       padding: 24px 18px 16px;
       border-right: 0;
+    }
+    .games button {
+      padding: 8px 10px 14px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .games img {
+      transition: none;
+    }
+    .games button:hover:not(:disabled) img {
+      transform: none;
     }
   }
 </style>

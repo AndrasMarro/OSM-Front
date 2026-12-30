@@ -655,6 +655,7 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   map.fitBounds([west, south, east, north], { padding: { top: 20, left: 20, right: 20, bottom: 90 }, duration: 0 });
 
   ui.busy = false;
+  ui.board = !!game.provinces;
   ui.menu = false;
   ui.progress = undefined;
   ui.status = '';

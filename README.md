@@ -42,7 +42,7 @@ Raketensilos, schmiede Bündnisse – allein gegen die KI oder mit Freunden. Dir
 **So spielst du**
 
 1. Nation wählen oder gestalten.
-2. *Neues Spiel*: Karte, Gegner und Regeln wählen, *Spiel starten*.
+2. *Feldzug*: Karte, Gegner und Regeln wählen, *Spiel starten*.
 3. Auf freies Land klicken – das ist deine Heimat.
 4. Linksklick auf Nachbarland greift an, Rechtsklick öffnet das Menü.
 5. Wer 80 % des Landes hält, gewinnt.

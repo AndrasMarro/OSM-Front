@@ -2,6 +2,7 @@
   import AccountDialog from './components/AccountDialog.svelte';
   import LobbyDialog from './components/LobbyDialog.svelte';
   import NationDialog from './components/NationDialog.svelte';
+  import BoardSetup from './components/BoardSetup.svelte';
   import MapEditor from './components/MapEditor.svelte';
   import Icon from './components/Icon.svelte';
   import Offers from './components/Offers.svelte';
@@ -18,10 +19,14 @@
     const pack = ui.maps.find((p) => p.id === currentMapId());
     if (ui.menu) actions.markStarts(ui.screen === 'setup' && !ui.picking && pack ? optionsFor(pack).nations : 0);
   });
+  // The province game lies on its own wooden table: another set of colour tokens (style.css).
+  $effect(() => {
+    document.body.classList.toggle('board', ui.menu ? ui.screen === 'setup' && ui.game === 'provinces' : ui.board);
+  });
 </script>
 
 {#if ui.menu && !ui.picking}
-  {#if ui.screen === 'setup'}<SetupScreen />{:else}<TitleScreen />{/if}
+  {#if ui.screen !== 'setup'}<TitleScreen />{:else if ui.game === 'provinces'}<BoardSetup />{:else}<SetupScreen />{/if}
 {/if}
 {#if ui.picking}
   <button type="button" class="primary take" onclick={takeView}><Icon name="check" /> Diesen Ausschnitt übernehmen</button>
