@@ -59,7 +59,7 @@ const SHOT_MS = 400;
 const SINK_MS = 1000;
 const GOLD_MS = 1200;
 const LIFE_MS = [0, SHOT_MS, SINK_MS, GOLD_MS];
-const stillness = matchMedia('(prefers-reduced-motion: reduce)');
+export const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 const fx = Array.from({ length: FX_SLOTS }, () => ({ t: 0, kind: 0, a: -1, b: -1, text: '' }));
 let fxNext = 0;
 /** A shell flying from cell `from` to cell `to`. */
@@ -601,7 +601,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
   };
 
   // Islands under a dozen cells vanish when zoomed out: a ring keeps them findable (owner's colour, faint white if free).
-  if (cellPx < RING_BELOW_CELL_PX) {
+  if (cellPx < RING_BELOW_CELL_PX && !game.provinces) {
     if (strokeGame !== game) {
       strokeGame = game;
       ownerStroke.length = 0;

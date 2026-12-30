@@ -398,7 +398,7 @@ läuft alles wie bisher aus dem `localStorage`.
 | `src/net/` | `lockstep.ts` (Host-Tick), `transport.ts` (Relay / trystero / BroadcastChannel), `lobby.ts` (Raum, Host, Namen, `parseRoom`), `account.ts` (Supabase: Anmeldung, Profil, Karten, Spiele, Rangliste, Freunde) |
 | `supabase/` | `schema.sql`: Tabellen, Sicht `leaderboard`, Zugriffsregeln – einmal im SQL-Editor von Supabase ausführen |
 | `src/osm/` | Terrain-Ableitung aus OSM-Kacheln und aus PNG-Masken; `countries.ts` (Ländermaske, Grenzlinien) |
-| `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `themes.ts` (Welten: Palette, Geländenamen, Boden), `basemap.ts` (Farben und Namen der Basiskarte), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost) |
+| `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `themes.ts` (Welten: Palette, Geländenamen, Boden), `basemap.ts` (Farben und Namen der Basiskarte), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost), `modes.ts` (Spielbrett der Provinzen: Grenzen, Figuren, Namen), `pieces.ts` (eingefärbte Figuren) |
 | `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, laufende Angriffe, Dialog, Karten-Editor), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (Web-Audio-Effekte), `tutorial.ts` (Zustandsautomat des Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
 | `src/main.ts` | Karte, Start-Bildschirm, Lobby, HUD, Maus- und Tastensteuerung, Radialmenü, Tutorial-Führung, Alarme, Angebote, Spielschleife |
 | `.claude/commands/` | Projekt-Skills: `/verify` (Tests, Build, Browser, Doku, Commit) und `/add-content` (neue Gebäude/Einheiten/Karten) |
@@ -905,7 +905,7 @@ Bekannte Grenzen nach Version 1.7:
 - [x] **Regionen:** `scripts/build-regions.mjs <ne_admin1.geojson> [<ne_counties.geojson>] [<ne_rivers.geojson>] [id…]`
       schneidet jetzt auch entlang von Polygonen und Flüssen (Front Ende 1942, Nordgrenze der Mongolen) und behält Enklaven ab 0,5 Quadratgrad.
 
-### Version 1.12 – Friedliche Stämme, flüssige Front, Provinzen als Brettspiel (in Arbeit)
+### Version 1.12 – Friedliche Stämme, flüssige Front, Provinzen als Brettspiel (fertig, noch nicht veröffentlicht)
 
 Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspiel-design.md` und der gleichnamige Plan.
 
@@ -930,8 +930,17 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       (Elite-Stämme nur ausgeklappt), friedliche auch nicht unter „Krieg“; sie sind erdfarben und erst ab 70 px beschriftet.
 - [x] **Zwei Spiele, zwei Eingänge:** Startmenü mit zwei Kacheln, eigenes Setup für Provinzen. Behoben: Fehler in `limitZoom`,
       wenn das Fenster im Menü schmaler wurde als das Panel.
-- [x] Geprüft: 291 Vitest-Tests; im Browser Europa mit 229 Stämmen, ein Stamm mit 59 Feldern erobert (40 Gold Prämie),
-      zwei Tabs mit gleichem Spielstand, 0 Konsolenfehler.
+- [x] **Provinzen als Brettspiel:** `territory.ts` `printBoard()` druckt das Brett auf Papier, jede Großregion in ihrer Farbe
+      (`regionColor`); Basiskarte und Ländergrenzen sind aus. Eine eroberte Provinz färbt sich von ihrer Mitte aus um
+      (`INK_MS` = 350). Figur je Truppenzahl (`pieceFor`): ab 5 Reiter, ab 10 Kanone, sonst Infanterie; unter 84 px Breite nur die Zahl.
+      Der Kern meldet jeden Wurf (`GameEvent.rolls`, `against`), `DiceTray.svelte` zeigt höchstens drei davon à `THROW_MS` = 430
+      (`shownThrows`), Ton und Schriftzug kommen nach dem letzten Wurf. `reinforcement(g, id)` liefert Regel und Anzeige dieselbe Zahl.
+      Eigenes HUD: Reserve mit Rundenbalken, Provinzen und Ziel, Tafel der Großregionen, Rangliste nach Provinzen, eigene Hilfe.
+      Markup nur für ein Spiel trägt `.only-board` bzw. `.only-campaign`. Auf dem Handy starten Rangliste und Regionen eingeklappt.
+- [x] Geprüft: 292 Vitest-Tests; im Browser Europa mit 229 Stämmen, ein Stamm mit 59 Feldern erobert (40 Gold Prämie);
+      Provinzen auf Europa, Welt und Mars, Angriff und Verteidigung, Sieg und Niederlage, 375 px Breite, reduzierte Bewegung,
+      danach ein Feldzug ohne Reste vom Brett; je Spiel zwei Tabs mit gleichem Spielstand, 0 Konsolenfehler.
+      Nicht geprüft: das Brett über die alte Raster-Ebene (`osm-front:raster-territory`), echte Handys.
 
 Bekannte Grenzen: siehe `docs/TODO.md`.
 

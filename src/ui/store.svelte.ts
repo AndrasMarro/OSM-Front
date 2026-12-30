@@ -1,5 +1,6 @@
 import type { Treaty } from '../core/diplomacy';
 import { DEFAULT_RULES, DIFFICULTY, normalizeRules, type Difficulty, type Rules } from '../core/game';
+import type { Throw } from '../core/provinces';
 import { GridProjection } from '../core/maps/projection';
 import { mapRegistry, validateMapPack } from '../core/maps/registry';
 import type { BBox, MapPackDefinition } from '../core/maps/types';
@@ -46,6 +47,26 @@ export interface FrontView {
   /** Troops still in the attack, formatted. */
   troops: string;
 }
+/** A dice battle of the player in the province game, as the tray shows it. */
+export interface BattleView {
+  id: number;
+  title: string;
+  /** Every throw, in order: the attacker's and the defender's dice. */
+  rolls: Throw[];
+  attack: number;
+  defense: number;
+  /** CSS colours of attacker and defender. */
+  colors: [string, string];
+  /** What the last throw decided, and whether that is good for the player. */
+  outcome: string;
+  good: boolean;
+  /** The player's own attack: an enemy's must not wipe it off the table. */
+  own: boolean;
+}
+/** The tray shows the last few throws of a battle, each this long. */
+export const THROW_MS = 430;
+export const shownThrows = (rolls: Throw[]): number => Math.min(3, rolls.length);
+
 /** How many AI nations and tribes a map gets; the host's choice travels with the map. */
 export interface MapOptions {
   nations: number;
@@ -215,6 +236,8 @@ export const ui = $state({
   game: 'main' as GameKind,
   /** The running game is the province game. */
   board: false,
+  /** The battle on the table (province game), if any. */
+  battle: null as BattleView | null,
   prov: loadProvinces(),
   picking: false,
   /** The map editor overlay: null = closed, id = editing that map, '' = a new map. */

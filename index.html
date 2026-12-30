@@ -15,11 +15,15 @@
     <div id="hud" hidden>
       <section id="stats" class="panel" aria-label="Dein Reich"></section>
       <p id="hover" class="panel"></p>
+      <details id="regions" class="panel only-board" open>
+        <summary>Großregionen <small>Bonus</small></summary>
+        <div id="region-list"></div>
+      </details>
     </div>
     <details id="ranking" class="panel" open hidden>
-      <summary>Rangliste <small>Land · Truppen</small></summary>
+      <summary>Rangliste <small><span class="only-campaign">Land</span><span class="only-board">Provinzen</span> · Truppen</small></summary>
       <div id="team-summary" hidden></div>
-      <div id="leaderboard" aria-label="Rangliste nach Landanteil"></div>
+      <div id="leaderboard" aria-label="Rangliste"></div>
       <button id="rank-more" type="button" aria-expanded="false">Alle anzeigen</button>
     </details>
     <div id="top">
@@ -30,8 +34,8 @@
           <div class="drop">
             <label for="volume"><span data-icon="volume_up"></span> Lautstärke <output id="volume-value" for="volume"></output></label>
             <input id="volume" type="range" min="0" max="100" step="5" />
-            <span class="label"><span data-icon="hub"></span> Versorgungslinien</span>
-            <div id="supply-mode" class="seg" role="group" aria-label="Versorgungslinien">
+            <span class="label only-campaign"><span data-icon="hub"></span> Versorgungslinien</span>
+            <div id="supply-mode" class="seg only-campaign" role="group" aria-label="Versorgungslinien">
               <button type="button" data-mode="all">Alle</button>
               <button type="button" data-mode="own">Nur eigene</button>
               <button type="button" data-mode="off">Aus</button>
@@ -55,28 +59,28 @@
     <div id="perf" aria-hidden="true" hidden></div>
     <nav id="hotbar" aria-label="Ressourcen, Angriff, Bauen und Zielen" hidden>
       <div id="dock-top">
-        <div class="stat gold" title="Gold und Einkommen pro Sekunde">
+        <div class="stat gold only-campaign" title="Gold und Einkommen pro Sekunde">
           <span data-icon="paid"></span>
           <div><strong id="v-gold">0</strong><small id="v-income"></small></div>
         </div>
-        <div class="stat reserve only-prov" title="Reserve: Truppen, die du in eigenen Provinzen setzen kannst. Alle paar Sekunden kommt Verstärkung.">
-          <span data-icon="groups"></span>
-          <div><strong id="v-reserve">0</strong><small id="v-round"></small></div>
+        <div class="stat reserve only-board" title="Reserve: Truppen, die du in eigenen Provinzen setzen kannst. Alle 30 Sekunden kommt Verstärkung.">
+          <i class="piece"></i>
+          <div><strong><span id="v-reserve">0</span> in Reserve</strong><small id="v-round"></small><i class="fill"><b id="v-round-fill"></b></i></div>
         </div>
         <div class="stat troops" title="Truppen und Bevölkerungsgrenze. Wächst am schnellsten bei halber Auslastung.">
           <span data-icon="groups"></span>
-          <div><strong id="v-troops">0</strong><small id="v-growth"></small><i class="fill"><b id="v-fill"></b></i></div>
+          <div><strong id="v-troops">0</strong><small id="v-growth"></small><i class="fill only-campaign"><b id="v-fill"></b></i></div>
         </div>
         <div class="stat land" title="Anteil an der Landfläche">
           <span data-icon="public"></span>
           <div><strong id="v-land">0 %</strong><small id="v-cells"></small></div>
         </div>
-        <label id="troops" title="Angriffsstärke (Q / E)">
-          <span><span id="strength-label">Angriff</span> <output id="strength-value" for="strength">50 %</output></span>
+        <label id="troops" title="Truppenanteil (Q / E)">
+          <span><span class="only-campaign">Angriff</span><span class="only-board">Truppen</span> <output id="strength-value" for="strength">50 %</output></span>
           <input id="strength" type="range" min="5" max="100" step="5" value="50" />
         </label>
       </div>
-      <div id="slots"></div>
+      <div id="slots" class="only-campaign"></div>
     </nav>
     <div id="radial" role="menu" hidden>
       <div class="ring"></div>
@@ -95,8 +99,30 @@
 
     <dialog id="help" aria-labelledby="help-title">
       <h2 id="help-title">So spielst du</h2>
-      <dl id="help-mode"></dl>
-      <dl>
+      <dl class="only-board">
+        <dt>Ziel</dt>
+        <dd>Erobere so viele Provinzen, wie das Siegziel verlangt – oder bleibe als Letzter übrig.</dd>
+        <dt>Start</dt>
+        <dd>Klicke auf eine freie Provinz: Dort beginnst du mit 5 Truppen und 3 in Reserve.</dd>
+        <dt>Setzen</dt>
+        <dd>Klicke auf eine eigene Provinz, um sie zu wählen und Truppen aus der Reserve zu setzen. Der Regler unten bestimmt den Anteil.</dd>
+        <dt>Angreifen</dt>
+        <dd>Eigene Provinz wählen, dann eine rot umrandete Nachbarprovinz anklicken. Eine Truppe bleibt immer zurück.</dd>
+        <dt>Würfeln</dt>
+        <dd>Der Angreifer wirft bis zu drei Würfel, der Verteidiger bis zu zwei. Die höchsten Würfel treten gegeneinander an, der niedrigere verliert eine Truppe; bei Gleichstand gewinnt der Verteidiger. Gewürfelt wird, bis eine Seite fällt.</dd>
+        <dt>Verschieben</dt>
+        <dd>Eigene Provinz wählen, dann eine grün umrandete eigene Nachbarprovinz anklicken. Gestrichelte Linien verbinden Küsten übers Meer.</dd>
+        <dt>Verstärkung</dt>
+        <dd>Alle 30 Sekunden kommt ein Drittel deiner Provinzzahl in die Reserve, mindestens 3 Truppen. Jede ganz gehaltene Großregion bringt ihren Bonus dazu.</dd>
+        <dt>Figuren</dt>
+        <dd>Infanterie steht für 1 bis 4 Truppen, ein Reiter für 5 bis 9, eine Kanone ab 10. Die Zahl darunter ist die genaue Stärke.</dd>
+        <dt><kbd>Q</kbd> <kbd>E</kbd> · <kbd>Esc</kbd></dt>
+        <dd>Truppenanteil senken / erhöhen · Auswahl aufheben.</dd>
+        <dt><kbd>Leertaste</kbd> · <kbd>+</kbd> <kbd>−</kbd></dt>
+        <dd>Pause · Spieltempo (im Mehrspieler nur der Host).</dd>
+      </dl>
+      <dl id="help-mode" class="only-campaign"></dl>
+      <dl class="only-campaign">
         <dt>Provinzen</dt>
         <dd>Das Spiel mit Gebieten, Würfeln und Großregionen ist die zweite Kachel im Hauptmenü.</dd>
         <dt>Startgebiet</dt>
@@ -140,7 +166,7 @@
         <dt><kbd>M</kbd> · <kbd>H</kbd></dt>
         <dd>Ton aus/an · diese Hilfe. Lautstärke, Export und Startmenü stecken oben im Menü neben dem Spieltempo.</dd>
       </dl>
-      <p>Du gewinnst mit 80&nbsp;% der Landfläche – oder wenn niemand sonst übrig ist.</p>
+      <p class="only-campaign">Du gewinnst mit 80&nbsp;% der Landfläche – oder wenn niemand sonst übrig ist.</p>
       <form method="dialog"><button class="primary">Los geht’s</button></form>
     </dialog>
 

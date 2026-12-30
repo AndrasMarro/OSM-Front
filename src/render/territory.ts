@@ -1,5 +1,6 @@
 import type { Faction } from '../core/faction';
 import type { Game } from '../core/game';
+import { isLand } from '../core/terrain';
 
 export type RGB = [r: number, g: number, b: number];
 
@@ -26,12 +27,49 @@ export function factionColor(f: Faction): RGB {
   return f.elite ? hsl(hue, 0.5, 0.3) : hsl(18 + hue / 7, 0.3, 0.46 + (f.id % 4) * 0.05);
 }
 
+/** The province game's board: each Großregion printed in a colour of its own, soft enough for the pieces to stand out. */
+export const regionColor = (region: number): RGB => hsl((region * 137.508 + 35) % 360, 0.36, 0.71);
+const PARCHMENT: RGB = [240, 226, 194];
+const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+
 /** Canvas pixels are little-endian ABGR when written through a Uint32Array. */
 const pack = (r: number, g: number, b: number, a: number) => ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
 const shade = ([r, g, b]: RGB, k: number, a: number) => pack(Math.min(255, r * k), Math.min(255, g * k), Math.min(255, b * k), a);
 
 // Indexed by terrain id: WATER, PLAINS, URBAN, FOREST, MOUNTAIN, HIGHWAY, RAIL, ICE, OUT_OF_BOUNDS.
 const TERRAIN_COUNT = 9;
+/** The board's shallows: lines of colour along the coast, as on old charts, one entry per cell of distance. */
+const SHALLOWS = [pack(74, 116, 118, 120), pack(74, 116, 118, 70), pack(74, 116, 118, 34)];
+/** How long a province's new owner colour takes to run over it. */
+const INK_MS = 350;
+/** Land on the board that belongs to no province: islands too small to own. */
+const NO_PROVINCE = pack(206, 188, 150, 255);
+
+/** What the board shows where nobody rules: the regions' colours on land, the shallows around it. */
+function printBoard(game: Game): Uint32Array {
+  const { width: w, height: h, terrain } = game;
+  const { cellProvince: cp, provinces } = game.provinces!;
+  const out = new Uint32Array(cp.length);
+  let shore: number[] = [];
+  for (let c = 0; c < cp.length; c++) {
+    if (cp[c] >= 0) out[c] = shade(regionColor(provinces[cp[c]].region), 1 + ((cp[c] % 3) - 1) * 0.025, 255);
+    else if (isLand(terrain[c])) out[c] = NO_PROVINCE;
+    if (cp[c] >= 0) shore.push(c);
+  }
+  for (const color of SHALLOWS) {
+    const next: number[] = [];
+    const wet = (c: number) => out[c] || ((out[c] = color), next.push(c));
+    for (const c of shore) {
+      const x = c % w;
+      if (x > 0) wet(c - 1);
+      if (x < w - 1) wet(c + 1);
+      if (c >= w) wet(c - w);
+      if (c < (h - 1) * w) wet(c + w);
+    }
+    shore = next;
+  }
+  return out;
+}
 /** Brightness of owned land per terrain, so terrain stays readable under a faction colour. */
 const OWNED_SHADE = [1, 1, 1.15, 0.82, 0.66, 1.3, 0.55, 1.4, 1];
 /**
@@ -70,6 +108,8 @@ export class TerritoryPainter {
   private dirty = { x: 0, y: 0, w: 0, h: 0 };
   private dirtyAny = false;
   private fill = new Uint32Array(0);
+  /** Province game only: the printed board under the players' colours. */
+  private board: Uint32Array | null = null;
   private border = new Uint32Array(0);
   private dotted = new Uint8Array(0);
   /** Outline colour per owner id as RGBA bytes, 256 owners per row; alpha 0 = darken the fill. Read by the WebGL layer. */
@@ -188,7 +228,7 @@ export class TerritoryPainter {
         const [r, g, b] = hex(f.nation.secondary);
         this.outline.set([r, g, b, 255], f.id * 4);
       }
-      for (let t = 0; t < TERRAIN_COUNT; t++) this.fill[f.id * TERRAIN_COUNT + t] = shade(rgb, OWNED_SHADE[t], 205);
+      for (let t = 0; t < TERRAIN_COUNT; t++) this.fill[f.id * TERRAIN_COUNT + t] = this.board ? shade(mix(rgb, PARCHMENT, 0.2), 1, 255) : shade(rgb, OWNED_SHADE[t], 205);
       // Players: border in their second colour. AI nations: solid dark border. Tribes: dotted border.
       this.border[f.id] = f.nation ? pack(...hex(f.nation.secondary), 255) : f.type === 'HUMAN_NATION' ? pack(255, 255, 255, 255) : shade(rgb, 0.4, 255);
       this.dotted[f.id] = f.type === 'AI_TRIBE' ? 1 : 0;
@@ -213,6 +253,7 @@ export class TerritoryPainter {
         this.pendingLen = 0;
         this.pendingAt = 0;
       }
+      if (game.provinces) this.board ??= printBoard(game);
       this.buildPalette(factions);
       full = true;
     }
@@ -251,13 +292,22 @@ export class TerritoryPainter {
     }
     // Shuffled, so the front creeps forward everywhere at once instead of a wipe running down the box each tick.
     const p = this.pending;
-    for (let k = this.pendingLen - 1; k > first; k--) {
+    if (game.provinces && this.pendingLen > first) {
+      // A province changes hands whole: its new colour runs outwards from the piece, like ink into paper.
+      const { cellProvince, provinces } = game.provinces;
+      const reach = (c: number) => {
+        const from = provinces[cellProvince[c]].label;
+        return ((c % w) - (from % w)) ** 2 + (Math.floor(c / w) - Math.floor(from / w)) ** 2;
+      };
+      p.subarray(first, this.pendingLen).sort((a, b) => reach(a) - reach(b));
+    } else for (let k = this.pendingLen - 1; k > first; k--) {
       const j = first + Math.floor(Math.random() * (k - first + 1));
       const t = p[k];
       p[k] = p[j];
       p[j] = t;
     }
-    this.rate = this.pendingLen / this.tickMs;
+    // On the board a wave outlives the tick: what is still running never slows down for the next one.
+    this.rate = game.provinces ? Math.max(first > 0 ? this.rate : 0, this.pendingLen / Math.max(INK_MS, this.tickMs)) : this.pendingLen / this.tickMs;
     this.revealedAt = performance.now();
     this.carry = 0;
   }
@@ -329,7 +379,7 @@ export class TerritoryPainter {
     const { terrain, width: w, fallout, scorched, tick } = game;
     const owner = this.shown;
     const o = owner[i];
-    if (o === 0) this.pixels[i] = fallout[i] > tick ? FALLOUT_TINT : scorched[i] ? ((x * 7 + y * 13) % 5 === 0 ? ASH_TINT : SCORCHED_TINT) : FREE_TINT[terrain[i]];
+    if (o === 0) this.pixels[i] = this.board ? this.board[i] : fallout[i] > tick ? FALLOUT_TINT : scorched[i] ? ((x * 7 + y * 13) % 5 === 0 ? ASH_TINT : SCORCHED_TINT) : FREE_TINT[terrain[i]];
     else {
       const edge = (x > 0 && owner[i - 1] !== o) || (x < w - 1 && owner[i + 1] !== o) || (i >= w && owner[i - w] !== o) || (i < owner.length - w && owner[i + w] !== o);
       this.pixels[i] = this.edges && edge && !(this.dotted[o] && (x + y) & 1) ? this.border[o] : this.fill[o * TERRAIN_COUNT + terrain[i]];

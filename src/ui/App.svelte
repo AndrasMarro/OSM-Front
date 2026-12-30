@@ -2,6 +2,7 @@
   import AccountDialog from './components/AccountDialog.svelte';
   import LobbyDialog from './components/LobbyDialog.svelte';
   import NationDialog from './components/NationDialog.svelte';
+  import DiceTray from './components/DiceTray.svelte';
   import BoardSetup from './components/BoardSetup.svelte';
   import MapEditor from './components/MapEditor.svelte';
   import Icon from './components/Icon.svelte';
@@ -32,6 +33,7 @@
   <button type="button" class="primary take" onclick={takeView}><Icon name="check" /> Diesen Ausschnitt übernehmen</button>
 {/if}
 {#if !ui.menu}<Offers />{/if}
+{#if !ui.menu && ui.battle}{#key ui.battle.id}<DiceTray battle={ui.battle} />{/key}{/if}
 {#if ui.editor !== null}<MapEditor />{/if}
 <NationDialog />
 <LobbyDialog />

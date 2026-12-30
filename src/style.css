@@ -57,8 +57,7 @@ body.board {
 }
 /* A playing piece: neutral white renderings (scripts/blender) in the colour of a nation. */
 .piece {
-  --tint: #c8402a;
-  background: var(--art) center / contain no-repeat var(--tint);
+  background: var(--art) center / contain no-repeat var(--tint, #c8402a);
   background-blend-mode: multiply;
   mask: var(--art) center / contain no-repeat;
 }
@@ -729,7 +728,7 @@ dialog:not(.ui-dialog) {
   color: inherit;
 }
 dialog:not(.ui-dialog)::backdrop {
-  background: rgb(14 32 39 / 75%);
+  background: color-mix(in srgb, var(--bg) 75%, transparent);
 }
 dialog:not(.ui-dialog) h2 {
   margin: 0 0 10px;
@@ -917,15 +916,103 @@ progress {
   }
 }
 
-/* Game modes */
-#hotbar:not(.provinces) .only-prov,
-#hotbar.provinces .stat.gold,
-#hotbar.provinces #slots,
-#hotbar.provinces .fill {
+/* What belongs to only one of the two games. */
+body.board .only-campaign,
+body:not(.board) .only-board {
+  display: none !important;
+}
+/* The table the board lies on: light falls on its middle. */
+body.board #map::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, transparent 45%, rgb(58 32 12 / 42%) 100%);
+}
+body.board #dock-top {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+#hotbar .stat.reserve .piece {
+  --art: url('./assets/3d/infantry.webp');
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+#hotbar .stat.reserve .fill::after {
   display: none;
 }
-#hotbar .stat.reserve > span {
+#hotbar .stat.reserve.ready strong {
   color: var(--gold);
+}
+#regions {
+  padding: 8px 10px;
+}
+#regions summary {
+  display: flex;
+  justify-content: space-between;
+  cursor: pointer;
+  font: 700 1.1em/1.2 var(--font-display);
+}
+#regions summary small {
+  color: var(--muted);
+  font: 0.8em/1.4 var(--font-body);
+}
+#region-list {
+  display: grid;
+  max-height: 176px;
+  margin-top: 6px;
+  overflow-y: auto;
+}
+#region-list button {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto 2em;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 4px;
+  border: 0;
+  background: none;
+  font-size: 0.92em;
+  text-align: left;
+}
+#region-list button:hover,
+#region-list button:focus-visible {
+  background: var(--panel-2);
+}
+#region-list i {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+}
+#region-list .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#region-list .held {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#region-list b {
+  text-align: right;
+}
+#region-list .whole :is(.name, .held, b) {
+  color: var(--gold);
+}
+/* A province count needs less room than a land share. */
+body.board #leaderboard button {
+  grid-template-columns: 1.4em 1.5em minmax(0, 1fr) 3em 3em;
+}
+@media (max-width: 720px) {
+  body.board #leaderboard button {
+    grid-template-columns: 1.2em 1.5em minmax(0, 1fr) 2em;
+  }
+}
+/* Messages step above the dice while they roll. */
+body:has(.tray) #toast {
+  bottom: calc(var(--dock, 0px) + 160px);
 }
 #stats .clock.low {
   color: var(--bad);

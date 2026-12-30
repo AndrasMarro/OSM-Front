@@ -43,6 +43,9 @@ export function styleBasemap(map: MapLibreMap): void {
   }
 }
 
+/** The sea of the province game's board, and everything around it: printed paper instead of the basemap. */
+export const PAPER_SEA = '#e6d8b4';
+
 /** The basemap's country and state names collide with the nation names, so a game fades them. */
 export function fadeRegionLabels(map: MapLibreMap, faded: boolean): void {
   for (const layer of map.getStyle()?.layers ?? []) if (layer.type === 'symbol' && /^label_(country|state)/.test(layer.id)) map.setPaintProperty(layer.id, 'text-opacity', faded ? 0.35 : 1);
