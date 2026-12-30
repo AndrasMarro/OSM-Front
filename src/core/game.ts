@@ -82,6 +82,8 @@ export interface Attack {
   held: boolean;
   /** Ticks since this attack last took a cell. */
   idle: number;
+  /** A cell was too expensive since the last conquest (or reinforcement). */
+  short?: boolean;
 }
 
 /** A real city of the world on this map. A city building on or next to it merges with it. */
@@ -97,6 +99,16 @@ export const CITY_REACH = 2;
 const COHESION = 2;
 /** An attack that has taken nothing for this long may ignore cohesion, so that it can never get stuck. */
 const COHESION_PATIENCE = 6;
+/** A cell the attack cannot afford comes up again this many ticks later, ... */
+const RETRY_TICKS = 5;
+/** Cells of free land that fall in the tick after the order; the rest of that front keeps its ordinary delay. */
+const FIRST_CELLS = 2;
+/** ... and an attack that is short and has taken nothing for this long is over. */
+const BROKE_PATIENCE = 10;
+/** A faction below this share of its largest size, and weaker than the attacker, is collapsing. */
+const COLLAPSE_PCT = 25;
+/** What is left of that largest size after a second: an old empire is not collapsing forever. */
+const PEAK_DECAY = 0.995;
 /** Where attack and counter-attack meet, each side loses this share of the weaker force per tick. */
 const CLASH_DIVISOR = 20;
 
@@ -488,7 +500,7 @@ export class Game {
 
     let atk = this.attacks.find((a) => a.attacker === attackerId && a.target === targetId);
     if (!atk) {
-      atk = { attacker: attackerId, target: targetId, troops: 0, buckets: Array.from({ length: RING }, () => []), pending: 0, held: false, idle: 0 };
+      atk = { attacker: attackerId, target: targetId, troops: 0, buckets: Array.from({ length: RING }, () => []), pending: 0, held: false, idle: 0, short: false };
       this.seedFront(atk, att);
       if (atk.pending === 0) return false;
       this.attacks.push(atk);
@@ -496,6 +508,7 @@ export class Game {
     this.diplo.hostile(this, attackerId, targetId);
     att.troops -= troops;
     atk.troops += troops;
+    atk.short = false;
     return true;
   }
 
@@ -530,7 +543,7 @@ export class Game {
       this.repel = { owner: attackerId, troops, aborted: true };
       return false;
     }
-    const cost = this.cost(cell, target);
+    const cost = this.cost(cell, target, att.troops + troops);
     if (troops < cost) {
       this.repel = { owner: attackerId, attack: Math.floor(troops), defense: Math.ceil(cost) };
       return false;
@@ -540,10 +553,11 @@ export class Game {
     this.beachheads.push({ owner: attackerId, cell, until: this.tick + BEACHHEAD_TICKS });
     let atk = this.attacks.find((a) => a.attacker === attackerId && a.target === target);
     if (!atk) {
-      atk = { attacker: attackerId, target, troops: 0, buckets: Array.from({ length: RING }, () => []), pending: 0, held: false, idle: 0 };
+      atk = { attacker: attackerId, target, troops: 0, buckets: Array.from({ length: RING }, () => []), pending: 0, held: false, idle: 0, short: false };
       this.attacks.push(atk);
     }
     atk.troops += troops - cost;
+    atk.short = false;
     const front = atk;
     this.eachNeighbor(cell, (n) => {
       if (this.isTarget(n, target)) this.enqueue(front, n);
@@ -607,6 +621,7 @@ export class Game {
         continue;
       }
       f.troops += this.growthOf(f);
+      if (second) f.peak = Math.max(f.cells, f.peak * PEAK_DECAY);
       // Each AI thinks every two seconds, staggered by id.
       if (f.type !== 'HUMAN_NATION' && (this.tick + f.id * 3) % (2 * TICKS_PER_SECOND) === 0) decide(this, f);
     }
@@ -727,6 +742,7 @@ export class Game {
       homeTerrain,
       troops: Math.round(rulesOf({ type: spec.type, elite }).startTroops * (spec.strength ?? 1)),
       cells: 0,
+      peak: 0,
       capacity: 0,
       gold: Math.round((rulesOf({ type: spec.type, elite }).startGold + (spec.type === 'AI_TRIBE' ? 0 : this.rules.startGold)) * (spec.strength ?? 1)),
       income: 0,
@@ -784,6 +800,7 @@ export class Game {
     if (to) {
       const f = this.factions[to];
       f.cells++;
+      if (f.cells > f.peak) f.peak = f.cells;
       f.capacity += cap;
       f.sumX += x;
       f.sumY += y;
@@ -834,7 +851,7 @@ export class Game {
         const cell = y * this.width + x;
         if (this.owner[cell] !== atk.attacker) continue;
         this.eachNeighbor(cell, (n) => {
-          if (this.isTarget(n, atk.target)) this.enqueue(atk, n);
+          if (this.isTarget(n, atk.target)) this.enqueue(atk, n, true);
         });
       }
     }
@@ -842,19 +859,25 @@ export class Game {
 
   /**
    * Schedules `cell` for conquest. Rough terrain and dense defenders hold the
-   * front up longer; undefended land falls twice as fast.
+   * front up longer; undefended land falls twice as fast, and a collapsing defender holds nothing up.
+   * A `fresh` front starts at once and not as one wave: against a faction it is spread over its delay,
+   * on free land only the first cells are early, so that settling takes as long as ever.
    */
-  private enqueue(atk: Attack, cell: number): void {
+  private enqueue(atk: Attack, cell: number, fresh = false): void {
     let d = this.delay[this.terrain[cell]] + Math.floor(this.rng() * 2);
     if (atk.target !== NEUTRAL) {
       const def = this.factions[atk.target];
       const att = this.factions[atk.attacker];
       const attDensity = (att.troops + atk.troops) / att.cells;
-      d += attDensity > 0 ? Math.min(8, Math.floor((2 * def.troops) / def.cells / attDensity)) : 8;
+      if (!this.collapsing(def, att.troops + atk.troops)) d += attDensity > 0 ? Math.min(8, Math.floor((2 * def.troops) / def.cells / attDensity)) : 8;
       if (this.fortOwner[cell] === atk.target) d += this.fortSlow[cell];
       else if (this.beachheadAt(cell, atk.target)) d += BEACHHEAD_SLOW;
     }
     if (this.fallout[cell] > this.tick) d += FALLOUT_DELAY;
+    if (fresh) {
+      if (atk.target !== NEUTRAL) d = 1 + Math.floor(this.rng() * d);
+      else if (atk.pending < FIRST_CELLS) d = 1;
+    }
     atk.buckets[(this.tick + d) % RING].push(cell);
     atk.pending++;
   }
@@ -874,8 +897,16 @@ export class Game {
     return false;
   }
 
-  /** Troops the attacker pays for one cell: terrain plus the defenders standing on it. */
-  cost(cell: number, target: number): number {
+  /** Has `def` crumbled: far below its old size, and with fewer troops than an attacker with `force` troops? */
+  collapsing(def: Faction, force: number): boolean {
+    return def.cells * 100 < def.peak * COLLAPSE_PCT && def.troops < force;
+  }
+
+  /**
+   * Troops the attacker pays for one cell: terrain plus the defenders standing on it. `force` is all the
+   * attacker has, at home and in the attack; against a collapsing defender the defenders count half.
+   */
+  cost(cell: number, target: number, force = 0): number {
     const t = this.terrain[cell];
     // Free land is not free: settling it takes troops, so expansion is a choice and not a formality.
     let cost = this.delay[t] * 2 + (target === NEUTRAL ? SETTLE_COST : 0);
@@ -897,6 +928,7 @@ export class Game {
       }
       if (def.traitorUntil > this.tick) pct = (pct * TRAITOR_DEFENSE_PCT) / 100;
       if (def.protected) pct = (pct * PROTECTED_DEFENSE_PCT) / 100;
+      if (this.collapsing(def, force)) pct /= 2;
       cost += Math.ceil(((def.troops / def.cells) * pct) / 100);
     }
     return cost;
@@ -997,8 +1029,8 @@ export class Game {
       }
       return false;
     }
-    let exhausted = false;
     atk.idle++;
+    let unaffordable = false;
     if (bucket.length > 0) {
       atk.buckets[slot] = [];
       atk.pending -= bucket.length;
@@ -1012,22 +1044,38 @@ export class Game {
           atk.pending++;
           continue;
         }
-        const cost = this.cost(cell, atk.target);
+        const cost = this.cost(cell, atk.target, att.troops + atk.troops);
         if (atk.troops < cost) {
-          exhausted = true;
-          break;
+          // Too dear for now: the rest of the front goes on, this one comes up again.
+          atk.buckets[(slot + RETRY_TICKS) % RING].push(cell);
+          atk.pending++;
+          atk.short = unaffordable = true;
+          continue;
         }
         atk.troops -= cost;
         atk.idle = 0;
+        atk.short = false;
         this.take(cell, atk.attacker, atk.target);
         this.eachNeighbor(cell, (n) => {
           if (this.isTarget(n, atk.target)) this.enqueue(atk, n);
         });
       }
     }
-    if (!exhausted && atk.pending > 0) return false;
+    // Over when the front is used up, or broke: nothing queued is affordable, or nothing has fallen for a while.
+    const broke = atk.short && (atk.idle >= BROKE_PATIENCE || (unaffordable && atk.idle > 0 && !this.canAfford(atk, att)));
+    if (!broke && atk.pending > 0) return false;
     att.troops += atk.troops; // survivors return home
     return true;
+  }
+
+  /** Is any queued cell of the front still within the attack's means? Only asked when a cell was not. */
+  private canAfford(atk: Attack, att: Faction): boolean {
+    for (const bucket of atk.buckets) {
+      for (const cell of bucket) {
+        if (this.isTarget(cell, atk.target) && this.touches(cell, atk.attacker) && this.cost(cell, atk.target, att.troops + atk.troops) <= atk.troops) return true;
+      }
+    }
+    return false;
   }
 
   /**

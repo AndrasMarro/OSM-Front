@@ -154,3 +154,126 @@ describe('front line: tug of war and smoothing', () => {
     expect(g.touchesWater(at(g, 19, 10))).toBe(false);
   });
 });
+
+/** A passive defender of 930 cells next to an equally large attacker, who re-orders half its troops whenever no attack runs. */
+function overrun(ratio: number, seed: number) {
+  const g = world(90, 50, undefined, seed);
+  const a = human(g, 10, 25, 'A');
+  const d = human(g, 70, 25, 'D');
+  for (let y = 10; y < 40; y++) for (let x = 14; x < 76; x++) g.setOwner(at(g, x, y), x < 45 ? a.id : d.id);
+  d.troops = 10_000;
+  a.troops = ratio * d.troops;
+  const left: number[] = [d.cells];
+  for (let t = 0; t < 1000 && d.alive; t++) {
+    if (g.attacks.length === 0) g.attack(a.id, d.id, 50);
+    g.step();
+    left.push(d.cells);
+  }
+  const took = left.slice(1).map((n, i) => n < left[i]);
+  const first = took.indexOf(true);
+  const last = took.lastIndexOf(true);
+  let pause = 0;
+  let longest = 0;
+  let empty = 0;
+  for (let i = first; i <= last; i++) {
+    pause = took[i] ? 0 : pause + 1;
+    if (!took[i]) empty++;
+    longest = Math.max(longest, pause);
+  }
+  const quarter = left.findIndex((n) => n <= left[0] / 4) - 1;
+  return { alive: d.alive, emptyShare: empty / (last - first + 1), longest, lastQuarter: (last - quarter) / (last - first + 1) };
+}
+
+describe('a flowing conquest', () => {
+  it.each([1.5, 2.5, 4])('overruns a passive defender without stalling (ratio %s)', (ratio) => {
+    for (const seed of [1, 2, 3]) {
+      const r = overrun(ratio, seed);
+      expect(r.alive).toBe(false);
+      expect(r.emptyShare).toBeLessThan(0.1);
+      expect(r.longest).toBeLessThanOrEqual(3);
+      expect(r.lastQuarter).toBeLessThanOrEqual(0.35);
+    }
+  });
+
+  it('takes the first cells in the tick after the order', () => {
+    const g = world(60, 30);
+    const a = human(g, 18, 15, 'A');
+    const b = human(g, 41, 15, 'B');
+    for (let y = 0; y < 30; y++) for (let x = 0; x < 30; x++) g.setOwner(at(g, x, y), x < 20 ? a.id : b.id);
+    a.troops = 50_000;
+    for (const target of [b.id, NEUTRAL]) {
+      if (target === NEUTRAL) for (let y = 0; y < 30; y++) g.setOwner(at(g, 0, y), NEUTRAL);
+      const before = a.cells;
+      expect(g.attack(a.id, target, 20)).toBe(true);
+      run(g, 2);
+      expect(a.cells).toBeGreaterThan(before);
+      g.retreat(a.id, target);
+    }
+  });
+
+  /** A player on the left, mountains burnt by fallout (66 troops a cell) to its right, optionally a plain lane (14 a cell). */
+  const burnt = (lane: boolean, troops: number) => {
+    const g = world(40, 12, (x, y) => (x < 10 || (lane && y === 11) ? Terrain.PLAINS : Terrain.MOUNTAIN));
+    const a = human(g, 3, 5);
+    for (let y = 0; y < 12; y++) for (let x = 0; x < 10; x++) g.setOwner(at(g, x, y), a.id);
+    for (let c = 0; c < g.owner.length; c++) if (g.terrain[c] === Terrain.MOUNTAIN) g.fallout[c] = 10_000;
+    a.troops = troops * 2;
+    expect(g.attack(a.id, NEUTRAL, 50)).toBe(true);
+    return { g, a };
+  };
+
+  it('goes on over the plain next to a mountain it cannot afford', () => {
+    const { g, a } = burnt(true, 65);
+    const before = a.cells;
+    run(g, 60);
+    expect(a.cells).toBe(before + 4);
+    expect(g.attacks).toHaveLength(0);
+  });
+
+  it('ends an attack that can afford nothing and gives all troops back', () => {
+    const { g, a } = burnt(false, 65);
+    const cells = a.cells;
+    run(g, 15);
+    expect(g.attacks).toHaveLength(0);
+    expect(a.cells).toBe(cells);
+    expect(a.troops).toBeGreaterThanOrEqual(130);
+  });
+
+  it('collapses only a defender below a quarter of its old size and weaker than the attacker', () => {
+    const g = world(40, 20);
+    const a = human(g, 3, 3, 'A');
+    const d = human(g, 30, 10, 'D');
+    const cells: number[] = [];
+    for (let y = 0; y < 20; y++) for (let x = 20; x < 40; x++) cells.push(at(g, x, y));
+    for (const c of cells) g.setOwner(c, d.id);
+    expect(d.peak).toBe(400);
+    for (const c of cells.slice(110)) g.setOwner(c, a.id);
+    d.troops = 1100;
+    const full = g.cost(cells[0], d.id);
+    expect(g.cost(cells[0], d.id, 5000)).toBe(full); // above a quarter
+    for (const c of cells.slice(90, 110)) g.setOwner(c, a.id);
+    d.troops = 900;
+    const standing = g.cost(cells[0], d.id);
+    expect(g.cost(cells[0], d.id, 900)).toBe(standing); // not weaker than the attacker
+    expect(g.cost(cells[0], d.id, 901)).toBe(standing - 5); // 10 defenders a cell count half
+    run(g, 4000);
+    expect(d.peak).toBe(d.cells); // the old glory fades, never below what is held
+  });
+
+  it('stays identical on two peers', () => {
+    const play = () => {
+      const { g, a, b } = neighbours(5);
+      a.troops = 40_000;
+      b.troops = 8000;
+      for (let i = 0; i < 600; i++) {
+        if (i % 25 === 0) {
+          g.attack(a.id, b.id, 40);
+          g.attack(b.id, a.id, 10);
+        }
+        g.step();
+      }
+      return g.hash();
+    };
+    expect(play()).toBe(play());
+  });
+});

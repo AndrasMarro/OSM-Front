@@ -917,9 +917,16 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       wann er war (`prevBytes`, `prevOwners`, `born`). Der Shader mischt alte und neue Farbe über 2,5 Ticks (60–600 ms) und lässt
       frisches Land 600 ms leuchten; bei `prefers-reduced-motion` entfällt beides. Die Vollzeichnung alle 10 s verwirft die
       Warteschlange nicht mehr. Behoben: dünne Linien im Gebiet durch Ableitungen nach einem frühen `return` im Shader.
+- [x] **Flüssige Front im Kern** (`Game.advance`, `enqueue`, `collapsing`): Zu teure Felder kommen nach 5 Ticks wieder dran, statt den
+      Angriff zu beenden; er endet, wenn kein Feld der Front mehr bezahlbar ist. Gegen Fraktionen beginnt die Front gestaffelt im
+      nächsten Tick. Zusammenbruch: unter 25 % der früheren Größe (`Faction.peak`, −0,5 % je Sekunde) und schwächer als der
+      Angreifer hält nichts mehr auf, Verteidiger zählen halb (`cost(cell, target, force)`). Freies Land kostet gleich viel Zeit.
+      Gemessen (930 Felder, passiver Gegner, 3 Seeds, Test in `front.test.ts`), vorher → nachher:
+      Übermacht 1,5: 235–239 → 159–163 Ticks, leere Ticks 37–39 % → 3–4 %, längste Pause 10 → 2 Ticks, letztes Viertel 39 % → 17 % der Zeit;
+      Übermacht 4: 100–103 → 89–90 Ticks.
 - [x] **Zwei Spiele, zwei Eingänge:** Startmenü mit zwei Kacheln, eigenes Setup für Provinzen. Behoben: Fehler in `limitZoom`,
       wenn das Fenster im Menü schmaler wurde als das Panel.
-- [x] Geprüft: 283 Vitest-Tests; im Browser Europa mit 229 Stämmen, ein Stamm mit 59 Feldern erobert (40 Gold Prämie),
+- [x] Geprüft: 291 Vitest-Tests; im Browser Europa mit 229 Stämmen, ein Stamm mit 59 Feldern erobert (40 Gold Prämie),
       zwei Tabs mit gleichem Spielstand, 0 Konsolenfehler.
 
 Bekannte Grenzen: siehe `docs/TODO.md`.

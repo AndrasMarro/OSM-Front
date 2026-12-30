@@ -29,7 +29,8 @@ Stand: 30.12.2026, freigegeben. Umsetzung: `docs/superpowers/plans/2026-12-30-st
 
 ### 2. Eroberung
 - Die ersten Felder fallen sofort nach dem Befehl (gestaffelter Start statt einer Welle).
-- Zu teure Felder werden zurückgestellt; der Angriff endet erst, wenn 1 s lang nichts mehr zu bezahlen war.
+- Zu teure Felder werden zurückgestellt; der Angriff endet, sobald kein Feld der Front mehr bezahlbar ist (spätestens nach 1 s
+  ohne Eroberung). Freies Land behält sein Tempo, dort fallen nur die ersten zwei Felder sofort.
 - **Zusammenbruch:** Hat ein Gegner unter einem Viertel seiner früheren Größe und weniger Truppen als der Angreifer,
   hält nichts die Front mehr auf und die Verteidigung zählt halb.
 - Darstellung: Die Front gleitet durch die Felder statt zu springen und leuchtet kurz nach.

@@ -13,6 +13,8 @@ export interface Faction {
   homeTerrain: number;
   troops: number;
   cells: number;
+  /** Largest cell count so far, decaying slowly. Far below it a faction is collapsing. */
+  peak: number;
   /** Sum of CAPACITY over all owned cells. */
   capacity: number;
   gold: number;
