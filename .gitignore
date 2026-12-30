@@ -6,3 +6,6 @@ dist
 
 # Local state of `wrangler dev` (the relay server)
 relay/.wrangler
+
+# Blender scenes, written by scripts/blender/render-assets.py --save 1
+scripts/blender/scenes
