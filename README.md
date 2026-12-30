@@ -80,8 +80,8 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
   Cloudflare, mit Peer-to-Peer (WebRTC) als Rückfall.
 - **Gegner nach Maß:** wie viele KI-Nationen und Stämme mitspielen, stellst du je Karte ein.
 - **Spielmodi:** jeder gegen jeden, Teams, Hauptstadt und Zeitlimit, mit einstellbarem Siegziel.
-- **Provinzen:** ein zweites, ruhigeres Spiel auf denselben Karten – Truppen auf Gebiete setzen, mit Würfeln angreifen,
-  Großregionen für Verstärkung halten. Eigener Eintrag im Startmenü, allein oder im Raum.
+- **Provinzen:** ein zweites, ruhigeres Spiel auf denselben Karten, als Brettspiel mit 3D-Figuren – Truppen auf Gebiete
+  setzen, mit Würfeln angreifen, Großregionen für Verstärkung halten. Eigene Kachel im Startmenü, allein oder im Raum.
 - **Hausregeln:** Startgold, Einkommen, Bevölkerungswachstum; einzelne Gebäude und Waffen ausschalten.
 - **Drei Raketen:** billige Rakete, Wasserstoffbombe und MIRV mit 12 bis 24 Sprengköpfen über einer ganzen Nation –
   getroffenes Land brennt und muss neu erobert werden.

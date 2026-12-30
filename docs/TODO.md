@@ -1,6 +1,6 @@
 # ToDo
 
-Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach 1.11.0 (ganze Kontinente, Kolonialreiche, Startplanung).
+Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach den Arbeiten an 1.12.0 (friedliche Stämme, flüssige Front, Provinzen als Brettspiel).
 
 ## Leistung und Darstellung
 - [ ] **Leistung auf echter Hardware messen** (Menü → Leistungsanzeige), vor allem auf Welt und Asien. Bisher nur
@@ -30,7 +30,10 @@ Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach 1.11.0 (ganze Kont
       Kolonien (Spanien, Frankreich) fällt das kleine Mutterland trotzdem zurück.
 - [ ] **MIRV-Balance:** Kosten 3500, 12–24 Sprengköpfe; die KI setzt ihn jetzt wirklich ein. In echten Partien prüfen.
 - [ ] **Welt (echte Größen):** Balance und Leistung in echten Partien prüfen (1200 × 584 Zellen).
-- [ ] **Provinzen:** die KI verhandelt dort nicht; die Rangliste zeigt den Landanteil, das Siegziel zählt Provinzen.
+- [ ] **Provinzen:** die KI verhandelt dort nicht. Provinzen ohne Stadt heißen nur „Provinz 13“, auf Mars und Mond alle.
+- [ ] **Stämme halten nicht lange:** auf Europa ohne Mitspieler hat die KI nach 5 Minuten 60 % der Stämme erobert, nach
+      7,5 Minuten fast alle. In echten Partien prüfen, ob sie sich mehr Zeit lassen soll.
+- [ ] **Kleine Eroberungen:** ein Stamm mit 37 Feldern fiel mit einer Pause von 0,4 s (Ziel 0,3 s).
 - [ ] **Teams und Hauptstadt im Mehrspieler** mit echten Spielern testen (nur Provinzen mit zwei Tabs geprüft).
 - [ ] **Kriegsschiff-Routen mit mehreren Wegpunkten** und Befehle für mehrere Schiffe auf einmal (jetzt: ein
       Patrouillengebiet je Schiff).

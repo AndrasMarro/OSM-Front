@@ -2,6 +2,23 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.12.0] – 2026-12-30 · Friedliche Stämme, flüssige Front, Provinzen als Brettspiel
+
+- **Viele kleine Stämme:** Auf jeder Karte leben jetzt fünfmal so viele. Sie greifen nicht an, breiten sich nicht aus und
+  bauen nichts, aber ihr Land kostet mehr Truppen als freies Land. Jedes eroberte Feld bringt Gold, das letzte eine Prämie.
+  Nur die wenigen Elite-Stämme bauen und wehren sich.
+- **Eroberungen laufen flüssig:** Die Front gleitet und leuchtet, statt Feld für Feld zu springen. Ein Angriff bricht nicht
+  mehr ab, weil ein einzelnes Feld zu teuer ist, und ein fast besiegter Gegner fällt schnell zusammen.
+- **Eroberungen lohnen sich sichtbar:** Goldbetrag auf der Karte, Meldung und Ton. Friedliche Stämme stehen nicht mehr in der
+  Rangliste und nicht mehr unter „Krieg“.
+- **Provinzen ist ein Brettspiel:** gedrucktes Spielbrett mit farbigen Großregionen, 3D-Figuren (Infanterie, Reiter, Kanone)
+  und Würfel, die den echten Wurf zeigen. Dazu eine Tafel der Großregionen, eine Rangliste nach Provinzen und eine eigene Hilfe.
+- **Neues Startmenü:** „Feldzug“ und „Provinzen“ stehen als zwei Kacheln nebeneinander. Provinzen hat eine eigene
+  Vorbereitung auf einer Seite.
+- **Behoben:**
+  - Im eigenen Gebiet erschienen manchmal dünne Linien.
+  - Wurde das Fenster im Menü sehr schmal, gab es einen Fehler beim Zoom.
+
 ## [1.11.0] – 2026-12-29 · Ganze Kontinente, Kolonialreiche, Startplanung
 
 - **Startplanung:** In der Vorbereitung und bei der Wahl des Startgebiets zeigt die Karte, wo die anderen Nationen starten
