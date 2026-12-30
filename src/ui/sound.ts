@@ -2,7 +2,7 @@
  * Sound effects, synthesised with the Web Audio API: no audio files to load.
  * Every effect is a few oscillators or a burst of filtered noise.
  */
-export type Sound = 'click' | 'order' | 'refuse' | 'build' | 'attack' | 'explosion' | 'hit' | 'nuke' | 'intercept' | 'landing' | 'salvo' | 'alarm' | 'offer' | 'victory' | 'defeat' | 'battle' | 'capital';
+export type Sound = 'click' | 'order' | 'refuse' | 'build' | 'attack' | 'explosion' | 'hit' | 'nuke' | 'intercept' | 'landing' | 'salvo' | 'alarm' | 'offer' | 'victory' | 'defeat' | 'battle' | 'capital' | 'conquer';
 
 const STORAGE_KEY = 'osm-front:volume';
 /** The same effect is not started again within this many milliseconds: twenty explosions in one tick are one bang. */
@@ -155,6 +155,11 @@ const RECIPES: Record<Sound, (t: number) => void> = {
     // A falling horn, then a rising fanfare for the captor.
     tone(t, 330, 165, 0.5, 'sawtooth', 0.14);
     [392, 494, 587].forEach((f, i) => tone(t + 0.5 + i * 0.12, f, f, i === 2 ? 0.5 : 0.14, 'triangle', 0.2));
+  },
+  // Loot: three quick bright notes going up, over the clink of coins.
+  conquer: (t) => {
+    [784, 988, 1319].forEach((f, i) => tone(t + i * 0.07, f, f, i === 2 ? 0.35 : 0.1, 'triangle', 0.22));
+    tone(t + 0.14, 2637, 2637, 0.25, 'sine', 0.06);
   },
   victory: (t) => [523, 659, 784, 1047].forEach((f, i) => tone(t + i * 0.14, f, f, i === 3 ? 0.7 : 0.2, 'triangle', 0.22)),
   defeat: (t) => [392, 349, 311, 196].forEach((f, i) => tone(t + i * 0.22, f, f, i === 3 ? 0.9 : 0.3, 'sawtooth', 0.14)),

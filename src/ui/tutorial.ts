@@ -24,7 +24,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'attack',
     title: 'Expandieren & Angreifen',
-    text: 'Stelle unten deinen Angriffs-Regler auf 40 % (`Q`/`E`) und klicke mit **Links** auf den benachbarten Stamm, um ihn zu erobern. Ein Linksklick auf freies Land breitet dein Reich aus.',
+    text: 'Stelle unten deinen Angriffs-Regler auf 40 % (`Q`/`E`) und klicke mit **Links** auf den benachbarten Stamm, um ihn zu erobern. Kleine Stämme sind friedlich, kosten mehr als freies Land und bringen Gold; Elite-Stämme (▲) wehren sich. Ein Linksklick auf freies Land breitet dein Reich aus.',
     done: (cmd, ok) => ok && cmd.type === 'attack' && cmd.target !== NEUTRAL,
   },
   {

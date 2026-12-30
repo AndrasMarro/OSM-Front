@@ -57,7 +57,10 @@ export interface Ghost {
 const FX_SLOTS = 48;
 const SHOT_MS = 400;
 const SINK_MS = 1000;
-const fx = Array.from({ length: FX_SLOTS }, () => ({ t: 0, kind: 0, a: -1, b: -1 }));
+const GOLD_MS = 1200;
+const LIFE_MS = [0, SHOT_MS, SINK_MS, GOLD_MS];
+const stillness = matchMedia('(prefers-reduced-motion: reduce)');
+const fx = Array.from({ length: FX_SLOTS }, () => ({ t: 0, kind: 0, a: -1, b: -1, text: '' }));
 let fxNext = 0;
 /** A shell flying from cell `from` to cell `to`. */
 export function addShot(from: number, to: number): void {
@@ -74,6 +77,14 @@ export function addSink(cell: number): void {
   f.kind = 2;
   f.a = cell;
   f.b = -1;
+}
+/** Loot rising from a conquered cell. */
+export function addGold(cell: number, text: string): void {
+  const f = fx[fxNext++ % FX_SLOTS];
+  f.t = performance.now();
+  f.kind = 3;
+  f.a = cell;
+  f.text = text;
 }
 /** Hull points a ship can have: its type's, plus what a warship earned with its levels. */
 const maxHp = (u: Unit) => u.def.hp + (u.def.guns ? (u.level - 1) * u.def.guns.hpPerLevel : 0);
@@ -949,7 +960,8 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
   for (const e of game.events) {
     const age = (game.tick - e.tick) / EFFECT_TICKS;
     const p = ofCell(e.cell);
-    if (age > 1 || !visible(p, 100)) continue;
+    // Hundreds of tribes fall in a game: only the player's own conquests flash.
+    if (age > 1 || !visible(p, 100) || (e.type === 'conquest' && e.owner !== me)) continue;
     const r = Math.max(14, e.radius * cellPx) * (0.35 + 0.65 * age);
     const color = EFFECT_COLOR[e.type];
     ctx.beginPath();
@@ -975,11 +987,11 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     }
   }
 
-  // Shell trails and sinking ships (see addShot / addSink).
+  // Shell trails, sinking ships and loot (see addShot / addSink / addGold).
   for (const f of fx) {
     if (!f.kind) continue;
     const age = Math.max(0, now - f.t);
-    if (age > (f.kind === 1 ? SHOT_MS : SINK_MS)) {
+    if (age > LIFE_MS[f.kind]) {
       f.kind = 0;
       continue;
     }
@@ -1009,6 +1021,15 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
         ctx.strokeStyle = `rgb(220 240 255 / ${1 - k})`;
         ctx.stroke();
       }
+    } else if (f.kind === 3) {
+      const p = ofCell(f.a);
+      if (!visible(p, 60)) continue;
+      const k = age / GOLD_MS;
+      // Rises fast and settles; with reduced motion it only fades where it is.
+      const lift = stillness.matches ? 0 : 34 * (1 - (1 - k) ** 3);
+      ctx.globalAlpha = Math.min(1, (1 - k) * 2.5);
+      caption(f.text, p.x, p.y - 10 - lift, '#f2c14e', 18);
+      ctx.globalAlpha = 1;
     } else {
       const p = ofCell(f.a);
       if (!visible(p, 60)) continue;

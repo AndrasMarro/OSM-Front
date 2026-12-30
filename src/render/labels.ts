@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import type { Faction } from '../core/faction';
+import { peaceful, type Faction } from '../core/faction';
 import type { Game } from '../core/game';
 import type { GridProjection } from '../core/maps/projection';
 import { factionFlag, flagImage } from './flag';
@@ -26,8 +26,11 @@ export function factionIcon(f: Faction): string {
   return f.elite ? '▲' : '△';
 }
 
-/** Draws name and troop count over every territory big enough to hold them; with `playersOnly` just the players' (the start marks name the rest). */
-export function drawLabels(ctx: CanvasRenderingContext2D, map: MapLibreMap, game: Game, proj: GridProjection, playersOnly = false): void {
+/**
+ * Draws name and troop count over every territory big enough to hold them; with `playersOnly` just the players' (the start marks name the rest).
+ * Peaceful tribes are many: named only when large, and counted only under the pointer (`hover`, a cell) or next to the player (`me`).
+ */
+export function drawLabels(ctx: CanvasRenderingContext2D, map: MapLibreMap, game: Game, proj: GridProjection, playersOnly = false, hover = -1, me: Faction | null = null): void {
   const canvas = ctx.canvas;
   const dpr = window.devicePixelRatio || 1;
   if (canvas.width !== Math.round(canvas.clientWidth * dpr) || canvas.height !== Math.round(canvas.clientHeight * dpr)) {
@@ -47,7 +50,9 @@ export function drawLabels(ctx: CanvasRenderingContext2D, map: MapLibreMap, game
     if (!f.alive || f.cells === 0 || (playersOnly && f.type !== 'HUMAN_NATION')) continue;
     const span = Math.sqrt(f.cells) * cellPx;
     const tribe = f.type === 'AI_TRIBE';
-    if (span < (tribe ? 44 : 30) && f.type !== 'HUMAN_NATION') continue;
+    const quiet = peaceful(f);
+    if (span < (quiet ? 70 : tribe ? 44 : 30) && f.type !== 'HUMAN_NATION') continue;
+    const counted = !quiet || (hover >= 0 && game.owner[hover] === f.id) || !!me?.neighbors.includes(f.id);
     const p = map.project(proj.lngLat(f.sumX / f.cells + 0.5, f.sumY / f.cells + 0.5));
     if (p.x < -100 || p.y < -50 || p.x > canvas.clientWidth + 100 || p.y > canvas.clientHeight + 50) continue;
 
@@ -59,12 +64,12 @@ export function drawLabels(ctx: CanvasRenderingContext2D, map: MapLibreMap, game
     const name = tribe ? f.name : f.name.toUpperCase();
     const lines: [string, string][] = [
       [`${tribe ? '600' : '700'} ${size * 1.1}px 'Barlow Condensed', sans-serif`, flag ? name : `${factionIcon(f)} ${name}`],
-      [`600 ${Math.max(12, size * 0.85)}px Barlow, sans-serif`, formatTroops(f.troops)],
     ];
+    if (counted) lines.push([`600 ${Math.max(12, size * 0.85)}px Barlow, sans-serif`, formatTroops(f.troops)]);
     lines.forEach(([font, text], i) => {
       ctx.font = font;
       let x = p.x;
-      const y = p.y + (i - 0.5) * size * 1.15;
+      const y = p.y + (i - (lines.length - 1) / 2) * size * 1.15;
       if (i === 0 && flag) {
         const flagW = size * 1.5;
         x += (flagW + size * 0.3) / 2;

@@ -924,6 +924,10 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       Gemessen (930 Felder, passiver Gegner, 3 Seeds, Test in `front.test.ts`), vorher → nachher:
       Übermacht 1,5: 235–239 → 159–163 Ticks, leere Ticks 37–39 % → 3–4 %, längste Pause 10 → 2 Ticks, letztes Viertel 39 % → 17 % der Zeit;
       Übermacht 4: 100–103 → 89–90 Ticks.
+- [x] **Rückmeldung bei Eroberungen** (`main.ts` `celebrate()`, `overlay.ts` `addGold()`, Ton `conquer`): nur eigene Eroberungen melden sich,
+      mit Meldung („Stamm X erobert · +N Gold“, binnen 1 s zusammengefasst), aufsteigendem Goldbetrag und Ton. Der Betrag ist aus der
+      Größe bei Angriffsbeginn geschätzt; kämpft ein Dritter mit, steht dort nur die Prämie. Stämme stehen nicht in der Rangliste
+      (Elite-Stämme nur ausgeklappt), friedliche auch nicht unter „Krieg“; sie sind erdfarben und erst ab 70 px beschriftet.
 - [x] **Zwei Spiele, zwei Eingänge:** Startmenü mit zwei Kacheln, eigenes Setup für Provinzen. Behoben: Fehler in `limitZoom`,
       wenn das Fenster im Menü schmaler wurde als das Panel.
 - [x] Geprüft: 291 Vitest-Tests; im Browser Europa mit 229 Stämmen, ein Stamm mit 59 Feldern erobert (40 Gold Prämie),

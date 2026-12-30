@@ -15,15 +15,15 @@ function hsl(h: number, s: number, l: number): RGB {
 const hex = (color: string): RGB => [parseInt(color.slice(1, 3), 16), parseInt(color.slice(3, 5), 16), parseInt(color.slice(5, 7), 16)];
 
 /**
- * Players wear the colour they chose. AI nations get saturated colours, tribes muted ones
- * (elite tribes dark), so the two read apart at a glance.
+ * Players wear the colour they chose. AI nations get saturated colours, elite tribes dark ones, and the many
+ * peaceful tribes quiet earth tones, so the three read apart at a glance.
  */
 export function factionColor(f: Faction): RGB {
   if (f.nation) return hex(f.nation.primary);
   if (f.type === 'HUMAN_NATION') return [36, 120, 255];
   const hue = (f.id * 137.508) % 360; // golden angle: neighbouring ids land far apart
   if (f.type === 'AI_NATION') return hsl(hue, 0.72, 0.5);
-  return f.elite ? hsl(hue, 0.5, 0.3) : hsl(hue, 0.28, 0.64);
+  return f.elite ? hsl(hue, 0.5, 0.3) : hsl(18 + hue / 7, 0.3, 0.46 + (f.id % 4) * 0.05);
 }
 
 /** Canvas pixels are little-endian ABGR when written through a Uint32Array. */

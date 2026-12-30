@@ -4,7 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { buildingRegistry, canBuild, canUpgrade, CITY_TIERS, linkedCity, MAX_LEVEL, price, upgradeCost, type Building, type BuildingDefinition, type OrderResult } from './core/buildings';
 import type { CommandResult } from './core/commands';
 import type { DiplomaticStatus, Treaty } from './core/diplomacy';
-import type { Faction } from './core/faction';
+import { loot, peaceful, type Faction } from './core/faction';
 import { MAX_NAME, sanitizeNation, type NationProfile } from './core/nation';
 import { CAPITAL_RADIUS, MIN_START_CELLS, DIFFICULTY, NEUTRAL, RETREAT_LOSS_PCT, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
 import { nearestLand } from './core/snap';
@@ -27,7 +27,7 @@ import { CITY_COLOR, showStarts } from './render/starts';
 import { buildingIconUrl, unitIconUrl } from './render/icons';
 import { fadeRegionLabels, styleBasemap } from './render/basemap';
 import { decimal, drawLabels, factionIcon, formatTroops, landShare } from './render/labels';
-import { addShot, addSink, drawOverlay, frontOf, type Ghost } from './render/overlay';
+import { addGold, addShot, addSink, drawOverlay, frontOf, type Ghost } from './render/overlay';
 import { addFlash, clearFlashes, drawModes } from './render/modes';
 import { factionColor, TerritoryPainter } from './render/territory';
 import { TerritoryLayer } from './render/territory-layer';
@@ -118,6 +118,12 @@ interface Session {
   hoverProvince: number;
   /** The team toast has been shown. */
   teamNoted: boolean;
+  /** Peaceful and elite tribes the player attacked: their size then, or -1 once somebody else joined in. For the loot shown at the end. */
+  prey: Map<number, number>;
+  /** The player's latest conquests, merged into one message while they come within a second of each other. */
+  spoils: { at: number; count: number; gold: number; prizeOnly: boolean; nation: boolean };
+  /** Gold and tick at the last look, to notice gold that is not income. */
+  goldSeen: { gold: number; tick: number };
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -369,7 +375,7 @@ function snapToLand(cell: number): number {
 
 /** What a successful order sounds like, by kind; anything else gets the plain confirmation. */
 const ORDER_SOUND: Partial<Record<PlayerCommand['type'], Sound>> = { build: 'build', attack: 'attack', spawn: 'build' };
-const EVENT_SOUND: Record<GameEvent['type'], Sound> = { explosion: 'explosion', nuke: 'nuke', intercept: 'intercept', landing: 'landing', repelled: 'hit', hit: 'hit', sunk: 'explosion', captured: 'offer', battle: 'battle', capital: 'capital', conquest: 'capital' };
+const EVENT_SOUND: Record<GameEvent['type'], Sound> = { explosion: 'explosion', nuke: 'nuke', intercept: 'intercept', landing: 'landing', repelled: 'hit', hit: 'hit', sunk: 'explosion', captured: 'offer', battle: 'battle', capital: 'capital', conquest: 'conquer' };
 
 const volumeSlider = $<HTMLInputElement>('volume');
 /** The volume before muting, to come back to. */
@@ -489,12 +495,12 @@ function endGame(s: Session, won: boolean, mine: Faction): void {
   setMode(null);
   play(won ? 'victory' : 'defeat');
   const seconds = Math.floor(s.game.tick / TICKS_PER_SECOND);
-  const rank = s.game.factions.filter((f) => f.alive && f.cells > mine.cells).length + 1;
+  const rank = s.game.factions.filter((f) => f.alive && f.type !== 'AI_TRIBE' && f.cells > mine.cells).length + 1;
   const stats: [string, string][] = [
     ['Spielzeit', `${Math.floor(seconds / 60)}:${`${seconds % 60}`.padStart(2, '0')} min`],
     ['Größte Ausdehnung', `${s.peakCells} Zellen (${landShare(s.peakCells, s.game.landCells)} % der Landfläche)`],
     ...(s.game.provinces ? [] : ([['Gebäude am Ende', `${s.game.buildings.filter((b) => b.owner === mine.id).length}`]] as [string, string][])),
-    ...(won ? [] : ([['Stärkste Macht', s.game.factions.filter((f) => f.alive).sort((a, b) => b.cells - a.cells)[0]?.name ?? '–']] as [string, string][])),
+    ...(won ? [] : ([['Stärkste Macht', s.game.factions.filter((f) => f.alive && f.type !== 'AI_TRIBE').sort((a, b) => b.cells - a.cells)[0]?.name ?? '–']] as [string, string][])),
     ...(mine.alive ? ([['Rang', `${rank}`]] as [string, string][]) : []),
   ];
   if (!tutorial)
@@ -597,9 +603,11 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   const game = createGame(pack, proj, terrain, seed, difficulty);
   const lockstep = new Lockstep(game, lobby?.net ?? null, hostId);
   const painter = new TerritoryPainter(proj.width, proj.height);
-  const s: Session = { pack, proj, game, lockstep, painter, over: false, running: false, startedAt: performance.now(), selected: -1, ship: -1, wars: new Set(), offers: '', feedback: [], heardTick: -1, peakCells: 0, difficulty, province: -1, hoverProvince: -1, teamNoted: false };
+  const s: Session = { pack, proj, game, lockstep, painter, over: false, running: false, startedAt: performance.now(), selected: -1, ship: -1, wars: new Set(), offers: '', feedback: [], heardTick: -1, peakCells: 0, difficulty, province: -1, hoverProvince: -1, teamNoted: false, prey: new Map(), spoils: { at: -Infinity, count: 0, gold: 0, prizeOnly: false, nation: false }, goldSeen: { gold: Infinity, tick: 0 } };
   lockstep.onResult = (cmd, result) => {
     toast(s.feedback.shift()?.(result) ?? '');
+    // Called before the turn's ticks run: the tribe still has the size the attack meets.
+    if (result === 'ok' && cmd.type === 'attack' && game.factions[cmd.target]?.type === 'AI_TRIBE' && !s.prey.has(cmd.target)) s.prey.set(cmd.target, game.factions[cmd.target].cells);
     watchTutorial(s, cmd, result);
     // The free-land shortcut fires on every click there; its refusals are not worth a buzz.
     if (result === 'ok' || result === 'pending') play(ORDER_SOUND[cmd.type] ?? 'order');
@@ -1676,10 +1684,11 @@ function renderHover(): void {
   const b = game.buildingAt.get(cell);
   let text = `${who}${terrainNames()[game.terrain[cell]]}${b ? ` · ${b.city ? `${b.city.name} (${CITY_TIERS[b.city.tier].label})` : b.def.name} Stufe ${b.level}${b.armedAt > game.tick ? ` (aktiv in ${Math.ceil((b.armedAt - game.tick) / TICKS_PER_SECOND)} s)` : ''}${b.supplier >= 0 ? ' · versorgt' : ''}` : ''}${game.fallout[cell] > game.tick ? ' · verstrahlt' : ''}`;
   if (mine?.alive && land && f !== mine && (f.id === NEUTRAL ? mine.bordersNeutral : mine.neighbors.includes(f.id) && !hasTreaty(game, mine.id, f.id))) {
-    const cost = game.cost(cell, f.id);
+    const cost = game.cost(cell, f.id, mine.troops);
     const cells = Math.floor((mine.troops * Number(strength.value)) / 100 / cost);
     text += ` · etwa ${Math.round(cost).toLocaleString('de-DE')} Mann je Feld, reicht für ~${cells.toLocaleString('de-DE')} Felder`;
   }
+  if (f.id !== NEUTRAL && peaceful(f)) text += ` · bringt ~${Math.round(((loot(f).cell * f.cells + loot(f).prize) * game.rules.incomePct) / 100).toLocaleString('de-DE')} Gold`;
   if (mine && f.team > 0) text += ` · Team ${f.team}`;
   const crown = game.factions.find((c) => c.alive && c.capital >= 0 && Math.abs((c.capital % game.width) - (cell % game.width)) <= CAPITAL_RADIUS && Math.abs(Math.floor(c.capital / game.width) - Math.floor(cell / game.width)) <= CAPITAL_RADIUS);
   if (crown) text += ` · Hauptstadt von ${crown.name}`;
@@ -2146,6 +2155,15 @@ function renderFronts(game: Game, mine: Faction): void {
 const put = (el: HTMLElement, text: string) => {
   if (el.textContent !== text) el.textContent = text;
 };
+/** A short glow on the gold number when more came in than income explains: loot, trade, gifts. */
+function flashGold(game: Game, mine: Faction): void {
+  if (!session) return;
+  const seen = session.goldSeen;
+  const income = (mine.income * game.rules.incomePct * (game.tick - seen.tick)) / 100;
+  if (mine.gold - seen.gold - income > 1) $('v-gold').animate([{ color: '#fff', textShadow: '0 0 10px #f2c14e' }, {}], { duration: 500, easing: 'ease-out' });
+  seen.gold = mine.gold;
+  seen.tick = game.tick;
+}
 /** Fills the dock's resource tiles: gold with income, troops with growth and a fill bar, and the land share. */
 function renderVitals(game: Game, mine: Faction, share: string): void {
   const pm = game.provinces;
@@ -2169,6 +2187,7 @@ function renderVitals(game: Game, mine: Faction, share: string): void {
   const max = game.maxTroops(mine);
   const signed = (n: number) => `${n >= 0 ? '+' : '−'}${formatTroops(Math.abs(n))}/s`;
   put($('v-gold'), Math.floor(mine.gold).toLocaleString('de-DE'));
+  flashGold(game, mine);
   put($('v-income'), `+${decimal(mine.income * TICKS_PER_SECOND)}/s`);
   put($('v-troops'), `${formatTroops(mine.troops)} / ${formatTroops(max)}`);
   put($('v-growth'), signed(game.growthOf(mine) * TICKS_PER_SECOND));
@@ -2192,7 +2211,8 @@ function renderHud(): void {
       const alive = ids.map((id) => game.factions[id]).filter((f) => f.alive);
       return alive.length === 0 ? '' : alive.slice(0, 3).map((f) => f.name).join(', ') + (alive.length > 3 ? ` +${alive.length - 3}` : '');
     };
-    const enemies = d.enemies(game, mine.id);
+    // Peaceful tribes never fight back: taking one is no war worth announcing or listing.
+    const enemies = d.enemies(game, mine.id).filter((id) => !peaceful(game.factions[id]));
     for (const id of enemies) if (!session.wars.has(id)) toast(`Krieg mit ${game.factions[id].name}!`);
     session.wars = new Set(enemies);
     const traitor = mine.traitorUntil - game.tick;
@@ -2285,26 +2305,30 @@ function renderLeaderboard(game: Game, mine: Faction | null): void {
   $('ranking').hidden = false;
   const board = $('leaderboard');
   const scroll = board.scrollTop;
-  const ranked = game.factions.filter((f) => f.alive).sort((a, b) => b.cells - a.cells || a.id - b.id);
+  const bySize = game.factions.filter((f) => f.alive).sort((a, b) => b.cells - a.cells || a.id - b.id);
+  // Tribes are not ranked; the expanded list shows the elite ones after the nations.
+  const ranked = bySize.filter((f) => f.type !== 'AI_TRIBE');
+  const listed = rankAll ? [...ranked, ...bySize.filter((f) => f.type === 'AI_TRIBE' && f.elite)] : ranked;
+  const leader = bySize.find((f) => !peaceful(f))?.cells || 1;
   const el = (tag: string, className: string, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
   // The top five, and every player below them (yourself, fellow humans) with their true rank.
   $('leaderboard').replaceChildren(
-    ...ranked.flatMap((f, i) => {
-      // Collapsed: the top five plus the humans. Expanded: every living nation (tribes stay out).
-      if (i >= 5 && f.type !== 'HUMAN_NATION' && !(rankAll && f.type !== 'AI_TRIBE')) return [];
+    ...listed.flatMap((f, i) => {
+      // Collapsed: the top five plus the humans. Expanded: every living nation, then the elite tribes.
+      if (i >= 5 && f.type !== 'HUMAN_NATION' && !rankAll) return [];
       const row = Object.assign(document.createElement('button'), { type: 'button', className: f === mine ? 'me' : '' });
       row.dataset.faction = `${f.id}`;
       const share = formatShare(f.cells, game.landCells);
       const flag = factionFlag(f);
       const bar = el('i', 'bar');
       // Bars are relative to the leader, so that a race at 0.3 % still shows who is ahead.
-      bar.style.width = `${Math.max(4, (100 * f.cells) / ranked[0].cells)}%`;
+      bar.style.width = `${Math.max(4, Math.min(100, (100 * f.cells) / leader))}%`;
       bar.style.background = `rgb(${factionColor(f).join(' ')})`;
       const land = el('span', 'land', share);
       land.prepend(bar);
       const name = el('span', 'name', f.name);
       if (f.team > 0) name.prepend(el('b', `team t${f.team}`, `${f.team}`));
-      row.append(el('span', 'rank', `${i + 1}`), flag ? flagElement(flag) : el('span', 'flag icon', factionIcon(f)), name, land, el('span', 'troops', formatTroops(f.troops)));
+      row.append(el('span', 'rank', i < ranked.length ? `${i + 1}` : ''), flag ? flagElement(flag) : el('span', 'flag icon', factionIcon(f)), name, land, el('span', 'troops', formatTroops(f.troops)));
       row.title = `${f.name}: ${share} der Landfläche · ${formatTroops(f.troops)} Truppen · ${Math.floor(f.gold)} Gold – Klick fliegt hin`;
       return [row];
     }),
@@ -2333,6 +2357,26 @@ $('leaderboard').addEventListener('click', (e) => {
 /** When each of the player's ships last came under fire. */
 const underFire = new Map<number, number>();
 const FIRE_ALARM_TICKS = 50;
+
+/** The player took the last cell of a faction: one message for all within a second, and the loot rising from the spot. */
+function celebrate(s: Session, cell: number, id: number, prize: number): void {
+  const f = s.game.factions[id];
+  const start = s.prey.get(id) ?? -1;
+  s.prey.delete(id);
+  // With the size at the start of the attack the whole loot is known; otherwise only the prize is certain.
+  const gold = start < 0 ? prize : prize + (loot(f).cell * start * s.game.rules.incomePct) / 100;
+  if (gold > 0) addGold(cell, `+${formatTroops(Math.round(gold))}`);
+  const now = performance.now();
+  const sp = s.spoils;
+  if (now - sp.at > 1000) Object.assign(sp, { count: 0, gold: 0, prizeOnly: false, nation: false });
+  sp.at = now;
+  sp.count++;
+  sp.gold += gold;
+  sp.prizeOnly ||= start < 0 && prize > 0;
+  sp.nation ||= f.type !== 'AI_TRIBE';
+  const who = sp.count > 1 ? `${sp.count} ${sp.nation ? 'Gegner' : 'Stämme'} erobert` : `${f.name} ${f.type === 'AI_TRIBE' ? 'erobert' : 'besiegt'}`;
+  toast(sp.gold > 0 ? `${who} · +${Math.round(sp.gold).toLocaleString('de-DE')} Gold${sp.prizeOnly ? ' Prämie' : ''}` : who);
+}
 
 /** Plays what happened in the world since the last look: loud if it is on screen, faint if it is not. */
 function hearEvents(s: Session): void {
@@ -2365,8 +2409,11 @@ function hearEvents(s: Session): void {
       const color = flipped ? (mineAttack ? '110 230 140' : '255 150 60') : mineAttack ? '255 110 90' : '255 212 94';
       addFlash(e.cell, flipped ? 'Erobert!' : `−${lost} / −${Math.max(0, (e.defense ?? 0) - (to?.troops ?? 0))}`, color);
     }
+    // Conquests by others are silent; the player's own are heard in full wherever they are.
+    const own = e.type === 'conquest' && e.owner === mineId;
+    if (own && e.loser !== undefined) celebrate(s, e.cell, e.loser, e.gold ?? 0);
     // A nuclear blast is heard everywhere.
-    if (!aborted) play(EVENT_SOUND[e.type], inView ? 1 : e.type === 'nuke' ? 0.6 : 0.15);
+    if (!aborted && (e.type !== 'conquest' || own)) play(EVENT_SOUND[e.type], inView || own ? 1 : e.type === 'nuke' ? 0.6 : 0.15);
     if ((e.type === 'hit' || e.type === 'sunk') && e.from !== undefined) {
       addShot(e.from, e.cell);
       if (inView || onScreen(e.from)) play('salvo');
@@ -2414,6 +2461,8 @@ function repaint(s: Session): void {
     perfAcc.paintMs += performance.now() - t0;
   }
   hudPending = true;
+  // Somebody else on the player's prey: who got how much of the loot can no longer be told.
+  if (s.prey.size) for (const a of s.game.attacks) if (s.prey.has(a.target) && a.attacker !== s.lockstep.me?.id) s.prey.set(a.target, -1);
   hearEvents(s);
   refreshMenu();
   refreshHotbar();
@@ -2493,7 +2542,7 @@ function frame(now: number): void {
     picking = false;
     showStarts(map, []);
   }
-  drawLabels(labels, map, session.game, session.proj, picking);
+  drawLabels(labels, map, session.game, session.proj, picking, hoverCell, me());
   drawOverlay(labels, map, session.game, session.proj, { me: me()?.id ?? -1, selected: session.selected, ghost, hint: tutorialHint, cities: cityMarks, hover: hoverCell, supply: supplyMode, ship: session.ship, alpha: lockstep.alpha }, now);
   drawModes(labels, map, session.game, session.proj, { me: me()?.id ?? -1, province: session.province, hoverProvince: session.hoverProvince }, now);
 }
