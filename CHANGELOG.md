@@ -18,7 +18,7 @@ Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abs
 - **Patch Notes im Spiel:** Im Startmenü steht, was neu ist, mit Datum und dem Verlauf aller Versionen seit 0.1.0.
 - **Behoben:**
   - Beim Laden erschien die Karte kurz grau und mit englischen Namen, baute sich in Kacheln auf und flog dann erst zur
-    gewählten Region. Jetzt blendet sie fertig an der richtigen Stelle ein, und das doppelt so schnell.
+    gewählten Region. Jetzt blendet sie fertig an der richtigen Stelle ein und ist rund eine Sekunde früher da.
   - Im eigenen Gebiet erschienen manchmal dünne Linien.
   - Wurde das Fenster im Menü sehr schmal, gab es einen Fehler beim Zoom.
 
