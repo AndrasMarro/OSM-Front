@@ -6,6 +6,7 @@ import { stillness } from './overlay';
 import { sizeOf } from './labels';
 import { pieceFor, pieceSprite } from './pieces';
 import { factionColor } from './territory';
+import { islandTies } from './ties';
 
 /** What the mode layer needs to know about the player's state. */
 export interface ModeView {
@@ -28,6 +29,8 @@ interface Geometry {
   cells: Int32Array;
   /** Lines by kind (index 0 unused), in grid space. */
   lines: Path2D[];
+  /** Dashed lines from islands to their province, as cell pairs. */
+  ties: [number, number][];
   /** Outline of single provinces, built on demand. */
   outlines: Map<number, Path2D>;
   /** Provinces from north to south, so that nearer pieces cover those behind them. */
@@ -101,6 +104,7 @@ function buildGeometry(game: Game): Geometry {
   return {
     cells,
     lines,
+    ties: islandTies(game),
     outlines: new Map(),
     order: [...provinces].sort((a, b) => a.label - b.label),
     troops: Int32Array.from(provinces, (p) => p.troops),
@@ -207,6 +211,8 @@ function renderPrint(canvas: HTMLCanvasElement, width: number, height: number, g
     }
     ctx.stroke();
   };
+  // Islands to their province: finer than the sea links, as they say "belongs to", not "one can strike here".
+  dashed(geo.ties, [2, 4], 1.2);
   // Sea links: faint dashed lines between the label cells.
   const { provinces } = game.provinces!;
   dashed(provinces.flatMap((p) => p.sea.filter((n) => n > p.id).map((n): [number, number] => [p.label, provinces[n].label])), [5, 5], 1.5);
