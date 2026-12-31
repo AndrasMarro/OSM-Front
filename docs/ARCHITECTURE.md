@@ -1017,7 +1017,8 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
 
 - [x] **Konto** in Reitern (`AccountDialog`, `AccountProfile`, `AccountAchievements`, `AccountFriends`, `AccountShop`, `AccountBoard`), Münzen,
       Erfolge, Shop und Einladungen wie oben unter „Konten“ beschrieben; `reportGame` (`store.svelte.ts`) meldet das Spielende.
-- [x] **Spielwechsel** (`main.ts` `flyToSelected`): gleiche Karte → Kamera bleibt; andere Karte → ausblenden (`body.map-cut`), umziehen, einblenden.
+- [x] **Spielwechsel** (`main.ts` `flyToSelected`): gleiche Karte → Kamera bleibt; andere Karte → seit 1.15.1 bleibt ihr letztes Bild
+      stehen (`#map-still`, `body.map-cut`), die Karte zieht darunter um und wird übergeblendet, sobald ihre Kacheln da sind (spätestens nach 2,5 s).
 - [x] **Vorschau der Provinzen** (`preview.ts`, `modes.ts` `inkBoard`): größere Fläche (bis 4096 px), gerundete Ecken und die Linien des Bretts.
 - [x] **Karten** `AchaemenidEmpire` und `MauryaEmpire`; `MapPackDefinition.year`, `YEARS` in `nation-presets.ts`, Filter in `ui/years.ts` und
       `YearFilter.svelte`. `flagFor(name, year)` gibt vor 1700 keine heutige Flagge.

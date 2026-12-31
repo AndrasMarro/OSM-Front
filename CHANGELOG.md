@@ -2,6 +2,11 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.15.1] – 2026-12-31 · Weicher Kartenwechsel
+
+- **Karten blenden weich über:** Beim Wechsel zwischen Feldzug und Provinzen wurde die Karte kurz dunkel. Jetzt bleibt das alte
+  Bild stehen und geht direkt in die neue Karte über, auch beim Aussuchen einer anderen Karte.
+
 ## [1.15.0] – 2026-12-31 · Erfolge, Münzen und Shop
 
 - **24 Erfolge:** Vom ersten Sieg bis zu 250 besiegten Gegnern. Im Konto siehst du, was du hast und wie weit der Rest ist. Jeder
