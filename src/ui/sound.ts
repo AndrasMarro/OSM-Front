@@ -1,22 +1,99 @@
 /**
- * Sound effects, synthesised with the Web Audio API: no audio files to load.
- * Every effect is a few oscillators or a burst of filtered noise.
+ * Sound effects: MP3 files rendered offline by scripts/audio/render-sounds.py, mixed with the Web Audio API.
+ * Effects -> own gain (and low-pass when far away) -> pan -> bus -> limiter -> master volume.
  */
-export type Sound = 'click' | 'order' | 'refuse' | 'build' | 'attack' | 'explosion' | 'hit' | 'nuke' | 'intercept' | 'landing' | 'salvo' | 'alarm' | 'offer' | 'victory' | 'defeat' | 'battle' | 'capital' | 'conquer';
+export type Sound = 'click' | 'order' | 'refuse' | 'build' | 'attack' | 'explosion' | 'hit' | 'nuke' | 'intercept' | 'landing' | 'salvo' | 'alarm' | 'offer' | 'victory' | 'defeat' | 'battle' | 'capital' | 'conquer'
+  | 'sell' | 'upgrade' | 'mirv' | 'dice' | 'place';
 
 const STORAGE_KEY = 'osm-front:volume';
+const DEFAULT_VOLUME = 0.6;
 /** The same effect is not started again within this many milliseconds: twenty explosions in one tick are one bang. */
 const MIN_GAP_MS = 70;
 /** Effects that repeat quickly (a fleet firing) get a longer gap. */
 const GAPS: Partial<Record<Sound, number>> = { salvo: 300 };
 
+/** Per effect: gain in the mix (the files are already levelled by class) and how many may sound at once. */
+const MIX: Record<Sound, { gain: number; voices: number }> = {
+  click: { gain: 0.8, voices: 3 },
+  order: { gain: 0.9, voices: 2 },
+  refuse: { gain: 0.9, voices: 1 },
+  build: { gain: 0.9, voices: 3 },
+  sell: { gain: 0.9, voices: 2 },
+  upgrade: { gain: 0.9, voices: 2 },
+  place: { gain: 1, voices: 4 },
+  dice: { gain: 1, voices: 2 },
+  hit: { gain: 0.8, voices: 4 },
+  battle: { gain: 0.8, voices: 3 },
+  salvo: { gain: 0.8, voices: 3 },
+  landing: { gain: 0.9, voices: 2 },
+  intercept: { gain: 0.9, voices: 3 },
+  alarm: { gain: 1, voices: 1 },
+  offer: { gain: 1, voices: 1 },
+  conquer: { gain: 0.9, voices: 2 },
+  explosion: { gain: 1, voices: 3 },
+  attack: { gain: 0.9, voices: 1 },
+  capital: { gain: 1, voices: 1 },
+  mirv: { gain: 1, voices: 2 },
+  victory: { gain: 1, voices: 1 },
+  defeat: { gain: 1, voices: 1 },
+  nuke: { gain: 1, voices: 2 },
+};
+/** Effects heard again and again: pitch and level vary a little. */
+const REPEATING = new Set<Sound>(['build', 'explosion', 'hit', 'salvo', 'battle', 'dice', 'place', 'intercept', 'landing']);
+/** Very short interface effects: still worth playing when their file arrives just after they were asked for. */
+const SHORT_UI: Sound[] = ['click', 'order', 'refuse'];
+const LATE_MS = 150;
+/** These push everything else down while they go off. */
+const DUCKING = new Set<Sound>(['nuke', 'mirv']);
+
+/** URLs of each effect's files: `name.mp3`, or `name-1.mp3`, `name-2.mp3`, ... */
+export const soundFiles: Partial<Record<Sound, string[]>> = {};
+const assets = import.meta.glob<string>('../assets/sounds/*.mp3', { eager: true, query: '?url', import: 'default' });
+for (const path of Object.keys(assets).sort()) {
+  const name = path.slice(path.lastIndexOf('/') + 1).replace(/(-\d+)?\.mp3$/, '') as Sound;
+  (soundFiles[name] ??= []).push(assets[path]);
+}
+
+/** Whether an effect asked for at `now` comes too soon after the last one of its kind. */
+export const tooSoon = (name: Sound, last: number | undefined, now: number): boolean => last !== undefined && now - last < (GAPS[name] ?? MIN_GAP_MS);
+
+/** Which of `count` variations to play: any but `previous`. `random` is in [0, 1). */
+export function pickVariation(count: number, previous: number | undefined, random: number): number {
+  if (previous === undefined || count < 2) return Math.floor(random * count);
+  const i = Math.floor(random * (count - 1));
+  return i >= previous ? i + 1 : i;
+}
+
+/** Seconds of silence before the sound starts (MP3 encoders pad the beginning). */
+export function findOnset(data: Float32Array, sampleRate: number, threshold = 0.004): number {
+  const i = data.findIndex((v) => Math.abs(v) > threshold);
+  // Start a millisecond early so the attack is not cut into.
+  return i < 0 ? 0 : Math.max(0, i / sampleRate - 0.001);
+}
+
+let volume = DEFAULT_VOLUME;
+try {
+  const stored = Number(localStorage.getItem(STORAGE_KEY) ?? DEFAULT_VOLUME);
+  if (stored >= 0 && stored <= 1) volume = stored;
+} catch {
+  // No storage (disabled, or not in a browser): the default.
+}
+
+interface Clip {
+  buffer: AudioBuffer;
+  offset: number;
+}
+
 let ctx: AudioContext | null = null;
-let master: GainNode | null = null;
-/** Where the effect being built right now sends its sound: the master, or a quieter tap on it. */
-let bus: AudioNode | null = null;
-let volume = Number(localStorage.getItem(STORAGE_KEY) ?? 0.6);
-if (!(volume >= 0 && volume <= 1)) volume = 0.6;
+let master: GainNode;
+let limiter: DynamicsCompressorNode;
+/** Everything that a nuke pushes down; nukes themselves go straight to the limiter. */
+let others: GainNode;
+const clips = new Map<Sound, (Clip | undefined)[]>();
+const loading = new Map<Sound, Promise<void>>();
 const lastPlayed = new Map<Sound, number>();
+const lastVariation = new Map<Sound, number>();
+const sounding = new Map<Sound, number>();
 /** What was played most recently, newest last - for the browser console and automated tests. */
 export const played: Sound[] = [];
 
@@ -25,7 +102,7 @@ export const getVolume = () => volume;
 /** Sets the master volume, 0 (silent) to 1, and remembers it. */
 export function setVolume(v: number): void {
   volume = Math.max(0, Math.min(1, v));
-  if (master) master.gain.value = volume;
+  if (ctx) master.gain.value = volume;
   try {
     localStorage.setItem(STORAGE_KEY, `${volume}`);
   } catch {
@@ -33,152 +110,119 @@ export function setVolume(v: number): void {
   }
 }
 
+async function decode(context: AudioContext, url: string): Promise<Clip | undefined> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return undefined;
+    const buffer = await context.decodeAudioData(await response.arrayBuffer());
+    return { buffer, offset: findOnset(buffer.getChannelData(0), buffer.sampleRate) };
+  } catch {
+    // A missing or broken file: that effect stays silent.
+    return undefined;
+  }
+}
+
+function load(context: AudioContext, name: Sound): Promise<void> {
+  let job = loading.get(name);
+  if (!job) {
+    job = Promise.all((soundFiles[name] ?? []).map((url) => decode(context, url))).then((decoded) => {
+      clips.set(name, decoded);
+    });
+    loading.set(name, job);
+  }
+  return job;
+}
+
 // Browsers only let a page make sound after the user has touched it.
 function unlock(): void {
   if (!ctx) {
-    ctx = new AudioContext();
-    master = ctx.createGain();
+    const context = new AudioContext();
+    ctx = context;
+    master = context.createGain();
     master.gain.value = volume;
-    master.connect(ctx.destination);
+    limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -4;
+    limiter.knee.value = 3;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.2;
+    // The compressor adds make-up gain on its own; take it back out.
+    const trim = context.createGain();
+    trim.gain.value = 0.8;
+    others = context.createGain();
+    others.connect(limiter).connect(trim).connect(master).connect(context.destination);
+    // The interface first, then the rest.
+    void Promise.all(SHORT_UI.map((n) => load(context, n))).then(() => {
+      for (const name of Object.keys(soundFiles) as Sound[]) void load(context, name);
+    });
   }
   if (ctx.state === 'suspended') void ctx.resume();
 }
-addEventListener('pointerdown', unlock, true);
-addEventListener('keydown', unlock, true);
-
-type Wave = OscillatorType;
-
-/** One note: a frequency (optionally gliding to another), shaped by a quick attack and a decay to silence. */
-function tone(at: number, from: number, to: number, seconds: number, wave: Wave, gain: number): void {
-  const osc = ctx!.createOscillator();
-  const amp = ctx!.createGain();
-  osc.type = wave;
-  osc.frequency.setValueAtTime(from, at);
-  if (to !== from) osc.frequency.exponentialRampToValueAtTime(to, at + seconds);
-  amp.gain.setValueAtTime(0.0001, at);
-  amp.gain.exponentialRampToValueAtTime(gain, at + 0.01);
-  amp.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
-  osc.connect(amp).connect(bus!);
-  osc.start(at);
-  osc.stop(at + seconds + 0.02);
+if (typeof window !== 'undefined') {
+  addEventListener('pointerdown', unlock, true);
+  addEventListener('keydown', unlock, true);
 }
 
-let noiseBuffer: AudioBuffer | null = null;
+function start(context: AudioContext, name: Sound, loudness: number, pan: number): void {
+  const list = clips.get(name);
+  const { gain, voices } = MIX[name];
+  if (!list?.length || (sounding.get(name) ?? 0) >= voices) return;
+  const variation = pickVariation(list.length, lastVariation.get(name), Math.random());
+  const clip = list[variation];
+  if (!clip) return;
+  lastVariation.set(name, variation);
 
-/** A burst of noise through a low-pass filter that closes as it fades: thuds, blasts, rumble. */
-function noise(at: number, seconds: number, from: number, to: number, gain: number): void {
-  if (!noiseBuffer) {
-    noiseBuffer = ctx!.createBuffer(1, ctx!.sampleRate * 2, ctx!.sampleRate);
-    const data = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const varies = REPEATING.has(name);
+  const source = context.createBufferSource();
+  source.buffer = clip.buffer;
+  if (varies) source.playbackRate.value = 0.96 + Math.random() * 0.08;
+  const amp = context.createGain();
+  amp.gain.value = gain * loudness * (varies ? 0.85 + Math.random() * 0.15 : 1);
+  let out: AudioNode = source.connect(amp);
+  if (loudness < 0.5) {
+    // Far away is dull, not only quiet.
+    const far = context.createBiquadFilter();
+    far.type = 'lowpass';
+    far.frequency.value = 600 + loudness * 5000;
+    out = out.connect(far);
   }
-  const src = ctx!.createBufferSource();
-  const filter = ctx!.createBiquadFilter();
-  const amp = ctx!.createGain();
-  src.buffer = noiseBuffer;
-  src.loop = true;
-  filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(from, at);
-  filter.frequency.exponentialRampToValueAtTime(to, at + seconds);
-  amp.gain.setValueAtTime(gain, at);
-  amp.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
-  src.connect(filter).connect(amp).connect(bus!);
-  src.start(at);
-  src.stop(at + seconds + 0.02);
+  const panner = context.createStereoPanner();
+  panner.pan.value = Math.max(-1, Math.min(1, pan));
+  out.connect(panner).connect(DUCKING.has(name) ? limiter : others);
+
+  if (DUCKING.has(name)) {
+    const t = context.currentTime;
+    others.gain.cancelScheduledValues(t);
+    others.gain.setTargetAtTime(0.35, t, 0.03);
+    others.gain.setTargetAtTime(1, t + 1.5, 0.3);
+  }
+  sounding.set(name, (sounding.get(name) ?? 0) + 1);
+  source.onended = () => {
+    sounding.set(name, sounding.get(name)! - 1);
+    panner.disconnect();
+  };
+  source.start(0, clip.offset);
 }
 
-/** How each effect is put together; `t` is the moment it starts. */
-const RECIPES: Record<Sound, (t: number) => void> = {
-  click: (t) => tone(t, 1100, 900, 0.04, 'square', 0.08),
-  order: (t) => {
-    tone(t, 660, 660, 0.07, 'triangle', 0.2);
-    tone(t + 0.07, 880, 880, 0.1, 'triangle', 0.2);
-  },
-  refuse: (t) => tone(t, 170, 120, 0.16, 'sawtooth', 0.16),
-  build: (t) => {
-    noise(t, 0.12, 900, 200, 0.5);
-    tone(t, 240, 150, 0.18, 'triangle', 0.3);
-    tone(t + 0.12, 520, 520, 0.08, 'triangle', 0.12);
-  },
-  attack: (t) => {
-    // A horn call: two notes a fourth apart.
-    for (const [dt, f] of [
-      [0, 196],
-      [0.16, 262],
-    ]) {
-      tone(t + dt, f, f, 0.28, 'sawtooth', 0.14);
-      tone(t + dt, f * 1.5, f * 1.5, 0.28, 'triangle', 0.08);
-    }
-  },
-  explosion: (t) => {
-    noise(t, 0.7, 1800, 80, 0.9);
-    tone(t, 110, 40, 0.5, 'sine', 0.5);
-  },
-  hit: (t) => noise(t, 0.2, 1400, 200, 0.4),
-  nuke: (t) => {
-    noise(t, 2.6, 3000, 40, 1);
-    tone(t, 70, 28, 2.4, 'sine', 0.8);
-    tone(t + 0.05, 180, 50, 1.2, 'sawtooth', 0.2);
-  },
-  intercept: (t) => {
-    tone(t, 1700, 500, 0.18, 'square', 0.12);
-    noise(t + 0.1, 0.25, 4000, 600, 0.35);
-  },
-  landing: (t) => {
-    noise(t, 0.09, 500, 150, 0.6);
-    noise(t + 0.14, 0.09, 500, 150, 0.6);
-    noise(t + 0.28, 0.16, 700, 120, 0.7);
-  },
-  salvo: (t) => {
-    // A flat gun report and a whistle of the shell.
-    noise(t, 0.18, 2200, 150, 0.7);
-    tone(t, 140, 60, 0.15, 'sine', 0.4);
-    tone(t + 0.05, 1500, 600, 0.25, 'sine', 0.05);
-  },
-  alarm: (t) => {
-    for (let i = 0; i < 3; i++) {
-      tone(t + i * 0.32, 880, 880, 0.15, 'square', 0.13);
-      tone(t + i * 0.32 + 0.16, 660, 660, 0.15, 'square', 0.13);
-    }
-  },
-  offer: (t) => {
-    tone(t, 784, 784, 0.18, 'sine', 0.2);
-    tone(t + 0.12, 988, 988, 0.3, 'sine', 0.2);
-  },
-  battle: (t) => {
-    // Two blows: steel on steel.
-    noise(t, 0.1, 3000, 800, 0.5);
-    tone(t, 220, 110, 0.12, 'square', 0.1);
-    noise(t + 0.13, 0.12, 2500, 500, 0.45);
-  },
-  capital: (t) => {
-    // A falling horn, then a rising fanfare for the captor.
-    tone(t, 330, 165, 0.5, 'sawtooth', 0.14);
-    [392, 494, 587].forEach((f, i) => tone(t + 0.5 + i * 0.12, f, f, i === 2 ? 0.5 : 0.14, 'triangle', 0.2));
-  },
-  // Loot: three quick bright notes going up, over the clink of coins.
-  conquer: (t) => {
-    [784, 988, 1319].forEach((f, i) => tone(t + i * 0.07, f, f, i === 2 ? 0.35 : 0.1, 'triangle', 0.22));
-    tone(t + 0.14, 2637, 2637, 0.25, 'sine', 0.06);
-  },
-  victory: (t) => [523, 659, 784, 1047].forEach((f, i) => tone(t + i * 0.14, f, f, i === 3 ? 0.7 : 0.2, 'triangle', 0.22)),
-  defeat: (t) => [392, 349, 311, 196].forEach((f, i) => tone(t + i * 0.22, f, f, i === 3 ? 0.9 : 0.3, 'sawtooth', 0.14)),
-};
-
-/** Plays an effect, `loudness` 0 to 1 of the master volume. Silent until the user has interacted with the page. */
-export function play(name: Sound, loudness = 1): void {
+/**
+ * Plays an effect, `loudness` 0 to 1 of the master volume, `pan` -1 (left) to 1 (right).
+ * Silent until the user has interacted with the page.
+ */
+export function play(name: Sound, loudness = 1, pan = 0): void {
   const now = performance.now();
-  if (now - (lastPlayed.get(name) ?? -Infinity) < (GAPS[name] ?? MIN_GAP_MS)) return;
+  if (tooSoon(name, lastPlayed.get(name), now)) return;
   lastPlayed.set(name, now);
   played.push(name);
   if (played.length > 50) played.shift();
-  if (!ctx || !master || ctx.state !== 'running' || volume === 0) return;
-  bus = master;
-  if (loudness < 1) {
-    const quiet = ctx.createGain();
-    quiet.gain.value = loudness;
-    quiet.connect(master);
-    bus = quiet;
+  const context = ctx;
+  if (!context || context.state !== 'running' || volume === 0) return;
+  if (clips.has(name)) start(context, name, loudness, pan);
+  else {
+    const job = load(context, name);
+    if (SHORT_UI.includes(name)) {
+      void job.then(() => {
+        if (performance.now() - now < LATE_MS) start(context, name, loudness, pan);
+      });
+    }
   }
-  RECIPES[name](ctx.currentTime + 0.01);
 }
