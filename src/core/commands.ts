@@ -1,12 +1,12 @@
-import { build, sell, upgrade, type OrderResult } from './buildings';
+import { build, sell, upgrade } from './buildings';
 import type { Treaty } from './diplomacy';
 import type { Game } from './game';
-import { place, shift, strike } from './provinces';
+import { place, proceed, shift, strike, type ProvinceResult } from './provinces';
 import { launch, moveWarship, recall, sellUnit } from './units';
 
 /** Commands that make no sense in provinces mode (no cell wars, buildings, units or troop gifts); the province commands make none elsewhere. */
 const CELL_WAR: readonly string[] = ['attack', 'build', 'upgrade', 'launch', 'recall', 'moveWarship', 'rally', 'aid', 'sell', 'sellUnit'];
-const PROVINCE_WAR: readonly string[] = ['place', 'strike', 'shift'];
+const PROVINCE_WAR: readonly string[] = ['place', 'strike', 'shift', 'proceed'];
 
 /**
  * Everything a player can order, as plain JSON. In multiplayer these travel
@@ -37,13 +37,15 @@ export type Command =
   | { type: 'rally'; cell: number }
   /** Provinces mode: puts `amount` troops of the reserve on one of the faction's provinces. */
   | { type: 'place'; province: number; amount: number }
-  /** Provinces mode: dice battle from an own province against a neighbouring one, with `percent` of its troops but one. */
-  | { type: 'strike'; from: number; to: number; percent: number }
-  /** Provinces mode: moves `percent` of the troops but one between two neighbouring own provinces. */
-  | { type: 'shift'; from: number; to: number; percent: number };
+  /** Provinces mode: dice battle from an own province against a neighbouring one, with `amount` troops (at most all but one). */
+  | { type: 'strike'; from: number; to: number; amount: number }
+  /** Provinces mode: moves `amount` troops (at most all but one) between own provinces, see `reachable`. */
+  | { type: 'shift'; from: number; to: number; amount: number }
+  /** Classic mode: on to the next phase of the turn, or with `end` straight to the next nation. */
+  | { type: 'proceed'; end: boolean };
 
-/** `pending`: the offer went to a player, who has yet to answer. `refused`: declined, or not a valid order. */
-export type CommandResult = OrderResult | 'pending' | 'refused';
+/** `pending`: the offer went to a player, who has yet to answer. `refused`: declined, or not a valid order. `paused`: see Lockstep. */
+export type CommandResult = ProvinceResult | 'pending' | 'refused' | 'paused';
 
 const TREATIES: readonly unknown[] = ['NonAggressionPact', 'Alliance', 'TradeAgreement'];
 const int = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
@@ -113,11 +115,14 @@ export function execute(g: Game, factionId: number, cmd: Command): CommandResult
       if (!int(cmd.province, 0, lastProvince) || !int(cmd.amount, 1, 1e9)) return 'refused';
       return place(g, g.factions[factionId], cmd.province, cmd.amount);
     case 'strike':
-      if (!int(cmd.from, 0, lastProvince) || !int(cmd.to, 0, lastProvince) || !int(cmd.percent, 1, 100)) return 'refused';
-      return strike(g, g.factions[factionId], cmd.from, cmd.to, cmd.percent);
+      if (!int(cmd.from, 0, lastProvince) || !int(cmd.to, 0, lastProvince) || !int(cmd.amount, 1, 1e9)) return 'refused';
+      return strike(g, g.factions[factionId], cmd.from, cmd.to, cmd.amount);
     case 'shift':
-      if (!int(cmd.from, 0, lastProvince) || !int(cmd.to, 0, lastProvince) || !int(cmd.percent, 1, 100)) return 'refused';
-      return shift(g, g.factions[factionId], cmd.from, cmd.to, cmd.percent);
+      if (!int(cmd.from, 0, lastProvince) || !int(cmd.to, 0, lastProvince) || !int(cmd.amount, 1, 1e9)) return 'refused';
+      return shift(g, g.factions[factionId], cmd.from, cmd.to, cmd.amount);
+    case 'proceed':
+      if (typeof cmd.end !== 'boolean') return 'refused';
+      return proceed(g, g.factions[factionId], cmd.end);
     default:
       return 'refused';
   }

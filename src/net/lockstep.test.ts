@@ -310,7 +310,7 @@ describe('game speed', () => {
     expect(ls.speed).toBe(1);
   });
 
-  it('still takes orders while paused, and resumes without a jump', () => {
+  it('lets a player pick the start while paused at the beginning, and resumes without a jump', () => {
     const ls = solo();
     ls.setSpeed(0);
     ls.turn(0);
@@ -321,6 +321,78 @@ describe('game speed', () => {
     ls.setSpeed(1);
     ls.turn(0);
     expect(ls.due(100)).toBe(1); // the five paused seconds are not owed
+  });
+
+  it('refuses every move while paused and takes them again after resuming, in the cell war', () => {
+    const ls = solo();
+    const results: CommandResult[] = [];
+    ls.onResult = (_cmd, result) => results.push(result);
+    ls.issue({ type: 'spawn', cell: 210, nation: DEFAULT_NATION });
+    ls.turn(1);
+    ls.setSpeed(0);
+    ls.issue({ type: 'attack', target: NEUTRAL, percent: 50 }); // same turn as the pause: the pause comes first
+    ls.turn(0);
+    ls.issue({ type: 'spawn', cell: 210, nation: DEFAULT_NATION }); // the world has moved: no start either
+    ls.issue(null as unknown as PlayerCommand);
+    const before = ls.game.hash();
+    ls.turn(0);
+    expect(ls.game.hash()).toBe(before);
+    expect(results).toEqual(['ok', 'paused', 'paused', 'paused']);
+    ls.setSpeed(1);
+    ls.issue({ type: 'attack', target: NEUTRAL, percent: 50 }); // the resuming turn executes
+    ls.turn(0);
+    expect(results.at(-1)).toBe('ok');
+  });
+
+  it('refuses province moves while paused', () => {
+    const ls = new Lockstep(new Game(60, 40, new Uint8Array(2400).fill(Terrain.PLAINS), { seed: 1, rules: { ...DEFAULT_RULES, mode: 'provinces' } }));
+    const results: CommandResult[] = [];
+    ls.onResult = (_cmd, result) => results.push(result);
+    ls.issue({ type: 'spawn', cell: 20 * 60 + 5, nation: DEFAULT_NATION });
+    ls.turn(1);
+    const own = ls.game.provinces!.provinces.find((p) => p.owner === ls.me!.id)!;
+    ls.setSpeed(0);
+    ls.turn(0);
+    ls.issue({ type: 'place', province: own.id, amount: 2 });
+    ls.turn(0);
+    expect(own.troops).toBe(5);
+    ls.setSpeed(2);
+    ls.issue({ type: 'place', province: own.id, amount: 2 });
+    ls.turn(0);
+    expect(own.troops).toBe(7);
+    expect(results).toEqual(['ok', 'paused', 'ok']);
+  });
+
+  it('keeps two peers in step over a game in turns', () => {
+    const join = hub();
+    const net = { host: join('host'), ann: join('ann') };
+    const rules = { ...DEFAULT_RULES, mode: 'provinces' as const, turns: true, turnSeconds: 30 };
+    const make = () => {
+      const g = new Game(60, 40, new Uint8Array(2400).fill(Terrain.PLAINS), { seed: 3, rules });
+      g.addFaction({ name: 'KI', type: 'AI_NATION' }, 20 * 60 + 50);
+      return g;
+    };
+    const host = new Lockstep(make(), net.host);
+    const ann = new Lockstep(make(), net.ann, 'host');
+    const play = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        host.turn(1);
+        ann.pump();
+      }
+    };
+    ann.issue({ type: 'spawn', cell: 20 * 60 + 5, nation: nation('Ann') });
+    play(1);
+    for (let round = 0; round < 6; round++) {
+      const own = host.game.provinces!.provinces.find((p) => p.owner === ann.me!.id)!;
+      ann.issue({ type: 'place', province: own.id, amount: 100 });
+      for (const to of own.neighbors) ann.issue({ type: 'strike', from: own.id, to, amount: 1 });
+      ann.issue({ type: 'proceed', end: true });
+      play(100);
+    }
+    expect(host.game.turn!.round).toBeGreaterThan(3);
+    expect(ann.desynced).toBe(false);
+    expect(ann.game.turn).toEqual(host.game.turn);
+    expect(ann.game.hash()).toBe(host.game.hash());
   });
 
   it('catches up after a stall by no more than one full turn', () => {

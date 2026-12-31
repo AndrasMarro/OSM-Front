@@ -1,6 +1,6 @@
 import type { OrderResult } from './buildings';
 import type { Faction } from './faction';
-import type { Game } from './game';
+import { TICKS_PER_SECOND, type Game } from './game';
 import { mulberry32 } from './rng';
 import { isLand, Terrain } from './terrain';
 
@@ -9,11 +9,17 @@ import { isLand, Terrain } from './terrain';
  * Everything here is derived from the terrain alone, so every peer builds the same map.
  */
 
-/** Ticks between two reinforcements. */
+/** Seconds between two reinforcements in real time: what the rules may ask for. */
+export const ROUND_SECONDS = { min: 10, max: 120, default: 30 };
+/** The default real-time round in ticks. Classic mode, which has no clock of its own, counts one of its rounds as this. */
 export const ROUND_TICKS = 300;
-/** Troops of a nation's first province, and what it may place in the first round. */
+/** Troops of a nation's first province (and the limits of the rule), and what it may place in the first round. */
 export const START_TROOPS = 5;
+export const START_TROOPS_LIMITS = { min: 3, max: 20 };
 export const START_RESERVE = 3;
+/** Troops of a neutral province, from and to. */
+export const GARRISONS = { weak: [1, 1], normal: [1, 3], strong: [2, 5] } as const;
+export type Garrison = keyof typeof GARRISONS;
 /** Provinces under this share of the mean province size are merged into their largest neighbour. */
 const MIN_SHARE = 0.25;
 /** An island, or a group of islands no more than SEA_LINK apart, is a province from this share of the mean size on: Madagascar, Franz Josef Land. */
@@ -53,6 +59,17 @@ export interface ProvinceMap {
   regions: Region[];
 }
 
+/** Classic mode: whose turn it is and how far it has got. `endsAt` is a tick, 0 without a time limit. */
+export interface TurnState {
+  faction: number;
+  phase: 'place' | 'attack' | 'shift';
+  round: number;
+  endsAt: number;
+}
+
+/** What a province order can answer: in classic mode also "not your turn" and "not in this phase". */
+export type ProvinceResult = OrderResult | 'turn' | 'phase';
+
 /** One throw of a battle: the attacker's up to three dice and the defender's up to two, highest first. */
 export type Throw = [attacker: number[], defender: number[]];
 
@@ -74,7 +91,8 @@ export function buildProvinces(g: Game): ProvinceMap {
   const regions = board.regions.map((r) => ({ ...r }));
   nameThings(g, board.cellProvince, provinces, regions);
   // Neutral garrisons.
-  for (const p of provinces) p.troops = 1 + Math.floor(g.rng() * 3);
+  const [least, most] = GARRISONS[g.rules.garrison];
+  for (const p of provinces) p.troops = least + Math.floor(g.rng() * (most - least + 1));
   return { cellProvince: board.cellProvince, provinces, regions };
 }
 
@@ -497,7 +515,10 @@ export function syncTroops(g: Game): void {
   for (const f of g.factions) if (f.alive) f.troops = sum[f.id] + f.reserve;
 }
 
-export const roundTicksLeft = (g: Game): number => ROUND_TICKS - (g.tick % ROUND_TICKS);
+/** Ticks between two reinforcements in this game. */
+export const roundTicks = (g: Game): number => g.rules.roundSeconds * TICKS_PER_SECOND;
+
+export const roundTicksLeft = (g: Game): number => roundTicks(g) - (g.tick % roundTicks(g));
 
 /** What faction `id` gets next round as things stand: max(3, a third of its provinces) plus the bonus of each region it holds whole. */
 export function reinforcement(g: Game, id: number): number {
@@ -509,10 +530,66 @@ export function reinforcement(g: Game, id: number): number {
   return n;
 }
 
-/** Every ROUND_TICKS the reinforcements go to the reserves. */
+/** At the end of every round the reinforcements go to the reserves. */
 export function reinforce(g: Game): void {
-  if (g.tick % ROUND_TICKS !== 0) return;
+  if (g.tick % roundTicks(g) !== 0) return;
   for (const f of g.factions) if (f.alive && f.id) f.reserve += reinforcement(g, f.id);
+}
+
+// --- turns (classic mode) ------------------------------------------------
+
+/** The nation whose turn it is, or null outside classic mode and before the first turn. */
+export const turnOf = (g: Game): Faction | null => (g.turn ? g.factions[g.turn.faction] : null);
+
+/** Ticks left of the running turn, or null without a time limit. */
+export const turnTicksLeft = (g: Game): number | null => (g.turn?.endsAt ? Math.max(0, g.turn.endsAt - g.tick) : null);
+
+function startTurn(g: Game, f: Faction, round: number): void {
+  // The first turn is played with the start reserve alone.
+  if (g.hadTurn.has(f.id)) f.reserve += reinforcement(g, f.id);
+  else g.hadTurn.add(f.id);
+  g.turnActions = 0;
+  g.turnTried.clear();
+  const seconds = g.rules.turnSeconds;
+  g.turn = { faction: f.id, phase: f.reserve >= 1 ? 'place' : 'attack', round, endsAt: seconds ? g.tick + seconds * TICKS_PER_SECOND : 0 };
+}
+
+/** Passes the turn to the next living nation by id; a new round starts when the order wraps. */
+export function endTurn(g: Game): void {
+  const { faction, round } = g.turn!;
+  const alive = g.factions.filter((f) => f.alive && f.type !== 'AI_TRIBE');
+  const next = alive.find((f) => f.id > faction);
+  if (next) startTurn(g, next, round);
+  else if (alive.length > 0) startTurn(g, alive[0], round + 1);
+  else g.turn = null;
+}
+
+/** The turn clock, once per tick: opens the first turn, and passes on a fallen nation's or an expired one. */
+export function stepTurns(g: Game): void {
+  const t = g.turn;
+  if (!t) {
+    // Nothing runs until a player is there; the first one begins.
+    const first = g.factions.find((f) => f.alive && f.type === 'HUMAN_NATION');
+    if (first) startTurn(g, first, 1);
+  } else if (!g.factions[t.faction].alive || (t.endsAt && g.tick >= t.endsAt)) endTurn(g);
+}
+
+/** Why `f` may not give this order now, or null. Always null without turns. */
+function outOfTurn(g: Game, f: Faction, phase?: TurnState['phase']): 'turn' | 'phase' | null {
+  if (!g.rules.turns) return null;
+  if (g.turn?.faction !== f.id) return 'turn';
+  return phase && g.turn.phase !== phase ? 'phase' : null;
+}
+
+/** Classic mode: on to the next phase (after the last one the turn is over), or end the turn at once. */
+export function proceed(g: Game, f: Faction, end: boolean): ProvinceResult {
+  if (!g.rules.turns) return 'disabled';
+  const no = outOfTurn(g, f);
+  if (no) return no;
+  const t = g.turn!;
+  if (end || t.phase === 'shift') endTurn(g);
+  else t.phase = t.phase === 'place' ? 'attack' : 'shift';
+  return 'ok';
 }
 
 // --- commands ------------------------------------------------------------
@@ -524,15 +601,16 @@ export function hostileTo(g: Game, f: number, owner: number): boolean {
   return s === 'War' || s === 'Neutral';
 }
 
-const troopsFor = (have: number, percent: number) => clamp(Math.floor(((have - 1) * percent) / 100), 1, have - 1);
-
-export function place(g: Game, f: Faction, province: number, amount: number): OrderResult {
+export function place(g: Game, f: Faction, province: number, amount: number): ProvinceResult {
+  const no = outOfTurn(g, f, 'place');
+  if (no) return no;
   const p = g.provinces?.provinces[province];
   if (!p || p.owner !== f.id) return 'place';
   const n = Math.min(amount, Math.floor(f.reserve));
   if (n < 1) return 'troops';
   f.reserve -= n;
   p.troops += n;
+  if (g.turn && f.reserve < 1) g.turn.phase = 'attack';
   return 'ok';
 }
 
@@ -552,14 +630,17 @@ function dice(g: Game, att: number, def: number): { att: number; def: number; ro
   return { att, def, rolls };
 }
 
-export function strike(g: Game, f: Faction, from: number, to: number, percent: number): OrderResult {
+export function strike(g: Game, f: Faction, from: number, to: number, amount: number): ProvinceResult {
+  const no = outOfTurn(g, f, 'attack');
+  if (no) return no;
   const pm = g.provinces?.provinces;
   const a = pm?.[from];
   const d = pm?.[to];
   if (!a || a.owner !== f.id) return 'place';
   if (a.troops < 2) return 'troops';
   if (!d || d.owner === f.id || !a.neighbors.includes(to) || !hostileTo(g, f.id, d.owner)) return 'target';
-  const sent = troopsFor(a.troops, percent);
+  // The board may have changed since the click: send what is there, one stays behind.
+  const sent = Math.min(amount, a.troops - 1);
   const defenders = d.troops;
   const against = d.owner;
   a.troops -= sent;
@@ -576,14 +657,30 @@ export function strike(g: Game, f: Faction, from: number, to: number, percent: n
   return 'ok';
 }
 
-export function shift(g: Game, f: Faction, from: number, to: number, percent: number): OrderResult {
+/** The own provinces a shift from `from` may go to: the neighbours, in classic mode everything connected through own land. */
+export function reachable(g: Game, faction: number, from: number): number[] {
+  const pm = g.provinces?.provinces;
+  if (pm?.[from]?.owner !== faction) return [];
+  const seen = new Set([from]);
+  for (const id of seen) {
+    for (const m of pm[id].neighbors) if (pm[m].owner === faction) seen.add(m);
+    if (!g.rules.turns) break;
+  }
+  seen.delete(from);
+  return [...seen];
+}
+
+export function shift(g: Game, f: Faction, from: number, to: number, amount: number): ProvinceResult {
+  const no = outOfTurn(g, f, 'shift');
+  if (no) return no;
   const pm = g.provinces?.provinces;
   const a = pm?.[from];
   const b = pm?.[to];
-  if (!a || !b || a.owner !== f.id || b.owner !== f.id || from === to || !a.neighbors.includes(to)) return 'place';
+  if (!a || !b || a.owner !== f.id || !reachable(g, f.id, from).includes(to)) return 'place';
   if (a.troops < 2) return 'troops';
-  const n = troopsFor(a.troops, percent);
+  const n = Math.min(amount, a.troops - 1);
   a.troops -= n;
   b.troops += n;
+  if (g.turn) endTurn(g);
   return 'ok';
 }

@@ -165,26 +165,26 @@ describe('provinces mode', () => {
     expect(a.reserve).toBe(0);
     expect(execute(g, a.id, { type: 'place', province: pa.id, amount: 1 })).toBe('troops');
     // strike: not own, not adjacent, own target, ally
-    expect(execute(g, a.id, { type: 'strike', from: pb.id, to: pa.id, percent: 50 })).toBe('place');
-    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, percent: 50 })).toBe('target');
+    expect(execute(g, a.id, { type: 'strike', from: pb.id, to: pa.id, amount: 4 })).toBe('place');
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, amount: 4 })).toBe('target');
     const next = adjacent(g, pa, 0);
     pa.troops = 1;
-    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: next.id, percent: 50 })).toBe('troops');
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: next.id, amount: 4 })).toBe('troops');
     pa.troops = 8;
     next.owner = b.id; // pretend the neighbour is b's, and b is an ally
     g.diplo.teamUp(a.id, b.id);
-    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: next.id, percent: 50 })).toBe('target');
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: next.id, amount: 4 })).toBe('target');
     next.owner = 0;
-    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: next.id, percent: 0 })).toBe('refused');
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: next.id, amount: 0 })).toBe('refused');
     // shift
     const own2 = adjacent(g, pa, 0);
     setProvinceOwner(g, own2, a.id);
     own2.troops = 1;
-    expect(execute(g, a.id, { type: 'shift', from: pa.id, to: own2.id, percent: 50 })).toBe('ok');
+    expect(execute(g, a.id, { type: 'shift', from: pa.id, to: own2.id, amount: 3 })).toBe('ok');
     expect(pa.troops + own2.troops).toBe(9);
     expect(own2.troops).toBe(4); // floor(7 * 50 / 100) = 3 moved
-    expect(execute(g, a.id, { type: 'shift', from: pa.id, to: pb.id, percent: 50 })).toBe('place');
-    expect(execute(g, a.id, { type: 'shift', from: own2.id, to: pa.id, percent: 100 })).toBe('ok');
+    expect(execute(g, a.id, { type: 'shift', from: pa.id, to: pb.id, amount: 4 })).toBe('place');
+    expect(execute(g, a.id, { type: 'shift', from: own2.id, to: pa.id, amount: 1000 })).toBe('ok');
     expect(own2.troops).toBe(1);
   });
 
@@ -196,7 +196,7 @@ describe('provinces mode', () => {
       pa.troops = 30;
       target.troops = 12;
       const before = pa.troops + target.troops;
-      expect(execute(g, a.id, { type: 'strike', from: pa.id, to: target.id, percent: 100 })).toBe('ok');
+      expect(execute(g, a.id, { type: 'strike', from: pa.id, to: target.id, amount: 1000 })).toBe('ok');
       expect(pa.troops + target.troops).toBeLessThanOrEqual(before);
       const flipped = target.owner === a.id;
       expect(target.troops).toBeGreaterThanOrEqual(1);
@@ -217,7 +217,7 @@ describe('provinces mode', () => {
       const target = pm(g).provinces[from.neighbors[0]];
       from.troops = 15;
       target.troops = 12;
-      expect(execute(g, a.id, { type: 'strike', from: from.id, to: target.id, percent: 100 })).toBe('ok');
+      expect(execute(g, a.id, { type: 'strike', from: from.id, to: target.id, amount: 1000 })).toBe('ok');
       const e = g.events.find((x) => x.type === 'battle')!;
       expect(e.against).toBe(NEUTRAL);
       let att = e.attack!;
@@ -240,7 +240,7 @@ describe('provinces mode', () => {
     const target = adjacent(g, pa, 0);
     pa.troops = 2;
     target.troops = 3000;
-    execute(g, a.id, { type: 'strike', from: pa.id, to: target.id, percent: 100 });
+    execute(g, a.id, { type: 'strike', from: pa.id, to: target.id, amount: 1000 });
     expect(target.owner).toBe(0);
     expect(target.troops).toBeGreaterThan(2900);
     expect(pa.troops).toBe(1);
@@ -256,10 +256,10 @@ describe('provinces mode', () => {
     pa.troops = 10;
     g.diplo.propose(g, b.id, a.id, 'NonAggressionPact');
     g.diplo.accept(g, a.id, b.id, 'NonAggressionPact');
-    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, percent: 50 })).toBe('target');
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, amount: 4 })).toBe('target');
     g.diplo.hostile(g, a.id, b.id); // a breaks the pact the usual way
     expect(g.diplo.status(g, a.id, b.id)).toBe('War');
-    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, percent: 50 })).toBe('ok');
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, amount: 4 })).toBe('ok');
     expect(g.diplo.status(g, a.id, b.id)).toBe('War');
   });
 
@@ -301,6 +301,6 @@ describe('provinces mode', () => {
     g.diplo.teamUp(a.id, b.id);
     const pa = pm(g).provinces.find((p) => p.owner === a.id)!;
     pa.troops = 20;
-    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pm(g).provinces.find((p) => p.owner === b.id)!.id, percent: 100 })).toBe('target');
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pm(g).provinces.find((p) => p.owner === b.id)!.id, amount: 1000 })).toBe('target');
   });
 });

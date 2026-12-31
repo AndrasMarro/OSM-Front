@@ -3,13 +3,16 @@ import { refreshEconomy, type Building } from './buildings';
 import { Diplomacy, TRAITOR_DEFENSE_PCT } from './diplomacy';
 import { loot, peaceful, rulesOf, TRIBE_HOARD, type Faction, type FactionSpec } from './faction';
 import { Islands } from './islands';
-import { type Bonus, bonusOf } from './nation';
+import { type Bonus, bonusOf, NO_BONUS } from './nation';
 import { mulberry32 } from './rng';
+import { giveWay, normalizeSeats, TEMPERS, type RulerSeat } from './rulers';
 import { CAPACITY, CONQUER_DELAY, DEFENSE_PCT, isLand, Terrain } from './terrain';
-import { buildProvinces, freeProvinceNear, reinforce, roundTicksLeft, setProvinceOwner, START_RESERVE, START_TROOPS, syncTroops, type ProvinceMap, type Throw } from './provinces';
+import { buildProvinces, freeProvinceNear, GARRISONS, reinforce, ROUND_SECONDS, roundTicksLeft, setProvinceOwner, START_RESERVE, START_TROOPS, START_TROOPS_LIMITS, stepTurns, syncTroops, type Garrison, type ProvinceMap, type Throw, type TurnState } from './provinces';
 import { seaMap, stepUnits, type Unit } from './units';
 
 export const TICKS_PER_SECOND = 10;
+/** Classic mode: ticks between two actions of an AI's turn, slow enough to follow. */
+export const AI_STEP_TICKS = 5;
 /** Owner id of unowned cells. Also the "target" of an expansion into free land. */
 export const NEUTRAL = 0;
 
@@ -158,6 +161,18 @@ export interface Rules {
   victoryPct?: number;
   /** Timed mode: length in minutes, 5-60 (default 20). */
   minutes?: number;
+  /** Provinces mode: the classic game, nation by nation in turns (default false). */
+  turns?: boolean;
+  /** Classic game: time limit of a turn in seconds, 30-300; 0 = none (default). */
+  turnSeconds?: number;
+  /** Provinces mode: the AI opponents, at most 15; absent means five random rulers. */
+  rulers?: RulerSeat[];
+  /** Provinces mode in real time: seconds between two reinforcements, 10-120 (default 30). */
+  roundSeconds?: number;
+  /** Provinces mode: troops in a nation's first province, 3-20 (default 5). */
+  startTroops?: number;
+  /** Provinces mode: how strong the neutral provinces are (default 'normal'). */
+  garrison?: Garrison;
 }
 export const DEFAULT_RULES: Rules = { startGold: 0, incomePct: 100, growthPct: 100, disabled: [] };
 
@@ -177,6 +192,12 @@ export function normalizeRules(r: Rules = DEFAULT_RULES): FullRules {
     teams: num(r.teams, 2, 4, 2),
     victoryPct: num(r.victoryPct, 50, 100, 80),
     minutes: num(r.minutes, 5, 60, 20),
+    turns: r.turns === true,
+    turnSeconds: typeof r.turnSeconds === 'number' && r.turnSeconds > 0 ? num(r.turnSeconds, 30, 300, 0) : 0,
+    rulers: normalizeSeats(r.rulers),
+    roundSeconds: num(r.roundSeconds, ROUND_SECONDS.min, ROUND_SECONDS.max, ROUND_SECONDS.default),
+    startTroops: num(r.startTroops, START_TROOPS_LIMITS.min, START_TROOPS_LIMITS.max, START_TROOPS),
+    garrison: Object.hasOwn(GARRISONS, r.garrison as string) ? (r.garrison as Garrison) : 'normal',
   };
 }
 
@@ -241,6 +262,12 @@ export class Game {
   result: GameResult | null = null;
   /** Provinces mode only: the province map and its state. */
   readonly provinces: ProvinceMap | null;
+  /** Classic mode: the running turn; null outside it and until a player is there. */
+  turn: TurnState | null = null;
+  /** Classic mode: nations that have had a turn, and what the AI whose turn it is has done in it. */
+  readonly hadTurn = new Set<number>();
+  turnActions = 0;
+  readonly turnTried = new Set<number>();
   /** Capitals mode: capital cell to the faction it belongs to, and the captures waiting to be settled at the end of the tick. */
   private readonly capitals = new Map<number, number>();
   private fallen: [dead: number, captor: number][] = [];
@@ -434,9 +461,17 @@ export class Game {
       // Provinces mode: no tribes; a newcomer takes the province at `cell`, or the nearest free one.
       const p = spec.type === 'AI_TRIBE' ? null : freeProvinceNear(this, cell, searchRadius);
       if (!p) return null;
-      const f = this.blankFaction(this.factions.length, spec, this.terrain[p.label]);
+      // One plays as a person here: a human goes by the profile's ruler name, numbered if somebody has it already.
+      let { name } = spec;
+      if (spec.type === 'HUMAN_NATION') {
+        const base = spec.nation?.ruler ?? name;
+        giveWay(this.factions, base, spec.nation?.primary);
+        name = base;
+        for (let i = 2; this.factions.some((o) => o.name === name); i++) name = `${base} ${i}`;
+      }
+      const f = this.blankFaction(this.factions.length, { ...spec, name }, this.terrain[p.label]);
       this.factions.push(f);
-      p.troops = Math.round(START_TROOPS * (spec.strength ?? 1));
+      p.troops = Math.round(this.rules.startTroops * (spec.strength ?? 1));
       f.reserve = Math.round(START_RESERVE * (spec.strength ?? 1));
       f.troops = p.troops + f.reserve;
       setProvinceOwner(this, p, f.id);
@@ -623,6 +658,14 @@ export class Game {
     let h = 2166136261 ^ this.tick;
     for (let i = 0; i < this.owner.length; i++) h = Math.imul(h ^ this.owner[i], 16777619);
     for (const f of this.factions) h = Math.imul(Math.imul(h ^ Math.floor(f.troops), 16777619) ^ Math.floor(f.gold), 16777619);
+    if (this.provinces) {
+      // The cells only tell who owns a province, not how it is held.
+      const mix = (v: number) => (h = Math.imul(h ^ v, 16777619));
+      for (const p of this.provinces.provinces) mix(p.troops);
+      for (const f of this.factions) mix(f.reserve);
+      const t = this.turn;
+      if (t) for (const v of [t.faction, ['place', 'attack', 'shift'].indexOf(t.phase), t.round, t.endsAt]) mix(v);
+    }
     return h >>> 0;
   }
 
@@ -639,7 +682,7 @@ export class Game {
   step(): void {
     const second = this.tick % TICKS_PER_SECOND === 0;
     if (this.rules.mode === 'teams') this.assignTeams();
-    if (this.provinces && this.tick > 0) reinforce(this);
+    if (this.provinces && !this.rules.turns && this.tick > 0) reinforce(this);
     if (second) this.islands?.follow(this);
     if (second) this.refreshNeighbors();
     if (second || this.dirty) refreshEconomy(this);
@@ -656,13 +699,19 @@ export class Game {
       else if (f.gold < TRIBE_HOARD) f.gold = Math.min(TRIBE_HOARD, f.gold + earned);
       // Provinces mode: troops live in the provinces and only grow with the round.
       if (this.provinces) {
-        if (f.type !== 'HUMAN_NATION' && (this.tick + f.id * 3) % (2 * TICKS_PER_SECOND) === 0) decide(this, f);
+        if (!this.rules.turns && f.type !== 'HUMAN_NATION' && (this.tick + f.id * 3) % (2 * TICKS_PER_SECOND) === 0) decide(this, f);
         continue;
       }
       f.troops += this.growthOf(f);
       if (second) f.peak = Math.max(f.cells, f.peak * PEAK_DECAY);
       // Each AI thinks every two seconds, staggered by id.
       if (f.type !== 'HUMAN_NATION' && (this.tick + f.id * 3) % (2 * TICKS_PER_SECOND) === 0) decide(this, f);
+    }
+
+    // Classic mode: the AI whose turn it is acts one visible step at a time.
+    if (this.turn && this.tick % AI_STEP_TICKS === 0) {
+      const f = this.factions[this.turn.faction];
+      if (f.alive && f.type !== 'HUMAN_NATION') decide(this, f);
     }
 
     this.clash();
@@ -680,6 +729,7 @@ export class Game {
     if (this.fallen.length > 0) this.settleCapitals();
     if (this.result === null && second) this.checkResult();
     this.tick++;
+    if (this.provinces && this.rules.turns) stepTurns(this);
   }
 
   // --- modes ---------------------------------------------------------------
@@ -792,13 +842,15 @@ export class Game {
       protected: false,
       nation: spec.nation ?? null,
       flag: spec.flag ?? null,
-      bonus: strengthened(bonusOf(spec.nation?.doctrine), spec.strength),
+      // Provinces mode knows no doctrines: the nation is only there for a player's colours.
+      bonus: this.rules.mode === 'provinces' ? { ...NO_BONUS } : strengthened(bonusOf(spec.nation?.doctrine), spec.strength),
+      ...(spec.ruler ? { ruler: spec.ruler } : {}),
       rally: -1,
       alive: true,
       team: 0,
       capital: -1,
       reserve: 0,
-      aggression: spec.type === 'AI_NATION' ? Math.min(100, Math.floor(((40 + Math.floor(this.rng() * 50)) * this.level.aggressionPct) / 100)) : 5,
+      aggression: spec.type === 'AI_NATION' ? Math.min(100, Math.floor(((spec.ruler ? TEMPERS[spec.ruler.temper].aggression : 40 + Math.floor(this.rng() * 50)) * this.level.aggressionPct) / 100)) : 5,
       lastAttacker: 0,
       neighbors: [],
       bordersNeutral: false,

@@ -1,7 +1,8 @@
 import { build, buildingRegistry, MAX_LEVEL, price, sell, upgrade, upgradeCost, type OrderResult } from './buildings';
 import { peaceful, rulesOf, type Faction } from './faction';
 import { NEUTRAL, type Game } from './game';
-import { hostileTo, place, shift, strike, type Province } from './provinces';
+import { endTurn, hostileTo, place, ROUND_TICKS, shift, strike, type Province } from './provinces';
+import { TEMPERS } from './rulers';
 import { isLand } from './terrain';
 import { eachAdjacentWater, launch, seaMap, seaRoute, unitCost, unitRegistry } from './units';
 
@@ -114,49 +115,101 @@ const CAPITAL_REACH = 10;
 
 // --- provinces mode ---------------------------------------------------------
 
+const ownProvinces = (g: Game, f: Faction) => g.provinces!.provinces.filter((p) => p.owner === f.id);
+const openTo = (g: Game, f: Faction, p: Province) => p.owner !== f.id && hostileTo(g, f.id, p.owner);
+const onFrontier = (g: Game, f: Faction, p: Province) => p.neighbors.some((m) => openTo(g, f, g.provinces!.provinces[m]));
+
 /** Provinces mode: place the reserve where it is needed, strike what it clearly beats, and feed the front from the interior. */
 function decideProvinces(g: Game, f: Faction): void {
-  const { provinces, regions } = g.provinces!;
-  const open = (p: Province) => p.owner !== f.id && hostileTo(g, f.id, p.owner);
-  const mine = () => provinces.filter((p) => p.owner === f.id);
-  const frontier = (p: Province) => p.neighbors.some((m) => open(provinces[m]));
-
-  // Reserve: on the frontier province facing the strongest enemy; a region that is nearly ours counts extra.
-  const front = mine().filter(frontier);
-  if (f.reserve >= 1 && front.length > 0) {
-    const need = (p: Province) => {
-      let score = -p.troops;
-      for (const m of p.neighbors) {
-        const o = provinces[m];
-        if (!open(o)) continue;
-        score = Math.max(score, 2 * o.troops - p.troops);
-        if (regions[o.region].provinces.every((id) => id === o.id || provinces[id].owner === f.id)) score += 5;
-      }
-      return score;
-    };
-    let best = front[0];
-    for (const p of front) if (need(p) > need(best)) best = p;
-    place(g, f, best.id, Math.floor(f.reserve));
+  if (g.turn) return takeTurn(g, f);
+  placeReserve(g, f);
+  for (const p of ownProvinces(g, f)) strikeFrom(g, f, p);
+  const { provinces } = g.provinces!;
+  const dist = frontDistance(g, f);
+  for (const p of ownProvinces(g, f)) {
+    const d = dist.get(p.id);
+    if (!d || p.troops < 2) continue; // no frontier reachable, or already on it
+    const next = p.neighbors.find((m) => dist.get(m) === d - 1 && provinces[m].owner === f.id);
+    if (next !== undefined) shift(g, f, p.id, next, p.troops - 1);
   }
+}
 
-  // Strikes: neutral first, then the weak, then the same region; against nations only as eagerly as the temper allows.
-  for (const p of mine()) {
-    let target: Province | undefined;
-    let best = -Infinity;
+/** Actions after which an AI's turn is cut short, so that it can never hold up the game. */
+const AI_MAX_ACTIONS = 40;
+
+/** Classic mode, one step of the AI's turn: place, then one strike per step, then one shift, which ends it. */
+function takeTurn(g: Game, f: Faction): void {
+  const turn = g.turn!;
+  if (++g.turnActions > AI_MAX_ACTIONS) return endTurn(g);
+  // A phase with nothing to show passes on within the same step.
+  if (turn.phase === 'place') {
+    if (placeReserve(g, f)) return;
+    turn.phase = 'attack';
+  }
+  if (turn.phase === 'attack') {
+    for (const p of ownProvinces(g, f)) {
+      // Each province is asked once a turn, or the temper roll would be repeated until it passes.
+      if (g.turnTried.has(p.id)) continue;
+      g.turnTried.add(p.id);
+      if (strikeFrom(g, f, p)) return;
+    }
+    turn.phase = 'shift';
+  }
+  // The strongest idle garrison goes all the way to the front.
+  const { provinces } = g.provinces!;
+  const dist = frontDistance(g, f);
+  let from: Province | undefined;
+  for (const p of ownProvinces(g, f)) if (dist.get(p.id) && p.troops > 1 && (!from || p.troops > from.troops)) from = p;
+  if (!from) return endTurn(g);
+  let to = from.id;
+  while (dist.get(to)! > 0) to = provinces[to].neighbors.find((m) => provinces[m].owner === f.id && dist.get(m) === dist.get(to)! - 1)!;
+  shift(g, f, from.id, to, from.troops - 1);
+}
+
+/** All of the reserve on the frontier province facing the strongest enemy; a region that is nearly ours counts extra. */
+function placeReserve(g: Game, f: Faction): boolean {
+  const { provinces, regions } = g.provinces!;
+  const front = ownProvinces(g, f).filter((p) => onFrontier(g, f, p));
+  if (f.reserve < 1 || front.length === 0) return false;
+  const need = (p: Province) => {
+    let score = -p.troops;
     for (const m of p.neighbors) {
       const o = provinces[m];
-      if (!open(o) || p.troops - 1 < 1.5 * o.troops + 1) continue;
-      if (o.owner && g.factions[o.owner].type === 'HUMAN_NATION' && g.tick < g.level.peaceTicks) continue;
-      const score = (o.owner === 0 ? 1000 : 0) + (o.region === p.region ? 100 : 0) - o.troops;
-      if (score > best) ((best = score), (target = o));
+      if (!openTo(g, f, o)) continue;
+      score = Math.max(score, 2 * o.troops - p.troops);
+      if (regions[o.region].provinces.every((id) => id === o.id || provinces[id].owner === f.id)) score += 5;
     }
-    if (!target || (target.owner && g.rng() * 100 >= f.aggression)) continue;
-    strike(g, f, p.id, target.id, 100);
-  }
+    return score;
+  };
+  let best = front[0];
+  for (const p of front) if (need(p) > need(best)) best = p;
+  return place(g, f, best.id, Math.floor(f.reserve)) === 'ok';
+}
 
-  // Shifts: interior troops walk towards the nearest frontier province.
+/** Neutral first, then the weak, then the same region; against nations only as eagerly as the temper allows. */
+function strikeFrom(g: Game, f: Faction, p: Province): boolean {
+  const { provinces } = g.provinces!;
+  // In classic mode the players' head start is counted in rounds, one standing for a real-time round.
+  const now = g.turn ? (g.turn.round - 1) * ROUND_TICKS : g.tick;
+  let target: Province | undefined;
+  let best = -Infinity;
+  const { odds } = TEMPERS[f.ruler?.temper ?? 'balanced'];
+  for (const m of p.neighbors) {
+    const o = provinces[m];
+    if (!openTo(g, f, o) || p.troops - 1 < odds * o.troops + 1) continue;
+    if (o.owner && g.factions[o.owner].type === 'HUMAN_NATION' && now < g.level.peaceTicks) continue;
+    const score = (o.owner === 0 ? 1000 : 0) + (o.region === p.region ? 100 : 0) - o.troops;
+    if (score > best) ((best = score), (target = o));
+  }
+  if (!target || (target.owner && g.rng() * 100 >= f.aggression)) return false;
+  return strike(g, f, p.id, target.id, p.troops - 1) === 'ok';
+}
+
+/** Steps from each own province to the nearest one on the frontier, through own land. */
+function frontDistance(g: Game, f: Faction): Map<number, number> {
+  const { provinces } = g.provinces!;
   const dist = new Map<number, number>();
-  const queue = mine().filter(frontier);
+  const queue = ownProvinces(g, f).filter((p) => onFrontier(g, f, p));
   for (const p of queue) dist.set(p.id, 0);
   for (let i = 0; i < queue.length; i++) {
     for (const m of queue[i].neighbors) {
@@ -164,12 +217,7 @@ function decideProvinces(g: Game, f: Faction): void {
       if (o.owner === f.id && !dist.has(m)) (dist.set(m, dist.get(queue[i].id)! + 1), queue.push(o));
     }
   }
-  for (const p of mine()) {
-    const d = dist.get(p.id);
-    if (!d || p.troops < 2) continue; // no frontier reachable, or already on it
-    const next = p.neighbors.find((m) => dist.get(m) === d - 1 && provinces[m].owner === f.id);
-    if (next !== undefined) shift(g, f, p.id, next, 100);
-  }
+  return dist;
 }
 
 // --- construction ----------------------------------------------------------

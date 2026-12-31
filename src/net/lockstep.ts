@@ -186,7 +186,9 @@ export class Lockstep {
     for (const entry of turn.cmds) {
       if (!Array.isArray(entry)) continue;
       const [peer, cmd] = entry;
-      const result = this.execute(peer, cmd);
+      // A paused game takes no moves. Picking where to start is none while the world has not moved yet.
+      const frozen = this.speed === 0 && !(this.game.tick === 0 && cmd?.type === 'spawn');
+      const result = frozen ? 'paused' : this.execute(peer, cmd);
       if (peer === this.selfId) this.onResult(cmd, result);
     }
     for (let i = 0; i < turn.steps; i++) this.game.step();

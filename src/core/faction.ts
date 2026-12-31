@@ -1,5 +1,6 @@
 import type { Game } from './game';
 import type { Bonus, NationProfile } from './nation';
+import type { FactionRuler } from './rulers';
 
 export type FactionType = 'HUMAN_NATION' | 'AI_NATION' | 'AI_TRIBE';
 
@@ -34,6 +35,8 @@ export interface Faction {
   nation: NationProfile | null;
   /** Id of a flag from the library (a real country's, for AI nations named after one), or null. */
   flag: string | null;
+  /** Provinces mode: the historical ruler an AI plays, with its colour. Absent on everybody else. */
+  ruler?: FactionRuler;
   /** The doctrine's bonuses (all zero without one). */
   bonus: Bonus;
   /** Cell of the troop rally point, or -1. Land around it is defended harder. */
@@ -67,6 +70,7 @@ export interface FactionSpec {
   elite?: boolean;
   nation?: NationProfile;
   flag?: string;
+  ruler?: FactionRuler;
   /** Start strength of a map's spawn point, 1 to 4: start area, troops, gold and population growth rise with it. */
   strength?: number;
   /** Start area in cells for a tribe of the map's setup; without it the kind's spawn radius decides. */

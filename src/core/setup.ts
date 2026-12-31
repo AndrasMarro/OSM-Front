@@ -3,8 +3,12 @@ import { Game, type Difficulty, type RealCity } from './game';
 import { GridProjection } from './maps/projection';
 import { REAL_CITIES } from './maps/cities';
 import { toAtlas } from './maps/equal-earth';
+import { EMPTY_BOOK, nameBoard, planetBook, type PlaceBook } from './maps/names';
+import { planetToCell } from './maps/planets';
 import type { MapPackDefinition } from './maps/types';
 import { flagFor } from './nation-presets';
+import { mulberry32 } from './rng';
+import { rulerRegistry } from './rulers';
 import { isLand, Terrain, type TerrainName } from './terrain';
 
 /** Share of all tribes that are elite tribes; the rest are peaceful and there to be conquered. */
@@ -29,8 +33,55 @@ function tribeName(rng: () => number): string {
 }
 
 /**
+ * Names the board of the province game. Apart from `createGame` because the Earth's `places` are loaded on demand, and
+ * a guest's game must exist at once: names are for people only, so they may come a moment later.
+ */
+export function nameProvinces(game: Game, pack: MapPackDefinition, proj: GridProjection, places: PlaceBook): void {
+  if (!game.provinces) return;
+  const { theme = 'earth' } = pack;
+  const rng = mulberry32(game.landCells); // of its own: names must not shift the game's dice
+  const [book, cellAt] =
+    theme === 'mars' || theme === 'moon'
+      ? [planetBook(theme), (lng: number, lat: number) => planetToCell(lng, lat, proj.width, proj.height)]
+      : theme === 'plain'
+        ? [EMPTY_BOOK, () => -1]
+        : [places, (lng: number, lat: number) => proj.cellAt(...(theme === 'atlas' ? toAtlas(lng, lat) : ([lng, lat] as [number, number])))];
+  nameBoard(game.provinces, game.terrain, proj.width, cellAt, book, () => tribeName(rng));
+}
+
+/**
+ * Provinces mode: one AI per seat of the rules, each a historical ruler. The first starts on the rim as seen from a random
+ * province, every further one as far as possible from those before along the borders. A third of the provinces stays free for the players.
+ */
+function seatRulers(game: Game): void {
+  const { rng } = game;
+  const { provinces } = game.provinces!;
+  const seats = game.rules.rulers.slice(0, provinces.length - Math.ceil(provinces.length / 3));
+  const rest = rulerRegistry.list().filter((r) => !seats.some((s) => s.ruler === r.id));
+  /** Borders between a province and the nearest one taken. */
+  const far = provinces.map(() => Infinity);
+  const measure = (from: number) => {
+    far[from] = 0;
+    const queue = [from];
+    for (const id of queue) for (const m of provinces[id].neighbors) if (far[id] + 1 < far[m]) ((far[m] = far[id] + 1), queue.push(m));
+  };
+  if (seats.length > 0) measure(Math.floor(rng() * provinces.length));
+  for (const seat of seats) {
+    const r = seat.ruler ? rulerRegistry.get(seat.ruler)! : rest.splice(Math.floor(rng() * rest.length), 1)[0];
+    let most = 0;
+    for (const p of provinces) if (p.owner === 0) most = Math.max(most, far[p.id]);
+    const best = provinces.filter((p) => p.owner === 0 && far[p.id] === most);
+    const home = best[Math.floor(rng() * best.length)];
+    game.addFaction({ name: r.name, type: 'AI_NATION', ruler: { id: r.id, color: r.color, temper: seat.temper ?? r.temper } }, home.label, 0);
+    if (game.factions.length === 2) far.fill(Infinity); // the random province only showed where the rim is
+    measure(home.id);
+  }
+}
+
+/**
  * Builds a game on `terrain` and populates it from the map pack: nations and
  * named tribes at their spawn points, then random tribes on the land left over.
+ * The province game ignores the pack's spawns and opponents: its AI are the rulers of the rules.
  */
 export function createGame(pack: MapPackDefinition, proj: GridProjection, terrain: Uint8Array, seed: number, difficulty: Difficulty = 'normal'): Game {
   const weights: number[] = [];
@@ -56,6 +107,10 @@ export function createGame(pack: MapPackDefinition, proj: GridProjection, terrai
   }
   const game = new Game(proj.width, proj.height, terrain, { seed, terrainWeights: weights, difficulty, cities, rules: pack.rules });
   const { rng } = game;
+  if (game.provinces) {
+    seatRulers(game);
+    return game;
+  }
 
   const limit = pack.opponents ?? { nations: Infinity, tribes: Infinity };
   let elites = 0;
