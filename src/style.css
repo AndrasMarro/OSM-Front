@@ -190,6 +190,39 @@ body.map-cut #map-still {
 .map-shown #map-loading {
   display: none;
 }
+/* The game did not start (index.html); gone again should it come up after all. */
+#start-error {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  width: min(100% - 32px, 560px);
+  height: fit-content;
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: 24px;
+  overflow: auto;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.map-shown #start-error {
+  display: none;
+}
+#start-error h1 {
+  margin: 0 0 12px;
+  font-size: 30px;
+}
+#start-error li {
+  margin-bottom: 8px;
+}
+#start-error details {
+  margin-top: 16px;
+  color: var(--muted);
+}
+#start-error pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 @keyframes appear {
   from {
     opacity: 0;

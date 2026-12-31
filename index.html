@@ -11,6 +11,23 @@
   <body>
     <div id="map"></div>
     <p id="map-loading" role="status">Karte wird geladen …</p>
+    <section id="start-error" class="panel" role="alert" hidden>
+      <h1>OSM-Front kann nicht starten</h1>
+      <div class="no-gl" hidden>
+        <p>Dein Browser stellt gerade keine 3D-Grafik bereit (WebGL 2), und ohne sie lässt sich die Karte nicht zeichnen. Das passiert zum Beispiel, wenn der Grafiktreiber abgestürzt ist.</p>
+        <ol>
+          <li>Schließe alle Fenster des Browsers und öffne ihn neu. Hilft das nicht, starte den Computer neu.</li>
+          <li>Schalte die Hardwarebeschleunigung ein. In Firefox: Einstellungen → Allgemein → Leistung. In Chrome und Edge: Einstellungen → System.</li>
+          <li>Blockiert eine Erweiterung WebGL, erlaube es für diese Seite.</li>
+        </ol>
+      </div>
+      <p class="other" hidden>Beim Laden ist etwas schiefgegangen. Lade die Seite neu. Hilft das nicht, versuche es in ein paar Minuten noch einmal.</p>
+      <button type="button" class="primary" onclick="location.reload()">Neu laden</button>
+      <details>
+        <summary>Technische Angaben</summary>
+        <pre></pre>
+      </details>
+    </section>
     <canvas id="labels" aria-hidden="true"></canvas>
 
     <div id="hud" hidden>
@@ -206,6 +223,33 @@
       <form method="dialog"><button class="primary">Los geht’s</button></form>
     </dialog>
 
+    <!-- Runs before the game and does not depend on it: whatever stops the start is said on the page. -->
+    <script>
+      // Blocked storage (cookies off) throws on every access: the game then keeps its settings for this visit only.
+      for (const name of ['localStorage', 'sessionStorage']) {
+        try {
+          window[name].length;
+        } catch {
+          const data = new Map();
+          const value = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, String(v)), removeItem: (k) => void data.delete(k) };
+          Object.defineProperty(window, name, { value, configurable: true });
+        }
+      }
+      // Errors of the script itself and files that do not load (these only reach a capturing listener).
+      addEventListener('error', (e) => {
+        if (document.getElementById('ui').childElementCount) return; // the menu is up: the game has started
+        const canvas = document.createElement('canvas');
+        let why = '';
+        canvas.addEventListener('webglcontextcreationerror', (x) => (why = x.statusMessage));
+        const gl = !!canvas.getContext('webgl2');
+        const $ = (s) => document.querySelector(s);
+        $('#map-loading').hidden = true;
+        $('#start-error .no-gl').hidden = gl;
+        $('#start-error .other').hidden = !gl;
+        $('#start-error pre').textContent = [e.message ?? `Nicht geladen: ${e.target.src ?? e.target.href}`, why].filter(Boolean).join('\n');
+        $('#start-error').hidden = false;
+      }, true);
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
