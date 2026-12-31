@@ -131,6 +131,100 @@ function outlineOf(game: Game, geo: Geometry, p: Province): Path2D {
   return path;
 }
 
+// --- the board's print: everything static, rendered once and then only copied ----------------
+
+/** The print reaches this many CSS px beyond the viewport on every side, so that a pan renders it only now and then. */
+const MARGIN = 256;
+/** Where the board was on screen when the print was rendered. */
+const print = { canvas: null as HTMLCanvasElement | null, geo: null as Geometry | null, dpr: 0, x: 0, y: 0, kx: 1, ky: 1 };
+let lastKx = 0;
+
+/** Stroking the whole board's lines in every frame was slow: they are copied from a canvas of their own. */
+function drawPrint(ctx: CanvasRenderingContext2D, game: Game, geo: Geometry, at: { x: number; y: number }, far: { x: number; y: number }, w: number, h: number): void {
+  const kx = (far.x - at.x) / game.width;
+  const ky = (far.y - at.y) / game.height;
+  const dpr = window.devicePixelRatio || 1;
+  const width = Math.round((w + 2 * MARGIN) * dpr);
+  const height = Math.round((h + 2 * MARGIN) * dpr);
+  const canvas = (print.canvas ??= document.createElement('canvas'));
+  const still = Math.abs(kx / lastKx - 1) < 1e-6;
+  lastKx = kx;
+
+  let rx = kx / print.kx;
+  let ry = ky / print.ky;
+  let scaled = Math.abs(rx - 1) > 1e-4;
+  let left = at.x - (print.x + MARGIN) * rx;
+  let top = at.y - (print.y + MARGIN) * ry;
+  if (
+    print.geo !== geo || print.dpr !== dpr || canvas.width !== width || canvas.height !== height ||
+    (scaled && (still || rx < 0.75 || rx > 1.35)) ||
+    // Part of the board in view is not covered (the pad is for the width of the lines).
+    left > Math.max(0, at.x - 4) || top > Math.max(0, at.y - 4) ||
+    left + (width / dpr) * rx < Math.min(w, far.x + 4) || top + (height / dpr) * ry < Math.min(h, far.y + 4)
+  ) {
+    Object.assign(print, { geo, dpr, x: at.x, y: at.y, kx, ky });
+    renderPrint(canvas, width, height, game, geo, at, kx, ky, dpr);
+    rx = ry = 1;
+    scaled = false;
+    left = top = -MARGIN;
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // At the rendered scale on whole device pixels, so that the lines stay sharp.
+  if (!scaled) ctx.drawImage(canvas, Math.round(left * dpr), Math.round(top * dpr));
+  else ctx.drawImage(canvas, left * dpr, top * dpr, width * rx, height * ry);
+  ctx.restore();
+}
+
+function renderPrint(canvas: HTMLCanvasElement, width: number, height: number, game: Game, geo: Geometry, at: { x: number; y: number }, kx: number, ky: number, dpr: number): void {
+  // Setting the size also empties the canvas and resets its context.
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(dpr, 0, 0, dpr, MARGIN * dpr, MARGIN * dpr);
+  ctx.lineJoin = 'round';
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  ctx.scale(kx, ky);
+  const ink = (path: Path2D, px: number, alpha: number) => {
+    ctx.lineWidth = px / kx;
+    ctx.strokeStyle = `rgb(${INK} / ${alpha}%)`;
+    ctx.stroke(path);
+  };
+  ink(geo.lines[MINOR], Math.max(0.7, Math.min(1.3, kx * 0.1)), 50);
+  ink(geo.lines[COAST], Math.max(1, Math.min(2, kx * 0.14)), 75);
+  ink(geo.lines[MAJOR], Math.max(1.8, Math.min(3.2, kx * 0.22)), 80);
+  ctx.restore();
+
+  const w = game.width;
+  const dashed = (pairs: [number, number][], dash: number[], px: number) => {
+    ctx.setLineDash(dash);
+    ctx.lineWidth = px;
+    ctx.strokeStyle = `rgb(${INK} / 45%)`;
+    ctx.beginPath();
+    for (const pair of pairs) {
+      pair.forEach((c, i) => ctx[i ? 'lineTo' : 'moveTo'](at.x + ((c % w) + 0.5) * kx, at.y + (Math.floor(c / w) + 0.5) * ky));
+    }
+    ctx.stroke();
+  };
+  // Sea links: faint dashed lines between the label cells.
+  const { provinces } = game.provinces!;
+  dashed(provinces.flatMap((p) => p.sea.filter((n) => n > p.id).map((n): [number, number] => [p.label, provinces[n].label])), [5, 5], 1.5);
+}
+
+/** Widths of the troop numbers at 100 px: measuring each piece's text in every frame was slow. */
+const widths = new Map<string, number>();
+function widthOf(ctx: CanvasRenderingContext2D, text: string, px: number): number {
+  let width = widths.get(text);
+  if (width === undefined) {
+    ctx.font = '700 100px Barlow, sans-serif';
+    width = ctx.measureText(text).width;
+    // A fallback font's width is not kept.
+    if (document.fonts.check(ctx.font)) widths.set(text, width);
+  }
+  return (width * px) / 100;
+}
+
 // --- flashes: battle results at a province's badge ----------------------------------------
 
 interface Flash {
@@ -224,18 +318,11 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
     let geo = geometries.get(game);
     if (!geo) geometries.set(game, (geo = buildGeometry(game)));
     const cellPx = kx;
+    drawPrint(ctx, game, geo, corner, far, clientWidth, clientHeight);
     ctx.save();
     ctx.translate(corner.x, corner.y);
     ctx.scale(kx, ky);
     ctx.lineCap = 'butt';
-    const ink = (path: Path2D, px: number, alpha: number) => {
-      ctx.lineWidth = px / kx;
-      ctx.strokeStyle = `rgb(${INK} / ${alpha}%)`;
-      ctx.stroke(path);
-    };
-    ink(geo.lines[MINOR], Math.max(0.7, Math.min(1.3, cellPx * 0.1)), 50);
-    ink(geo.lines[COAST], Math.max(1, Math.min(2, cellPx * 0.14)), 75);
-    ink(geo.lines[MAJOR], Math.max(1.8, Math.min(3.2, cellPx * 0.22)), 80);
     // The selection and where it can go: neighbours in red (strike) or green (shift).
     const sel = pm.provinces[view.province];
     if (sel) {
@@ -243,7 +330,6 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
       for (const n of sel.neighbors) {
         const q = pm.provinces[n];
         ctx.lineWidth = reach;
-        ctx.setLineDash([]);
         ctx.strokeStyle = q.owner === view.me ? 'rgb(38 140 76)' : 'rgb(206 44 28)';
         ctx.stroke(outlineOf(game, geo, q));
       }
@@ -258,24 +344,6 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
       ctx.stroke(outlineOf(game, geo, hov));
     }
     ctx.restore();
-
-    // Sea links: faint dashed lines between the label cells.
-    ctx.setLineDash([5, 5]);
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = `rgb(${INK} / 45%)`;
-    ctx.beginPath();
-    for (const p of pm.provinces) {
-      for (const n of p.sea) {
-        if (n < p.id) continue;
-        const a = ofCell(p.label);
-        const b = ofCell(pm.provinces[n].label);
-        if (!visible(a, 400) && !visible(b, 400)) continue;
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-      }
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
 
     // Pieces with their troop count. Provinces of a few pixels show theirs only when they are the player's or selected.
     for (const p of geo.order) {
@@ -308,8 +376,10 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
         chipY = foot + chip * 0.35;
       }
       const text = `${p.troops}`;
-      ctx.font = `700 ${chip * 1.45}px Barlow, sans-serif`;
-      const half = Math.max(chip, ctx.measureText(text).width / 2 + chip * 0.5);
+      // Whole sizes: with a new fraction in every frame of a zoom the browser drew all digits anew.
+      const px = Math.round(chip * 1.45);
+      const half = Math.max(chip, widthOf(ctx, text, px) / 2 + chip * 0.5);
+      ctx.font = `700 ${px}px Barlow, sans-serif`;
       ctx.beginPath();
       ctx.roundRect(at.x - half, chipY - chip, half * 2, chip * 2, chip);
       ctx.fillStyle = '#fbf3df';
