@@ -33,6 +33,10 @@
   {/if}
 {/snippet}
 
+{#snippet friends()}
+  {#if ui.profile}<button type="button" onclick={() => ((ui.accountTab = 'friends'), (ui.dialog = 'account'))}><Icon name="group_add" /> Freunde einladen</button>{/if}
+{/snippet}
+
 {#if compact}
   <div class="compact">
     <strong>Raum {ui.room}</strong>
@@ -46,7 +50,10 @@
   </div>
 {:else if ui.room === null}
   <section class="panel-room" aria-labelledby="room-heading">
-    <h2 id="room-heading"><Icon name="groups" /> Mehrspieler</h2>
+    <div class="head">
+      <h2 id="room-heading"><Icon name="groups" /> Mehrspieler</h2>
+      {@render friends()}
+    </div>
     <div class="start">
       <button type="button" onclick={() => actions.createRoom()}><Icon name="group_add" /> Raum erstellen</button>
       <form onsubmit={join}>
@@ -63,6 +70,7 @@
       <div class="row">
         <button type="button" onclick={() => copy(ui.room!, 'Code')}><Icon name="content_copy" /> Code kopieren</button>
         <button type="button" onclick={() => copy(location.href, 'Link')}><Icon name="link" /> Link kopieren</button>
+        {@render friends()}
         <span class="copied" role="status">{copied}</span>
       </div>
       {#if players.length}
@@ -105,6 +113,17 @@
     gap: 8px;
     margin: 0 0 8px;
     font-size: 1.45em;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 8px;
+    margin-bottom: 8px;
+  }
+  .head h2 {
+    margin: 0;
   }
   .start,
   form,

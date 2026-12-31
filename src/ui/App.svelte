@@ -4,6 +4,7 @@
   import DiceTray from './components/DiceTray.svelte';
   import EndScreen from './components/EndScreen.svelte';
   import BoardSetup from './components/BoardSetup.svelte';
+  import InviteToast from './components/InviteToast.svelte';
   import MapEditor from './components/MapEditor.svelte';
   import Icon from './components/Icon.svelte';
   import Offers from './components/Offers.svelte';
@@ -39,6 +40,7 @@
 <NationDialog />
 <AccountDialog />
 <PatchNotesDialog />
+<InviteToast />
 <!-- A later result is a new screen, not the old one with other words. -->
 {#if ui.end}{#key ui.end}<EndScreen end={ui.end} />{/key}{/if}
 

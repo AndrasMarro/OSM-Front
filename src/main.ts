@@ -52,7 +52,8 @@ import App from './ui/App.svelte';
 import Fronts from './ui/components/Fronts.svelte';
 import { icon } from './ui/icons';
 import { exportPack, store as storeMaps, stored as storedMaps } from './ui/custom-maps';
-import { actions, boardIdentity, boardRules, checkedProvinces, checkedSettings, currentDifficulty, currentMapId, currentRules, defaultRules, isOldDefault, mainRules, mergeOptions, optionsFor, PLAYER_COLORS, ruleFields, shownThrows, storeNation, storeOptions, storeProvinces, storeRules, THROW_MS, ui, withOptions, type GameEnd, type GameKind, type FrontView, type OfferView } from './ui/store.svelte';
+import { actions, boardIdentity, boardRules, checkedProvinces, checkedSettings, currentDifficulty, currentMapId, currentRules, defaultRules, isOldDefault, mainRules, mergeOptions, optionsFor, PLAYER_COLORS, ruleFields, reportGame, shownThrows, storeNation, storeOptions, storeProvinces, storeRules, THROW_MS, ui, withOptions, type GameEnd, type GameKind, type FrontView, type OfferView } from './ui/store.svelte';
+import { gameFacts } from './ui/achievements';
 import { Radial, type RadialItem, type RadialSpec } from './ui/radial';
 import { getVolume, play, played, setVolume, type Sound } from './ui/sound';
 import { newShareHistory, recordShares, topShares, type ShareHistory } from './ui/history';
@@ -109,6 +110,8 @@ interface Session {
   shares: ShareHistory;
   /** Factions the player has conquered. */
   conquered: Set<number>;
+  /** What the player has sent out in this game, for the achievements. */
+  sent: Set<'mirv' | 'landing'>;
   /** Newest unit id seen, to notice a MIRV starting. */
   seenUnit: number;
   /** False while players are still picking their starting areas. */
@@ -569,8 +572,13 @@ function endGame(s: Session, won: boolean, mine: Faction): void {
     ...(mine.alive ? [{ icon: 'trophy', label: 'Rang', value: rank }] : []),
     ...(won ? [] : [{ icon: 'crown', label: pm ? 'Stärkster Herrscher' : 'Stärkste Macht', value: powers[0]?.name ?? '–' }]),
   ];
-  if (!tutorial && !again)
-    void account.recordGame({ map: s.pack.id, difficulty: s.difficulty, won, multiplayer: lobby !== null, seconds, peak_share: peakPct, rank: mine.alive ? rank : null });
+  if (!again)
+    void reportGame(tutorial ? null : {
+      map: s.pack.id, difficulty: s.difficulty, won, multiplayer: lobby !== null, seconds, peak_share: peakPct, rank: mine.alive ? rank : null,
+      mode: pm ? 'provinces' : 'main',
+      conquered: [...s.conquered].filter((id) => game.factions[id].type !== 'AI_TRIBE').length,
+      facts: gameFacts(s.pack, !!pm && !!game.rules.turns, s.sent),
+    });
   ui.end = {
     won,
     kind: pm ? 'provinces' : 'main',
@@ -687,7 +695,7 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   });
   const lockstep = new Lockstep(game, lobby?.net ?? null, hostId);
   const painter = new TerritoryPainter(proj.width, proj.height);
-  const s: Session = { pack, proj, game, lockstep, painter, over: false, ending: 'none', endSpeed: 0, shares: newShareHistory(), conquered: new Set(), seenUnit: -1, running: false, startedAt: performance.now(), selected: -1, ship: -1, wars: new Set(), offers: '', feedback: [], heard: new WeakSet(), peakCells: 0, difficulty, province: -1, hoverProvince: -1, moving: false, target: -1, hoverRegion: -1, turnSeen: '', stepSeen: '', teamNoted: false, prey: new Map(), spoils: { at: -Infinity, count: 0, gold: 0, prizeOnly: false, nation: false }, goldSeen: { gold: Infinity, tick: 0 } };
+  const s: Session = { pack, proj, game, lockstep, painter, over: false, ending: 'none', endSpeed: 0, shares: newShareHistory(), conquered: new Set(), sent: new Set(), seenUnit: -1, running: false, startedAt: performance.now(), selected: -1, ship: -1, wars: new Set(), offers: '', feedback: [], heard: new WeakSet(), peakCells: 0, difficulty, province: -1, hoverProvince: -1, moving: false, target: -1, hoverRegion: -1, turnSeen: '', stepSeen: '', teamNoted: false, prey: new Map(), spoils: { at: -Infinity, count: 0, gold: 0, prizeOnly: false, nation: false }, goldSeen: { gold: Infinity, tick: 0 } };
   lockstep.onResult = (cmd, result) => {
     const said = s.feedback.shift()?.(result) ?? '';
     toast(result === 'paused' ? PAUSED : said);
@@ -3072,6 +3080,7 @@ function hearEvents(s: Session): void {
     if (u.id <= s.seenUnit) continue;
     newestUnit = Math.max(newestUnit, u.id);
     mirv ||= !!u.def.mirv;
+    if (u.owner === me()?.id && (u.def.mirv || u.def.id === 'TransportShip')) s.sent.add(u.def.mirv ? 'mirv' : 'landing');
   }
   s.seenUnit = newestUnit;
   if (mirv) play('mirv');

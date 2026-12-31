@@ -3,7 +3,8 @@
     blender --background --factory-startup --python scripts/blender/render-assets.py -- [--scale 1] [--threads 8] [--save 1] [name ...]
 
 `--save 1` also writes each scene to scripts/blender/scenes/<name>.blend (not in git), to look at it in Blender.
-Names: infantry cavalry cannon dice campaign board victory defeat. Without a name all of them are rendered.
+Names: infantry cavalry cannon dice campaign board victory defeat, and avatar-<id> for the profile pictures of the shop
+(src/assets/avatars/, square with a coloured ground). Without a name all of them are rendered.
 The pieces are neutral white plastic: the game multiplies them with a nation's colour.
 `dice` is one sheet: a row per colour (attacker, defender), six faces and then eight tumbling frames.
 """
@@ -17,6 +18,7 @@ from mathutils import Euler, Vector
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'src', 'assets', '3d')
+AVATAR_OUT = os.path.join(ROOT, 'src', 'assets', 'avatars')
 SCENES = os.path.join(ROOT, 'scripts', 'blender', 'scenes')
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 
@@ -152,7 +154,7 @@ def reset(shadows=True, world=0.55):
         s.collection.objects.link(o)
 
 
-def shoot(name, size, target, width, pitch=55, yaw=0):
+def shoot(name, size, target, width, pitch=55, yaw=0, ground=None):
     """Renders with an orthographic camera `width` units wide that looks at `target`; pitch 0 = from above."""
     s = bpy.context.scene
     cam = bpy.data.cameras.new('cam')
@@ -164,16 +166,31 @@ def shoot(name, size, target, width, pitch=55, yaw=0):
     bpy.context.view_layer.update()
     o.location = Vector(target) + o.matrix_world.to_3x3() @ Vector((0, 0, 40))
     s.camera = o
+    if ground:
+        # Two flat sheets far behind the model that only the camera sees: the ground and a lighter disc.
+        for sides, r, z, color in ((4, width * 2, -70, ground[0]), (128, width * 0.43, -69, ground[1])):
+            bpy.ops.mesh.primitive_circle_add(vertices=sides, radius=r, fill_type='NGON', location=(0, 0, z))
+            sheet = bpy.context.object
+            sheet.parent = o
+            sheet.visible_diffuse = sheet.visible_glossy = sheet.visible_shadow = False
+            glow = mat(color, 1.0, 0.001)
+            p = next(n for n in glow.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+            p.inputs['Base Color'].default_value = (0, 0, 0, 1)
+            p.inputs['Specular IOR Level'].default_value = 0
+            p.inputs['Emission Color'].default_value = rgb(color)
+            p.inputs['Emission Strength'].default_value = 1
+            sheet.data.materials.append(glow)
     s.render.resolution_x, s.render.resolution_y = (round(v * SCALE) for v in size)
     s.render.resolution_percentage = 100
     s.render.image_settings.file_format = 'WEBP'
-    s.render.image_settings.color_mode = 'RGBA'
+    s.render.image_settings.color_mode = 'RGB' if ground else 'RGBA'
     s.render.image_settings.quality = 88
-    s.render.filepath = os.path.join(OUT, f'{name}.webp')
+    s.render.filepath = os.path.join(AVATAR_OUT if ground else OUT, f'{name}.webp')
     if SAVE:
         os.makedirs(SCENES, exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(SCENES, f'{name}.blend'), compress=True, copy=True)
     bpy.ops.render.render(write_still=True)
+    print(f'rendered {name}: {os.path.getsize(s.render.filepath)} bytes')
 
 
 # --- pieces ------------------------------------------------------------------------------
@@ -483,10 +500,8 @@ def leaf(at, out, up, size, material, parent):
     o.rotation_euler = m.to_euler()
 
 
-def victory():
+def trophy(g):
     """A golden cup in a laurel wreath on a marble plinth."""
-    reset(world=0.7)
-    g = group()
     gold, dark = mat(*GOLD), mat('#1f3a3d', 0.25)
     # Plinth.
     slab([(1.35 * math.cos(math.pi / 8 + k * math.pi / 4), 1.35 * math.sin(math.pi / 8 + k * math.pi / 4)) for k in range(8)], 0, 0.3, dark, 0.06, g)
@@ -521,7 +536,35 @@ def victory():
                 leaf(at + way * size * 0.42 + Vector((0, -0.05 * flip, 0)), (0.12 * flip, -1, 0.15), way, size, green, g)
             if k % 5 == 3:
                 ball((0.07, 0.07, 0.07), at + Vector((0, -0.12, 0)), berry, parent=g)
+
+
+def victory():
+    reset(world=0.7)
+    trophy(group())
     shoot('victory', (520, 520), (0, 0, 1.92), 4.5, 80)
+
+
+def crown(c):
+    gold = mat('#d9a233', 0.28, 0.8)
+    sides, high = 96, []
+    for k in range(sides):
+        t = (k * 8 / sides) % 1
+        high.append(0.36 + 0.42 * (1 - abs(2 * t - 1)) ** 1.5)
+    ring = lambda r0, lean, z: [((r0 + lean * z(k)) * math.cos(k * math.tau / sides), (r0 + lean * z(k)) * math.sin(k * math.tau / sides), z(k)) for k in range(sides)]
+    low, top = ring(0.62, 0.14, lambda k: -0.3), ring(0.62, 0.14, lambda k: high[k] - 0.3)
+    mesh = bpy.data.meshes.new('crown')
+    mesh.from_pydata(low + top, [], [(k, (k + 1) % sides, sides + (k + 1) % sides, sides + k) for k in range(sides)])
+    o = bpy.data.objects.new('crown', mesh)
+    bpy.context.collection.objects.link(o)
+    finish(o, gold, smooth=True, parent=c)
+    o.modifiers.new('thick', 'SOLIDIFY').thickness = 0.07
+    for z in (-0.28, -0.04):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.62 + 0.14 * z, minor_radius=0.045, major_segments=96, minor_segments=10, location=(0, 0, z))
+        finish(bpy.context.object, gold, smooth=True, parent=c)
+    for k in range(8):
+        a = (k + 0.5) * math.tau / 8
+        ball((0.075, 0.075, 0.075), (0.69 * math.cos(a), 0.69 * math.sin(a), 0.52), gold, parent=c)
+        ball((0.07, 0.07, 0.07), (0.63 * math.cos(a), 0.63 * math.sin(a), -0.16), mat('#c22a20' if k % 2 else '#2f6fc4', 0.15), parent=c)
 
 
 def defeat():
@@ -565,31 +608,280 @@ def defeat():
     c = group((-0.72, -0.78, 0.86), 0, 1.12)
     c.parent = g
     c.rotation_euler = (math.radians(28), math.radians(-34), 0)
-    gold = mat('#d9a233', 0.28, 0.8)
-    sides, high = 96, []
-    for k in range(sides):
-        t = (k * 8 / sides) % 1
-        high.append(0.36 + 0.42 * (1 - abs(2 * t - 1)) ** 1.5)
-    ring = lambda r0, lean, z: [((r0 + lean * z(k)) * math.cos(k * math.tau / sides), (r0 + lean * z(k)) * math.sin(k * math.tau / sides), z(k)) for k in range(sides)]
-    low, top = ring(0.62, 0.14, lambda k: -0.3), ring(0.62, 0.14, lambda k: high[k] - 0.3)
-    mesh = bpy.data.meshes.new('crown')
-    mesh.from_pydata(low + top, [], [(k, (k + 1) % sides, sides + (k + 1) % sides, sides + k) for k in range(sides)])
-    o = bpy.data.objects.new('crown', mesh)
-    bpy.context.collection.objects.link(o)
-    finish(o, gold, smooth=True, parent=c)
-    o.modifiers.new('thick', 'SOLIDIFY').thickness = 0.07
-    for z in (-0.28, -0.04):
-        bpy.ops.mesh.primitive_torus_add(major_radius=0.62 + 0.14 * z, minor_radius=0.045, major_segments=96, minor_segments=10, location=(0, 0, z))
-        finish(bpy.context.object, gold, smooth=True, parent=c)
-    for k in range(8):
-        a = (k + 0.5) * math.tau / 8
-        ball((0.075, 0.075, 0.075), (0.69 * math.cos(a), 0.69 * math.sin(a), 0.52), gold, parent=c)
-        ball((0.07, 0.07, 0.07), (0.63 * math.cos(a), 0.63 * math.sin(a), -0.16), mat('#c22a20' if k % 2 else '#2f6fc4', 0.15), parent=c)
+    crown(c)
     shoot('defeat', (520, 520), (0.05, 0, 1.45), 4.3, 74)
 
 
-JOBS = {**{name: (lambda name=name: piece(name)) for name in PIECES}, 'dice': dice, 'campaign': campaign, 'board': board, 'victory': victory, 'defeat': defeat}
+# --- profile pictures --------------------------------------------------------------------
+
+BONE, STEEL, RED = ('#efe6d2', 0.55), ('#c9d2d3', 0.32, 0.55), ('#c8382a', 0.5)
+
+
+def ring(r, thin, at, material, parent, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=thin, major_segments=96, minor_segments=14, location=at, rotation=rot)
+    return finish(bpy.context.object, material, smooth=True, parent=parent)
+
+
+def bow(points, r, material, parent, r2=None):
+    """A bent bar through the points; its thickness runs from r to r2."""
+    n = len(points) - 1
+    size = lambda k: r + ((r if r2 is None else r2) - r) * k / n
+    for k, (a, b) in enumerate(zip(points, points[1:])):
+        rod(a, b, size(k), material, size(k + 1), parent)
+        ball((size(k + 1),) * 3, b, material, parent=parent)
+
+
+def plate(points, depth, at, material, bevel, parent, yaw=0.0, lean=0.0):
+    """A slab that stands upright and faces the viewer."""
+    o = slab(points, -depth / 2, depth / 2, material, bevel, parent)
+    o.location, o.rotation_euler = at, (math.pi / 2, lean, yaw)
+    return o
+
+
+def compass(g):
+    brass = mat(*GOLD)
+    lathe([(0, 0), (1.3, 0), (1.42, 0.1), (1.42, 0.36), (1.32, 0.46), (1.2, 0.46), (1.16, 0.3), (0, 0.3)], brass, g)
+    tube(1.17, 1.17, 0.04, (0, 0, 0.31), mat('#f4e8cc', 0.6), 0, sides=96, parent=g)
+    for k in range(16):
+        a, size = k * math.tau / 16, 0.26 if k % 4 == 0 else 0.13
+        box((0.07 if k % 4 == 0 else 0.04, size, 0.03), ((1.08 - size / 2) * math.sin(a), (1.08 - size / 2) * math.cos(a), 0.34), mat('#4a3626', 0.6), 0, (0, 0, -a), g)
+    needle = group((0, 0, 0.4), -32)
+    needle.parent = g
+    slab([(-0.19, 0), (0.19, 0), (0, 0.98)], 0, 0.08, mat(*RED), 0.02, needle)
+    slab([(0.19, 0), (-0.19, 0), (0, -0.98)], 0, 0.08, mat('#2c4a55', 0.4), 0.02, needle)
+    tube(0.12, 0.09, 0.12, (0, 0, 0.1), brass, 0.02, parent=needle)
+    ring(0.22, 0.07, (0, 1.6, 0.2), brass, g)
+
+
+def anchor(g):
+    m = mat(*BONE)
+    ring(0.3, 0.1, (0, 0, 3.05), m, g, (math.pi / 2, 0, 0))
+    rod((0, 0, 2.75), (0, 0, 0.3), 0.15, m, 0.19, g)
+    rod((-0.78, 0, 2.38), (0.78, 0, 2.38), 0.12, m, parent=g)
+    for side in (-1, 1):
+        ball((0.17, 0.17, 0.17), (side * 0.8, 0, 2.38), m, parent=g)
+        bow([(side * 1.3 * math.sin(t), 0, 1.45 - 1.3 * math.cos(t)) for t in [k * 1.28 / 14 for k in range(15)]], 0.2, m, g, 0.13)
+        plate([(-0.36, -0.2), (0.36, -0.2), (0, 0.5)], 0.2, (side * 1.27, 0, 1.12), m, 0.04, g, lean=side * 0.32)
+
+
+def two_dice(g):
+    for at, turn, body, pip in (((-0.62, 0.1, 0.6), (0, 0, 24), '#c8382a', '#fff6e4'), ((0.62, -0.35, 0.6), (90, 0, -18), '#f3ead6', '#2b2420')):
+        d = group(at, scale=1.18)
+        d.parent = g
+        d.rotation_euler = [math.radians(a) for a in turn]
+        die(mat(body, 0.3), mat(pip, 0.5), d)
+
+
+def castle(g):
+    stone, dark = mat('#cfc3ac', 0.8), mat('#3a302a', 0.8)
+    tube(1.12, 0.92, 0.35, (0, 0, 0.17), stone, 0.04, sides=64, parent=g)
+    tube(0.92, 0.82, 1.9, (0, 0, 1.25), stone, 0.02, sides=64, parent=g)
+    lathe([(0.8, 2.05), (1.06, 2.3), (1.06, 2.62), (0.88, 2.62), (0.88, 2.4), (0, 2.4)], stone, g)
+    for k in range(10):
+        a = k * math.tau / 10 + 0.16
+        box((0.36, 0.2, 0.32), (0.97 * math.cos(a), 0.97 * math.sin(a), 2.75), stone, 0.03, (0, 0, a + math.pi / 2), g)
+    box((0.46, 0.3, 0.62), (0, -0.84, 0.5), dark, 0.02, parent=g)
+    tube(0.23, 0.23, 0.3, (0, -0.84, 0.8), dark, 0, (math.pi / 2, 0, 0), parent=g)
+    for x, z in ((-0.42, 1.45), (0.42, 1.45), (0, 1.75)):
+        box((0.12, 0.3, 0.36), (x, -0.76 if x else -0.82, z), dark, 0.02, (0, 0, x * 0.55), g)
+    flag(g, (0, 0, 2.4), RED[0], 1.35)
+
+
+def ship(g):
+    wood, cloth = mat('#8a5530', 0.65), mat('#f6edd8', 0.8)
+    for k, z in enumerate((0, 0.2, 0.4)):
+        w, l = 0.3 + 0.1 * k, 1.12 + 0.17 * k
+        slab([(-l, -w * 0.7), (l * 0.75, -w), (l * 1.18, 0), (l * 0.75, w), (-l, w * 0.7)], z, z + 0.22, wood if k < 2 else mat('#a86a3c', 0.6), 0.03, g)
+    box((0.62, 0.72, 0.34), (-1.12, 0, 0.75), wood, 0.05, parent=g)
+    rod((1.3, 0, 0.6), (2.05, 0, 1.0), 0.05, wood, 0.03, g)
+    for x, top, sails in ((-0.62, 2.7, ((0.95, 1.65, 1.1), (1.78, 2.4, 0.86))), (0.5, 3.15, ((0.9, 1.75, 1.24), (1.88, 2.6, 0.98)))):
+        rod((x, 0, 0.5), (x, 0, top), 0.06, wood, 0.04, g)
+        for z0, z1, w in sails:
+            rod((x - w / 2 - 0.08, -0.05, z1), (x + w / 2 + 0.08, -0.05, z1), 0.04, wood, parent=g)
+            n = 14
+            verts = [(x + (u / n - 0.5) * w * (1.08 - 0.08 * v / n), -0.07 - 0.3 * math.sin(math.pi * u / n) ** 0.7 * math.sin(math.pi * v / n) ** 0.7, z0 + (z1 - z0) * v / n) for v in range(n + 1) for u in range(n + 1)]
+            mesh = bpy.data.meshes.new('sail')
+            mesh.from_pydata(verts, [], [(v * (n + 1) + u, v * (n + 1) + u + 1, (v + 1) * (n + 1) + u + 1, (v + 1) * (n + 1) + u) for v in range(n) for u in range(n)])
+            o = bpy.data.objects.new('sail', mesh)
+            bpy.context.collection.objects.link(o)
+            finish(o, cloth, smooth=True, parent=g)
+        plate([(0, 0), (0.5, 0.1), (0, 0.22)], 0.02, (x, 0, top - 0.2), mat(*RED), 0, g)
+    slab([(-4, -0.9), (4, -0.9), (4, 0.9), (-4, 0.9)], -2, 0.12, mat('#3f8a99', 0.25), 0.1, g)
+
+
+def dome(r, material, parent, z=0.0):
+    """The upper half of a helmet, open below."""
+    return lathe([(r * math.cos(t), z + 1.12 * r * math.sin(t)) for t in [k * math.pi / 40 for k in range(20)]] + [(0.001, z + 1.12 * r)], material, parent)
+
+
+def viking(g):
+    steel, brass, horn = mat(*STEEL), mat(*GOLD), mat(*BONE)
+    dome(1.0, steel, g, 0.2)
+    lathe([(0.98, 0.0), (1.08, 0.0), (1.1, 0.3), (1.0, 0.32)], brass, g)
+    for a in (0, math.pi / 2):
+        bow([(1.02 * math.cos(t) * math.cos(a), 1.02 * math.cos(t) * math.sin(a), 0.2 + 1.14 * math.sin(t)) for t in [k * math.pi / 24 for k in range(25)]], 0.075, brass, g)
+    for k in range(12):
+        t = (k + 0.5) * math.tau / 12
+        ball((0.06, 0.06, 0.06), (1.09 * math.cos(t), 1.09 * math.sin(t), 0.15), steel, parent=g)
+    plate([(-0.13, 0.1), (-0.17, -0.62), (0, -0.74), (0.17, -0.62), (0.13, 0.1)], 0.1, (0, -1.08, 0.12), brass, 0.03, g)
+    for side in (-1, 1):
+        rod((side * 0.86, 0, 0.62), (side * 1.12, 0, 0.7), 0.3, brass, 0.26, g)
+        bow([(side * (1.1 + 0.62 * math.sin(t)), 0, 0.7 + 1.25 * (1 - math.cos(t)) + 0.12 * t) for t in [k * 1.75 / 16 for k in range(17)]], 0.25, horn, g, 0.03)
+
+
+def roman(g):
+    steel, brass, red = mat(*STEEL), mat(*GOLD), mat(*RED)
+    dome(1.0, steel, g, 0.2)
+    lathe([(0.98, 0.02), (1.05, 0.02), (1.06, 0.26), (0.99, 0.28)], brass, g)
+    # Brow guard in front (-y), neck guard behind, a cheek plate on either side.
+    ball((0.92, 0.36, 0.05), (0, -0.92, 0.3), brass, (0.25, 0, 0), g)
+    ball((0.98, 0.62, 0.06), (0, 0.92, 0.0), steel, (-0.35, 0, 0), g)
+    for side in (-1, 1):
+        front = [(-0.32, 0.1), (-0.3, -0.62), (-0.04, -0.98), (0.2, -0.78), (0.34, 0.1)]
+        plate([(x * side, y) for x, y in front][::side], 0.08, (side * 0.97, -0.3, 0.05), steel, 0.03, g, side * math.pi / 2)
+        ball((0.05, 0.1, 0.1), (side * 1.03, -0.3, -0.25), brass, parent=g)
+    # The crest: a brush of thin plates from the brow to the neck.
+    for k in range(58):
+        t = 0.32 + 2.5 * k / 57
+        box((0.2, 0.05, 0.56), (0, -1.42 * math.cos(t), 0.2 + 1.5 * math.sin(t)), red, 0, (t - math.pi / 2, 0, 0), g)
+    bow([(0, -1.07 * math.cos(t), 0.2 + 1.19 * math.sin(t)) for t in [0.32 + 2.5 * k / 24 for k in range(25)]], 0.09, brass, g)
+
+
+def skull(g):
+    bone, dark = mat(*BONE), mat('#1d1a1c', 0.9)
+    ball((1.05, 1.12, 0.98), (0, 0.1, 1.75), bone, parent=g)
+    ball((0.78, 0.62, 0.5), (0, -0.52, 1.18), bone, parent=g)
+    box((1.0, 0.7, 0.62), (0, -0.55, 0.72), bone, 0.16, parent=g)
+    for side in (-1, 1):
+        ball((0.31, 0.3, 0.33), (side * 0.42, -0.94, 1.5), dark, (0, side * 0.2, 0), g)
+        ball((0.09, 0.14, 0.16), (side * 0.09, -1.14, 1.08), dark, (0, side * -0.35, 0), g)
+        ball((0.24, 0.42, 0.17), (side * 0.78, -0.52, 1.22), bone, parent=g)
+    for k in range(6):
+        box((0.02, 0.1, 0.46), (-0.4 + k * 0.16, -0.89, 0.66), dark, 0, parent=g)
+    box((0.92, 0.1, 0.035), (0, -0.89, 0.68), dark, 0, parent=g)
+
+
+def pyramid(g):
+    ball((0.62, 0.62, 0.62), (1.9, 2.6, 2.0), mat('#ffd36b', 0.9), parent=g)
+    slab([(-5, -2), (5, -2), (5, 4), (-5, 4)], -3, 0, mat('#d9a860', 0.95), 0.05, g)
+    for x, y, size, n in ((-0.1, 0, 1.5, 15), (1.35, 1.0, 0.8, 9)):
+        for k in range(n):
+            w, h = 2 * size * (1 - k / n), 1.3 * size / n
+            box((w, w, h), (x, y, h * (k + 0.5)), mat('#edc88a' if k < n - 2 else '#f6e2b0', 0.9), 0.012, parent=g)
+
+
+def rocket(g):
+    white, red, dark = mat('#f3efe6', 0.35), mat(*RED), mat('#2c4a55', 0.3)
+    lathe([(0.3, 0.32), (0.46, 0.5), (0.58, 1.0), (0.6, 1.6), (0.52, 2.2), (0.42, 2.5)], white, g)
+    lathe([(0.425, 2.49), (0.3, 2.78), (0.14, 3.04), (0.001, 3.2)], red, g)
+    lathe([(0.0, 0.2), (0.36, 0.2), (0.3, 0.42)], dark, g)
+    ring(0.23, 0.06, (0, -0.57, 1.75), mat(*GOLD), g, (math.pi / 2, 0, 0))
+    ball((0.22, 0.1, 0.22), (0, -0.54, 1.75), dark, parent=g)
+    for k in range(4):
+        plate([(0.42, 0.35), (1.05, -0.1), (1.05, 0.42), (0.56, 1.15)], 0.1, (0, 0, 0), red, 0.03, g, k * math.pi / 2 + 0.5)
+    lathe([(0.001, -0.95), (0.16, -0.5), (0.3, -0.12), (0.28, 0.2)], mat('#ff9a2e', 0.9), g)
+    lathe([(0.001, -0.55), (0.1, -0.3), (0.2, 0.0), (0.31, 0.21)], mat('#ffe08a', 0.9), g)
+
+
+# Rough outlines (lon, lat) of the land that the globe turns to the viewer.
+LAND = [
+    [(-6, 35.8), (-1, 35.2), (3, 36.9), (10, 37.3), (11, 34), (15, 32.3), (19.5, 30.5), (22, 32.8), (29, 31), (32.4, 31.2), (32.6, 29.9), (33.8, 27.5), (35.5, 24), (37.2, 21), (37.5, 18.5), (39.5, 15.5), (43, 12.5), (43.3, 11.3), (51.2, 11.8),
+     (48, 4.5), (45, 2), (42, -1), (39.6, -4.5), (39.3, -8), (40.6, -11), (40.7, -15), (37, -17.8), (35, -20), (35.5, -24), (32.8, -26), (30.5, -31), (27.5, -33.2), (22, -34.2), (18.4, -34.2), (17.5, -30.5), (15, -26.5), (14.4, -22.5), (12, -18),
+     (13.7, -10.5), (12.3, -6), (9.5, -2.5), (9.7, 4), (6, 4.3), (4.3, 6.3), (-4, 5.2), (-7.5, 4.4), (-11.5, 6.9), (-15, 11), (-17.2, 14.7), (-16.2, 19), (-17, 21), (-14.5, 26), (-10, 29.5), (-9.7, 31.5)],
+    [(-9, 37), (-5.5, 36), (-2, 36.8), (0, 38.7), (3, 41.8), (3.2, 43.2), (7.5, 43.8), (10.3, 43), (12.3, 41.5), (15.6, 40), (16, 38), (16.8, 39), (18.4, 40), (16, 41.8), (13.6, 43.5), (12.5, 45.4), (15, 44), (19, 42), (19.5, 40.5), (21.5, 37), (23, 36.5),
+     (24, 38), (23, 40.3), (26, 40.8), (29, 41.2), (28, 43.5), (30.5, 46), (33.5, 46), (36, 45.2), (38, 47), (41.5, 42), (31, 41.2), (26.5, 39.5), (27.5, 37), (36, 36.5), (34.3, 31.3), (32.7, 30), (34.9, 28), (38.5, 22), (42.5, 16.5), (43.5, 12.8), (52, 16),
+     (59.8, 22.3), (56.4, 26), (51.5, 25), (48, 30), (50.5, 30), (57, 27), (66.5, 25), (72.8, 19), (77.5, 8), (80.3, 15.5), (87, 21.5), (100, 20), (110, 75), (80, 73), (68, 73), (60, 69), (45, 68), (41, 66.5), (30, 70), (25, 71), (18, 69.5), (12, 65), (5, 61.5),
+     (5.5, 59), (8, 58), (11, 59), (12.5, 56), (14.3, 55.5), (16.5, 57), (18.8, 60), (17.3, 61), (21.5, 65), (25, 65.2), (21.5, 62), (23, 60), (29, 60), (23.5, 59), (21, 57), (21, 55), (14, 54), (11, 54.2), (10.7, 57.6), (8.2, 57), (8.5, 54), (4.5, 52.5),
+     (2, 51), (-1.5, 49.5), (-4.7, 48.4), (-1.5, 46.5), (-1.6, 43.4), (-9, 43.2)],
+    [(-5.5, 50), (1.4, 51.2), (1.6, 52.8), (-0.2, 54), (-2, 56), (-2, 57.6), (-5, 58.6), (-6, 56.5), (-3, 54.5), (-4.7, 52.5), (-3, 51.4)],
+    [(-10, 52), (-6.3, 52.2), (-6, 55), (-9.5, 54)], [(-24, 65.6), (-19, 63.4), (-13.8, 65), (-17, 66.5)], [(49.3, -12), (50.3, -15.5), (47, -25), (44, -24), (44.3, -17)],
+    [(-45, 60), (-52, 65), (-55, 71), (-70, 77), (-35, 83), (-15, 80), (-22, 71), (-38, 66)],
+    [(-35, -6), (-39, -14), (-41, -22), (-48, -26), (-53, -33), (-58, -38), (-65, -42), (-68, -53), (-75, -50), (-71, -18), (-81, -5), (-77, 7), (-62, 10.5), (-51, 4), (-44, -2.5)],
+]
+
+
+def inside(x, y, poly):
+    hit = False
+    for (ax, ay), (bx, by) in zip(poly, poly[1:] + poly[:1]):
+        if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+            hit = not hit
+    return hit
+
+
+def globe(g):
+    brass, wood = mat(*GOLD), mat('#6b4028', 0.5)
+    lathe([(0, 0), (0.85, 0), (0.85, 0.1), (0.5, 0.2), (0.16, 0.3), (0.12, 0.62), (0, 0.62)], wood, g)
+    tilt = group((0, 0, 1.95))
+    tilt.parent = g
+    tilt.rotation_euler = (math.radians(12), math.radians(-23), 0)
+    # One face per degree; a face is land if its middle lies in one of the outlines.
+    p = lambda lon, lat: (1.18 * math.cos(math.radians(lat)) * math.sin(math.radians(lon - 18)), -1.18 * math.cos(math.radians(lat)) * math.cos(math.radians(lon - 18)), 1.18 * math.sin(math.radians(lat)))
+    verts = [p(lon, lat) for lat in range(-90, 91) for lon in range(-180, 180)]
+    faces = [((a + 90) * 360 + o, (a + 90) * 360 + (o + 1) % 360, (a + 91) * 360 + (o + 1) % 360, (a + 91) * 360 + o) for a in range(-90, 90) for o in range(360)]
+    mesh = bpy.data.meshes.new('earth')
+    mesh.from_pydata(verts, [], faces)
+    o = bpy.data.objects.new('earth', mesh)
+    bpy.context.collection.objects.link(o)
+    o.parent = tilt
+    o.data.materials.append(mat('#2f7f96', 0.3))
+    o.data.materials.append(mat('#e9d9ab', 0.6))
+    for i, f in enumerate(mesh.polygons):
+        f.use_smooth = True
+        lat, lon = i // 360 - 89.5, i % 360 - 179.5
+        f.material_index = 1 if any(inside(lon, lat, poly) for poly in LAND) else 0
+    # The meridian ring stands beside the ball, from pole to pole.
+    bow([(-1.34 * math.cos(t), 0, 1.34 * math.sin(t)) for t in [(k / 30 - 0.5) * math.pi for k in range(31)]], 0.07, brass, tilt)
+    rod((0, 0, -1.38), (0, 0, 1.38), 0.05, brass, parent=tilt)
+
+
+def mushroom(g):
+    glow, cloud, dark = mat('#ff9d3c', 0.9), mat('#f6d9a8', 0.95), mat('#b5512c', 0.95)
+    rng = random.Random(7)
+    lathe([(0.95, 0.0), (0.5, 0.35), (0.36, 0.9), (0.4, 1.5), (0.7, 1.95)], glow, g)
+    for n, r, z, size, flat, m in ((15, 1.2, 0.12, 0.42, 0.7, dark), (13, 0.8, 0.22, 0.36, 0.8, cloud), (14, 1.02, 2.12, 0.46, 0.85, dark), (13, 0.98, 2.42, 0.5, 0.9, cloud), (9, 0.55, 2.78, 0.5, 0.9, cloud), (1, 0, 2.95, 0.55, 0.9, cloud), (11, 0.62, 1.3, 0.13, 0.7, cloud)):
+        for k in range(n):
+            a = k * math.tau / n + rng.uniform(-0.12, 0.12)
+            v = size * rng.uniform(0.85, 1.15)
+            ball((v, v, v * flat), (r * math.cos(a), r * math.sin(a), z + rng.uniform(-0.05, 0.05)), m, parent=g)
+
+
+# id: model, colours of the ground and its disc, point the camera looks at, width, pitch, turn of the model
+AVATARS = {
+    'infantry': (lambda g: infantry(mat('#3f7fc4', 0.4), g), '#17424b', '#2a6a74', (0, 0, 1.2), 3.3, 68, -24),
+    'cannon': (lambda g: cannon(mat('#c8382a', 0.4), g), '#4a2a1c', '#7a4a30', (-0.1, 0, 0.85), 3.3, 66, -24),
+    'compass': (compass, '#17424b', '#2a6a74', (0, 0.12, 0.2), 3.9, 28, 0),
+    'anchor': (anchor, '#1b3a5c', '#2f5f8f', (0, 0, 1.6), 4.3, 78, -14),
+    'dice': (two_dice, '#4a2a1c', '#7a4a30', (0, -0.1, 0.55), 3.4, 48, 0),
+    'tower': (castle, '#3c4a2a', '#66794a', (0.1, 0, 1.75), 4.9, 74, -12),
+    'cavalry': (lambda g: cavalry(mat('#e0a22f', 0.4), g), '#4b1f24', '#83383d', (0, 0, 1.55), 4.1, 70, -20),
+    'tank': (lambda g: tank(g, (0, 0, 0), 0, '#6f8a45'), '#5a3d1f', '#b08548', (-0.17, 0, 0.42), 2.35, 62, 28),
+    'ship': (ship, '#1b3a5c', '#5f9dbb', (0.15, 0, 1.5), 4.8, 78, 0),
+    'viking': (viking, '#2b2f4a', '#4c5580', (0, 0, 0.95), 4.6, 78, 12),
+    'roman': (roman, '#4b1f24', '#83383d', (0, 0.05, 0.7), 4.2, 78, 52),
+    'skull': (skull, '#1c1c22', '#4b1f24', (0, 0, 1.55), 3.3, 80, 18),
+    'pyramid': (pyramid, '#a4512e', '#e08f4d', (0.3, 0, 1.05), 4.3, 78, 22),
+    'rocket': (rocket, '#1b2142', '#38437c', (0, 0, 1.15), 5.2, 82, 0),
+    'globe': (globe, '#2b2f4a', '#4c5580', (0, 0, 1.68), 4.4, 80, 0),
+    'crown': (crown, '#3d1f4a', '#6e3b80', (0, 0, 0.16), 2.15, 66, 0),
+    'trophy': (trophy, '#17424b', '#2a6a74', (0, 0, 1.92), 5.2, 80, 0),
+    'mushroom': (mushroom, '#33161a', '#8a2f22', (0, 0, 1.6), 4.7, 82, 0),
+}
+
+
+def avatar(name):
+    build, ground, disc, target, width, pitch, yaw = AVATARS[name]
+    reset(world=0.6)
+    g = group(yaw=yaw)
+    build(g)
+    if name == 'rocket':
+        g.rotation_euler = (0, math.radians(32), 0)
+        g.location = (-0.62, 0, 0.2)
+    shoot(name, (256, 256), target, width, pitch, ground=(ground, disc))
+
+
+JOBS = {**{name: (lambda name=name: piece(name)) for name in PIECES}, 'dice': dice, 'campaign': campaign, 'board': board, 'victory': victory, 'defeat': defeat,
+        **{f'avatar-{name}': (lambda name=name: avatar(name)) for name in AVATARS}}
 os.makedirs(OUT, exist_ok=True)
+os.makedirs(AVATAR_OUT, exist_ok=True)
 for job in ARGS or JOBS:
     JOBS[job]()
-    print(f'rendered {job}: {os.path.getsize(os.path.join(OUT, job + ".webp"))} bytes')
