@@ -124,6 +124,9 @@ die nach einem echten Staat heißen, tragen dessen Flagge (`Faction.flag`).
   Gegenangriff, keine Ausdehnung, keine Gebäude. Sie belegen freies Land in unregelmäßigen Flecken von 25–150 Feldern
   (`FactionSpec.area`), ein Feld kostet etwa doppelt so viel wie freies Land. Beute (`loot()`): 0,5 Gold je Feld und
   40 Gold für das letzte, mal Einkommens-Regel; Elite-Tribes 1 je Feld und 300. Sie geht an jeden Eroberer, auch an die KI.
+  Dazu sparen friedliche Tribes ihr Einkommen bis 600 Gold (`TRIBE_HOARD`); der Eroberer bekommt es anteilig mit dem Land.
+  `tribeWorth()` nennt den ganzen Wert. Ein Zufallsstamm je 1000 Landfelder (höchstens 400, `setup.ts`), jeder auf dem freiesten
+  von mehreren Kandidatenplätzen.
 - *Elite-/Groß-Tribes (ca. 5 %, z. B. „Warlord-Clans“, „Stammeskonföderationen“):* hohe Start-Truppenzahlen,
   starke Verteidigungsboni auf ihrem Heimat-Terrain (Gebirge, Dschungel, Wüste …), bauen Basislager/Bunker und
   schlagen bei Angriffen massiv zurück.
@@ -182,10 +185,10 @@ liest optionale Felder der Definition – ein neuer Typ ist ein `register({...})
 | `carriesTroops` | landet den gewählten Truppenanteil am Ziel an | `TransportShip`, `Paratrooper` (Reichweite 70) |
 | `blast` | Gebäudeschaden, Truppenverlust; `neutralize` macht das Land frei und verbrannt (`Game.scorched`, dunkel mit Asche, bis jemand es nimmt), `fallout` verstrahlt 60 s | `Bomber` (nur Schaden), `Missile` (Radius 3, 250), `Nuke` = Wasserstoffbombe (Radius 9, 1500, mit Fallout), `Warhead` (Radius 2) |
 | `interceptPct` | Anteil der normalen Abfangchance | `Nuke` 35 %, `MIRV` 25 % (Rakete und Sprengköpfe 100 %) |
-| `mirv` | zielt auf eine Fraktion; nach 60 % des Wegs (`MIRV_SPLIT`) trennt sie sich in 12 bis 24 Sprengköpfe (`mirvWarheads`: 12 + 1 je 400 Zellen), die nacheinander über das ganze Reich fallen, jeder dritte auf ein Gebäude; jeder ist einzeln abfangbar (`child`-Einheiten sind nicht käuflich) | `MIRV`: 3500 |
+| `mirv` | zielt auf eine Fraktion; nach 60 % des Wegs (`MIRV_SPLIT`) trennt sie sich in 24 bis 160 Sprengköpfe (`mirvWarheads`: 1 je 50 Zellen), die binnen 4,5 s über das ganze Reich fallen; der Kraterradius (`mirvRadius`) ist so gewählt, dass die Salve rund 70 % des Landes verbrennt und verstrahlt und 75 % der Truppen tötet; jeder ist einzeln abfangbar (`child`-Einheiten sind nicht käuflich). Reichweite unbegrenzt | `MIRV`: 5000 + 2500 je bisher von irgendwem gestarteter (`MIRV_SURCHARGE`, `Game.mirvsLaunched`) |
 | `guns` | Patrouille: beschießt feindliche Schiffe und Küsten; kapert feindliche (Krieg oder Embargo) Handelsschiffe samt Ladung und ruht danach `captureCooldown` Ticks; jedes versenkte Kriegsschiff hebt die Stufe (bis `maxLevel`, je `hpPerLevel` Trefferpunkte mehr) | `Warship`: 10 s Ruhe, Stufe 4, +2 |
 | `trade` | fährt zum nächsten fremden Hafen (kein Krieg, kein Embargo), Gold an beide Enden, dann ist die Fahrt vorbei | `TradeShip` |
-| `arming` | Ticks nach dem Bau, bis es wirkt | `SAMSite`: 150 (15 s) |
+| `arming` | Ticks nach dem Bau, bis es wirkt | `SAMSite`, `Port`: 150 (15 s) |
 | `magazine` | Schüsse je Ladung = Stufe; `reload` Ticks nach dem ersten Schuss einer vollen Ladung ist sie wieder voll | `MissileSilo`: 300 |
 | `supply` | versorgt eigene Gebäude im Radius (+2 je Stufe): Wirkung +`pct` %, Nachlade- und Abklingzeiten entsprechend kürzer; Linie auf der Karte | `Factory`: Radius 10, +25 % |
 | `auto` (Einheit) | nicht käuflich; die Basis schickt alle `every` / Stufe Ticks eine los, höchstens Stufe viele gleichzeitig | `TradeShip`: 200 |
@@ -199,7 +202,8 @@ Doppelte des Preises haben.
 Seit Version 1.2 gibt es wenige, teure, starke Gebäude: Grundpreise Stadt 600, Fabrik 500, Bunker 400, Hafen 450,
 Fliegerhorst 900, Raketensilo 1000, SAM 1200; zwischen zwei Gebäuden liegen mindestens 5 Zellen (`SPACING` 4), auf der
 Karte sind sie entsprechend groß. Der Wachstumsbonus aller Gebäude ist bei +100 % gedeckelt.
-Gebäudepreise steigen je weiterem Gebäude desselben Typs um die Hälfte des Grundpreises. Eroberte Zellen
+Gebäudepreise steigen je weiterem Gebäude desselben Typs um die Hälfte des Grundpreises, höchstens für acht (`PRICE_STEPS`).
+Verkaufen (`sell`, `sellUnit`): die Hälfte von Preis und Ausbau zurück (`sellValue`, `sellUnitValue`). Eroberte Zellen
 übergeben ihr Gebäude dem Eroberer. Gold: Nationen 0,5/Tick + 0,0015 je Zelle (Tribes deutlich weniger).
 
 **KI-Verhalten (`src/core/ai.ts`):** Friedliche Tribes entscheiden nichts, Elite-Tribes bauen bis zu fünf
@@ -296,10 +300,17 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
 - **Gegnerzahl:** Der Regler setzt `pack.opponents`; `createGame` zählt nur wirklich gesetzte Nationen (eine Hauptstadt
   außerhalb der Ländermaske zählt nicht, die nächste rückt nach), Stämme zuerst benannte, dann zufällige. Im Raum stellt
   nur der Host ein; das Pack reist mit dem Start zu allen.
-- **Tutorial (`src/ui/tutorial.ts`):** Zustandsautomat ohne DOM mit sechs Schritten (Start, Angriff, Wirtschaft,
-  Diplomatie, Verteidigung, Abschluss). Er sieht das Ergebnis jedes eigenen Kommandos und schaltet nur weiter,
-  wenn die verlangte Aktion wirklich ausgeführt wurde. Läuft auf dem Balkan auf „Leicht“, nur im Einzelspiel;
-  dort darf `main.ts` die Bühne direkt bereiten (Startgold, ein „Übungsstamm“ als Nachbar).
+- **Inseln (`src/core/islands.ts`):** Inselchen bis 30 Zellen, höchstens 12 Zellen von einer größeren Landmasse, folgen dem
+  Besitzer ihrer Küste; Inseln bis 250 Zellen fallen mit einer einzigen Landung ganz.
+- **Spielende (`EndScreen.svelte`, `history.ts`):** `endGame()` füllt `ui.end` und hält das Spiel an – allein sofort, im Raum erst,
+  wenn die Partie entschieden ist. Nur der Host kann weiterspielen oder neu starten. Der Landanteil wird laufend mitgeschrieben
+  (`recordShares`); ist der Verlauf zu lang, wird er ausgedünnt.
+- **Vorschau der Provinzen (`render/preview.ts`):** Die Vorbereitung lädt das Gelände, teilt es wie im Spiel (nur vom Gelände
+  abhängig, nicht vom Seed) und zeigt das Brett. Der Spielstart übernimmt das geladene Gelände (`terrainFor`).
+- **Tutorials (`src/ui/tutorial.ts`):** ein Zustandsautomat ohne DOM, je Spiel sechs Schritte (`TUTORIALS`): im Feldzug Start,
+  Angriff, Wirtschaft, Diplomatie, Verteidigung; in Provinzen Start, Setzen, Angreifen, Großregionen, Verlegen (Schweiz). Er sieht das Ergebnis jedes eigenen Kommandos und schaltet nur weiter,
+  wenn die verlangte Aktion wirklich ausgeführt wurde. Der Feldzug läuft auf dem Balkan auf „Leicht“, beide nur im Einzelspiel;
+  dort darf `main.ts` die Bühne direkt bereiten (Startgold, ein „Übungsstamm“ als Nachbar, Reserve im Brettspiel).
 - **Alarme:** oben mittig je Bedrohung ein Knopf mit Einheiten-Grafik, Countdown („30 s“, `etaTicks()`), Angreifer und
   Mannstärke („Landung von Schweden · 5.000 Mann“) und Richtungspfeil, das dringendste zuerst; unter 10 s kehrt sich
   der Countdown um. Auf der Karte pulsiert ein roter Ring um alles, was auf den Spieler zuhält, mit Mann und Restzeit.
@@ -403,13 +414,13 @@ läuft alles wie bisher aus dem `localStorage`.
 
 | Pfad | Inhalt |
 | --- | --- |
-| `src/core/` | Simulation: `game.ts` (Grid, Ticks, Fluten, Landungen, Hash), `commands.ts`, `diplomacy.ts`, `buildings.ts`, `units.ts`, `nation.ts` (Profil, Doktrinen), `registry.ts`, `ai.ts`, `faction.ts`, `nation-presets.ts` (Staaten und Reiche), `terrain.ts`, `rng.ts`, `setup.ts`, `snap.ts` (Klick auf nächstes Land), `testkit.ts` (Test-Helfer) |
+| `src/core/` | Simulation: `game.ts` (Grid, Ticks, Fluten, Landungen, Hash), `commands.ts`, `diplomacy.ts`, `buildings.ts`, `units.ts`, `nation.ts` (Profil, Doktrinen), `registry.ts`, `ai.ts`, `faction.ts`, `islands.ts` (Inselchen und kleine Inseln), `nation-presets.ts` (Staaten und Reiche), `terrain.ts`, `rng.ts`, `setup.ts`, `snap.ts` (Klick auf nächstes Land), `testkit.ts` (Test-Helfer) |
 | `src/core/maps/` | `MapPackDefinition`, `MapRegistry`, Presets, Projektion, Rasterizer, `synth.ts` (Wald/Schiene), `cities.ts` (Weltstädte), `custom.ts` (Karte aus Bounding-Box), `planets.ts` (Mars/Mond-Generator), `edit.ts` (Pinsel, Füllen, Insel- und Kartenprüfung des Editors) |
 | `src/net/` | `lockstep.ts` (Host-Tick), `transport.ts` (Relay / trystero / BroadcastChannel), `lobby.ts` (Raum, Host, Namen, `parseRoom`), `account.ts` (Supabase: Anmeldung, Profil, Karten, Spiele, Rangliste, Freunde) |
 | `supabase/` | `schema.sql`: Tabellen, Sicht `leaderboard`, Zugriffsregeln – einmal im SQL-Editor von Supabase ausführen |
 | `src/osm/` | Terrain-Ableitung aus OSM-Kacheln und aus PNG-Masken; `countries.ts` (Ländermaske, Grenzlinien) |
-| `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `themes.ts` (Welten: Palette, Geländenamen, Boden), `basemap.ts` (Farben und Namen der Basiskarte), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost), `modes.ts` (Spielbrett der Provinzen: Grenzen, Figuren, Namen), `pieces.ts` (eingefärbte Figuren) |
-| `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, laufende Angriffe, Dialog, Karten-Editor), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (Web-Audio-Effekte), `tutorial.ts` (Zustandsautomat des Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
+| `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `themes.ts` (Welten: Palette, Geländenamen, Boden), `basemap.ts` (Farben und Namen der Basiskarte), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost), `modes.ts` (Spielbrett der Provinzen: Grenzen, Figuren, Namen), `pieces.ts` (eingefärbte Figuren), `preview.ts` (Brett in der Vorbereitung), `sizes.ts` (Größen je Zoom), `largest-piece.ts` (Ziel des Ranglisten-Klicks) |
+| `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, laufende Angriffe, Dialog, Karten-Editor), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (spielt `src/assets/sounds/`, gebaut mit `scripts/audio/render-sounds.py`), `history.ts` (Landanteil im Verlauf), `tutorial.ts` (Zustandsautomaten der Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
 | `src/main.ts` | Karte, Start-Bildschirm, Lobby, HUD, Maus- und Tastensteuerung, Radialmenü, Tutorial-Führung, Alarme, Angebote, Spielschleife |
 | `.claude/commands/` | Projekt-Skills: `/verify` (Tests, Build, Browser, Doku, Commit) und `/add-content` (neue Gebäude/Einheiten/Karten) |
 
@@ -963,6 +974,29 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
 - [x] **Nur Hauptstädte**, siehe Startmarken (1.11).
 - [x] Geprüft: 300 Vitest-Tests; im Browser Startmenü und beide Vorbereitungen bei 1600 und 375 px, Balkan, Schweiz, Römisches Reich,
       Startwahl und laufendes Spiel auf Europa, Sicht des Gasts; je Spiel zwei Tabs mit gleichem Spielstand, 0 Konsolenfehler.
+
+### Version 1.13 – Fatale MIRV, Siegesbildschirm, klare Fronten (abgeschlossen)
+
+- [x] **Frontlinien** (`territory-layer.ts`): im Shader entlang der geglätteten Grenze statt als Kästchen im Overlay; eigene
+      Angriffe golden, Angriffe auf den Spieler rot (`u_war`, `painter.setFronts`). Zeichenreihenfolge: Abzeichen, Namen und Truppen,
+      Kampf-Schilder. Namen, die einen anderen verdecken würden, entfallen (`labels.ts`).
+- [x] **Leistung:** nur geänderte 32×32-Kacheln der Textur, zwischengespeicherte Symbole und Schriftzüge, Abzeichen schrumpfen beim
+      Herauszoomen zu Punkten, Rangliste nur bei Änderung. Kern: Straßenanschluss der Fabriken höchstens einmal je Sekunde gesucht
+      (nach Eroberungen bis 1 s verspätet), Seesuche der KI ohne Wiederholung. Gemessen mit Kamerafahrt, 1920×1080, CPU 4× gebremst,
+      alt → neu: Europa Tick 1200 5,8 → 16,7 Bilder/s, Tick 6000 22 → 41; Welt 7,7 → 13,7 und 31 → 39. Ungebremst Welt 59 Bilder/s.
+- [x] **Kamera:** im Spiel darf jeder Kartenrand bis 40 % ins Bild rücken (`onWorld`, `EDGE`); der weiteste Zoom zeigt die ganze Karte
+      samt Platz für das HUD. Der helle Kartenumriss blendet nah heran aus, weil er gröber als die Küste ist.
+- [x] **Provinzen verbunden** (`provinces.ts` `groupIslets`, `joinPieces`): jedes Inselchen gehört zu einer Provinz, Inselgruppen bilden
+      eine, und Seewege verbinden alle Teile. Auf zwölf Karten im Browser geprüft: jede Provinz erreichbar, keine grauen Felder.
+- [x] **Regeln:** MIRV, Verkaufen, Hafen mit Anlaufzeit, Schiffe 0,25/0,3/0,2 (vorher 0,5/0,5/0,4), Handelsfahrt 40 + 1 je Zelle
+      (vorher 20 + 0,5). Echte Städte liegen mindestens 9 Zellen auseinander, 40 bis 160 je Karte. Die KI geht nur mit jeder vierten
+      Entscheidung gegen friedliche Stämme, verkauft Überzähliges und baut weniger Städte.
+- [x] **Klänge:** 31 Dateien (445 KB) für 23 Effekte, gerendert mit Python in Blender; Varianten, Stereo-Lage, Lautheit angeglichen.
+- [x] Geprüft: 336 Vitest-Tests; im Browser Sieg und Niederlage bei 1400, 2560 und 375 px, beide Tutorials (Feldzug bis zur
+      Diplomatie), Verkauf von Hafen und Kriegsschiff, MIRV von der Vorschau bis zum Einschlag, Landung auf einer Insel mit 82 Feldern (alle
+      gefallen), Kuba, Kartenränder der Welt, Ranglisten-Klick auf 5 Felder; je Spiel zwei Tabs mit gleichem Spielstand über Bau,
+      MIRV, Verkauf, Ende und Neustart, 0 Konsolenfehler. Nicht geprüft: Klang mit dem Ohr, echte Handys, Raster-Ebene ohne WebGL2
+      (dort ohne Frontlinien).
 
 Bekannte Grenzen: siehe `docs/TODO.md`.
 

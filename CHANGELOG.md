@@ -2,6 +2,36 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.13.0] – 2026-12-31 · Fatale MIRV, echter Siegesbildschirm, klare Fronten
+
+- **MIRV vernichtet ein Land:** Sie wird auf eine Nation gerichtet statt auf einen Punkt, erreicht jedes Ziel und lässt 24 bis
+  160 Sprengköpfe über das ganze Reich fallen. Rund 70 % des Landes brennt und ist verstrahlt, drei Viertel der Truppen sterben,
+  getroffene Gebäude sind weg. Sie kostet 5000 Gold, und jeder Start macht die nächste für alle um 2500 teurer. Auf der Karte
+  ist sie viel kleiner.
+- **Siegesbildschirm:** Bei Sieg oder Niederlage hält das Spiel an. Pokal, Konfetti, deine Zahlen und ein Diagramm zeigen, wie
+  sich das Land verteilt hat. Danach geht es ins Menü, in eine neue Partie oder weiter.
+- **Verkaufen:** Rechtsklick auf ein eigenes Gebäude oder Kriegsschiff, dann „Verkaufen“. Du bekommst die Hälfte des Werts zurück.
+- **Scharfe Fronten:** Grenzen und Frontlinien sind glatt und dünn, eigene Angriffe golden, gegnerische rot. Kleine Schilder
+  zeigen, wer mit wie vielen Truppen gegen wen kämpft. Namen und Truppenzahlen liegen immer über den Gebäuden.
+- **Überall Stämme:** Große Karten haben mehr davon, gleichmäßig verteilt, auch in Grönland. Sie sammeln mit der Zeit Gold, das
+  du beim Erobern bekommst. Die KI lässt sie jetzt länger in Ruhe.
+- **Riesige Karten laufen flüssiger:** Beim Verschieben und Zoomen schafft die Karte deutlich mehr Bilder pro Sekunde. Echte
+  Städte liegen weiter auseinander, sodass du sie alle bebauen kannst, und die KI baut weniger, aber gezielter.
+- **Kleine Inseln sind keine Arbeit mehr:** Winzige Inseln gehören zur Küste daneben, kleine Inseln fallen mit einer einzigen
+  Landung ganz.
+- **Schiffe fahren etwa halb so schnell**, dafür bringt eine Handelsfahrt doppelt so viel Gold. Ein neuer Hafen braucht
+  15 Sekunden, bis er einsatzbereit ist.
+- **Neue Klänge:** Alle Geräusche sind neu gebaut, kommen aus der Richtung des Geschehens und haben Varianten. Neu sind Töne
+  für MIRV, Würfel, Setzen, Ausbauen und Verkaufen.
+- **Rangliste findet jeden:** Ein Klick fliegt zum größten Gebiet der Nation, so nah wie möglich, und markiert es.
+- **Provinzen mit eigenem Tutorial und Vorschau:** Beide Spiele haben ein eigenes Tutorial. Die Vorbereitung von Provinzen
+  zeigt das echte Spielbrett statt der Hauptstädte.
+- **Behoben:**
+  - In Provinzen hatten manche Inseln und Inselgruppen keine Verbindung. Jetzt ist jede Provinz erreichbar.
+  - Inseln am Rand großer Karten lagen unter den Anzeigen oder waren abgeschnitten.
+  - Beim Heranzoomen lief ein grober, eckiger Umriss neben der Küste.
+  - Namen großer Reiche verdeckten sich gegenseitig.
+
 ## [1.12.1] – 2026-12-30 · Klare Spielwahl, ruhige Karte
 
 - **Erst wählen, dann einrichten:** Im Startmenü markierst du „Feldzug“ oder „Provinzen“, erst der Knopf darunter öffnet die

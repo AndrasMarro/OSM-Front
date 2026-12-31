@@ -66,16 +66,17 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
   Gelände kommt aus OSM: Wasser, Städte, Wälder, Gebirge, Autobahnen, Schienen, Eis.
 - **Eigene Nation:** Name, Herrscher, Farben, Flagge aus dem Designer und eine Doktrin mit kleinem Bonus.
 - **Gegner:** KI-Nationen, die Wirtschaft, Marine, Luftwaffe und Raketen einsetzen und verhandeln; dazu
-  viele kleine, friedliche Stämme, die Gold bringen, und einzelne starke Elite-Stämme. Vier Schwierigkeitsgrade von „Leicht“ bis „Unmöglich“.
+  viele kleine, friedliche Stämme, die Gold ansparen und bei der Eroberung abgeben, und einzelne starke Elite-Stämme. Vier Schwierigkeitsgrade von „Leicht“ bis „Unmöglich“.
 - **Sieben Gebäude, acht Einheiten:** Stadt, Fabrik, Bunker, Hafen, Fliegerhorst, Raketensilo, SAM-Stellung;
   Transporter, Kriegs- und Handelsschiffe, Jäger, Bomber, Fallschirmjäger, Raketen, Atomraketen.
 - **Diplomatie:** Nichtangriffspakt, Bündnis, Handel, Hilfslieferungen, Embargo – auch mit Stämmen.
-- **Gebäude-Stufen:** Ausbau bis Stufe 4, Fabriken versorgen ihr Umland, Silos mit Magazin, SAM mit Anlaufzeit.
+- **Gebäude-Stufen:** Ausbau bis Stufe 4, Fabriken versorgen ihr Umland, Silos mit Magazin, SAM und Hafen mit
+  Anlaufzeit. Gebäude und Kriegsschiffe lassen sich zum halben Wert verkaufen.
 - **Seehandel:** Häfen schicken Handelsschiffe von selbst; Kriegsschiffe kapern sie und steigen im Gefecht auf.
 - **Echte Grenzen und Städte:** Länderkarten enden an den echten Staatsgrenzen; eine Stadt auf einer echten
   Metropole übernimmt deren Namen und Bonus.
 - **Flaggen-Bibliothek:** über 300 echte Flaggen – alle Staaten der Welt, 61 Regionen und fast 50 historische Reiche.
-- **Tutorial:** ein geführtes erstes Spiel in sechs Schritten, direkt vom Startbildschirm.
+- **Tutorials:** je eines für Feldzug und Provinzen, in sechs Schritten, direkt vom Startbildschirm.
 - **Mehrspieler:** „Raum erstellen“, Code oder Link verschicken, losspielen – über den OSM-Front-Server auf
   Cloudflare, mit Peer-to-Peer (WebRTC) als Rückfall.
 - **Gegner nach Maß:** wie viele KI-Nationen und Stämme mitspielen, stellst du je Karte ein.
@@ -83,8 +84,8 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 - **Provinzen:** ein zweites, ruhigeres Spiel auf denselben Karten, als Brettspiel mit 3D-Figuren – Truppen auf Gebiete
   setzen, mit Würfeln angreifen, Großregionen für Verstärkung halten. Eigene Kachel im Startmenü, allein oder im Raum.
 - **Hausregeln:** Startgold, Einkommen, Bevölkerungswachstum; einzelne Gebäude und Waffen ausschalten.
-- **Drei Raketen:** billige Rakete, Wasserstoffbombe und MIRV mit 12 bis 24 Sprengköpfen über einer ganzen Nation –
-  getroffenes Land brennt und muss neu erobert werden.
+- **Drei Raketen:** billige Rakete, Wasserstoffbombe und MIRV mit 24 bis 160 Sprengköpfen über einer ganzen Nation –
+  getroffenes Land brennt und muss neu erobert werden. Jede MIRV macht die nächste für alle teurer.
 - **Flaggen-Designer:** Grundmuster, Auflage und Emblem in Ebenen – oder eine der über 300 Vorlagen.
 - **Konto (optional):** Anmeldung mit Google; Nation, Einstellungen und eigene Karten auf jedem Gerät, Statistik,
   Rangliste und Freunde.

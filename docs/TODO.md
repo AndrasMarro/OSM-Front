@@ -28,11 +28,13 @@ Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach den Arbeiten an 1.
 - [ ] **Spielmodi durch echte Partien abstimmen:** Provinzen-Größe, Verstärkung, Regionsbonus, Hauptstadt-Verteidigung.
 - [ ] **Führungsmächte abstimmen:** Startstärke 4 und +60 % Wachstum sind nur ohne Mitspieler gemessen; auf Karten mit
       Kolonien (Spanien, Frankreich) fällt das kleine Mutterland trotzdem zurück.
-- [ ] **MIRV-Balance:** Kosten 3500, 12–24 Sprengköpfe; die KI setzt ihn jetzt wirklich ein. In echten Partien prüfen.
+- [ ] **MIRV-Balance:** 5000 Gold + 2500 je Start, rund 70 % Land und 75 % Truppen. In echten Partien prüfen, ob der Aufpreis
+      reicht. Sehr schmale Länder verlieren weniger (4 Zellen breit: 54 %).
 - [ ] **Welt (echte Größen):** Balance und Leistung in echten Partien prüfen (1200 × 584 Zellen).
 - [ ] **Provinzen:** die KI verhandelt dort nicht. Provinzen ohne Stadt heißen nur „Provinz 13“, auf Mars und Mond alle.
-- [ ] **Stämme halten nicht lange:** auf Europa ohne Mitspieler hat die KI nach 5 Minuten 60 % der Stämme erobert, nach
-      7,5 Minuten fast alle. In echten Partien prüfen, ob sie sich mehr Zeit lassen soll.
+- [ ] **KI ist schwächer geworden:** ihre zehn stärksten Nationen haben nach 10 Minuten rund ein Drittel weniger Truppen-Obergrenze
+      (weniger Städte). Falls zu leicht: Wunschkurve für Städte in `ai.ts` anheben.
+- [ ] **Klänge anhören:** bisher nur nach Messwerten und Spektrogramm geprüft.
 - [ ] **Kleine Eroberungen:** ein Stamm mit 37 Feldern fiel mit einer Pause von 0,4 s (Ziel 0,3 s).
 - [ ] **Teams und Hauptstadt im Mehrspieler** mit echten Spielern testen (nur Provinzen mit zwei Tabs geprüft).
 - [ ] **Kriegsschiff-Routen mit mehreren Wegpunkten** und Befehle für mehrere Schiffe auf einmal (jetzt: ein
