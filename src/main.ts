@@ -203,7 +203,8 @@ function gamePadding(game: Game): { top: number; left: number; right: number; bo
   // Room at the bottom for the hotkey bar.
   if (!game.provinces) return { top: 20, left: 20, right: 20, bottom: 90 };
   if (innerWidth <= 720) return { top: game.rules.turns ? 300 : 180, left: 8, right: 8, bottom: 220 };
-  return { top: tutorial ? 270 : game.rules.turns ? 215 : 70, left: innerWidth >= 1200 ? 330 : 20, right: 20, bottom: 190 };
+  const [left, right] = innerWidth >= 1200 ? [330, 410] : [20, 20]; // the lists of regions and rulers
+  return { top: tutorial ? 270 : game.rules.turns ? 215 : 70, left, right, bottom: 190 };
 }
 /**
  * Keeps the camera on the world. In a game each world edge can be brought up to 40 % into the view. In the menu, along each axis the world covers everything visible, or - zoomed out
@@ -745,14 +746,13 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   limitZoom(pack, pack.zoom.max, true);
   if (tutorial || game.provinces) showStarts(map, []);
   else markGameStarts(s);
-  const narrow = innerWidth <= 720;
   map.fitBounds([west, south, east, north], { padding: gamePadding(game), duration: 0 });
 
   showMap();
   ui.busy = false;
   ui.board = !!game.provinces;
-  // On a phone the lists would cover half the board: folded there.
-  if (game.provinces) $<HTMLDetailsElement>('regions').open = $<HTMLDetailsElement>('ranking').open = !narrow;
+  // On a phone or tablet the lists would cover half the board: folded there.
+  if (game.provinces) $<HTMLDetailsElement>('regions').open = $<HTMLDetailsElement>('ranking').open = innerWidth >= 1200;
   showPreview(null);
   ui.menu = false;
   ui.progress = undefined;

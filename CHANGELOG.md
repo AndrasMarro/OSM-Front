@@ -21,7 +21,7 @@ Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abs
   hat sein Tutorial direkt an der Kachel, die Patch Notes stehen unten.
 - **Behoben:**
   - In der Pause ließen sich weiter Befehle geben. Jetzt steht das Spiel wirklich still.
-  - Beim Start in Provinzen lag ein Teil des Bretts unter den Anzeigen. Jetzt passt es ganz dazwischen.
+  - Beim Start in Provinzen lag ein Teil des Bretts unter den Anzeigen. Jetzt liegt es dazwischen.
 
 ## [1.13.1] – 2026-12-31 · Provinzen läuft flüssig
 
