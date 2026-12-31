@@ -2,6 +2,7 @@
   import { GAMES } from '../games';
   import { ui } from '../store.svelte';
   import Icon from './Icon.svelte';
+  import RoomPanel from './RoomPanel.svelte';
 
   /** The top of both setups: the way back, and which game this is - looking like the tile picked on the title. */
   const game = $derived(GAMES[ui.game]);
@@ -10,8 +11,8 @@
 <header>
   <div class="bar">
     <button type="button" class="ghost back" onclick={() => (ui.screen = 'title')}><Icon name="arrow_back" size="1.4em" /> Spiel wählen</button>
-    {#if ui.room}<span class="room">Raum {ui.room}</span>{/if}
   </div>
+  {#if ui.room}<RoomPanel compact />{/if}
   <div class="band {ui.game}">
     <img src={game.picture} alt="" width="600" height="440" />
     <div>
@@ -25,7 +26,6 @@
   .bar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
   }
   .back {
@@ -35,10 +35,6 @@
     min-height: 40px;
     margin-left: -8px;
     padding: 0 8px;
-  }
-  .room {
-    margin-left: auto;
-    color: var(--muted);
   }
   .band {
     display: flex;

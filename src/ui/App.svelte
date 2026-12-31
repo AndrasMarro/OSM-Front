@@ -1,6 +1,5 @@
 <script lang="ts">
   import AccountDialog from './components/AccountDialog.svelte';
-  import LobbyDialog from './components/LobbyDialog.svelte';
   import NationDialog from './components/NationDialog.svelte';
   import DiceTray from './components/DiceTray.svelte';
   import EndScreen from './components/EndScreen.svelte';
@@ -38,7 +37,6 @@
 {#if !ui.menu && ui.battle}{#key ui.battle.id}<DiceTray battle={ui.battle} />{/key}{/if}
 {#if ui.editor !== null}<MapEditor />{/if}
 <NationDialog />
-<LobbyDialog />
 <AccountDialog />
 <PatchNotesDialog />
 <!-- A later result is a new screen, not the old one with other words. -->
