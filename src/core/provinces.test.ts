@@ -18,6 +18,27 @@ const archipelago = (gap = 4) => (x: number, y: number) => {
 const pm = (g: ReturnType<typeof world>) => g.provinces!;
 
 describe('province map', () => {
+  it('shares nothing between two games on one terrain array, and a board from the cache equals a fresh one', () => {
+    const first = world(60, 40, archipelago(), 1, rules);
+    const { terrain } = first;
+    const play = (t: Uint8Array, name: string) => new Game(60, 40, t, { seed: 1, rules: { ...DEFAULT_RULES, ...rules }, cities: [{ cell: at(first, 52, 7), name, tier: 1 }] });
+    const a = play(terrain, 'Alpha');
+    const b = play(terrain, 'Beta');
+    const fresh = play(terrain.slice(), 'Beta');
+    expect(pm(b).cellProvince).toBe(pm(a).cellProvince);
+    expect(pm(fresh).cellProvince).not.toBe(pm(a).cellProvince);
+    expect(pm(b)).toEqual(pm(fresh));
+    expect(b.rng()).toBe(fresh.rng());
+
+    const island = pm(a).cellProvince[at(a, 52, 7)];
+    setProvinceOwner(a, pm(a).provinces[island], human(a, 10, 10).id);
+    pm(a).provinces[island].troops = 99;
+    pm(a).regions[0].name = 'Umbenannt';
+    expect(pm(a).provinces[island].name).toBe('Alpha');
+    expect(pm(b)).toEqual(pm(fresh));
+    // A later game starts clean, with its own city names.
+    expect(pm(play(terrain, 'Gamma')).provinces[island]).toMatchObject({ name: 'Gamma', owner: 0 });
+  });
   it('covers all land, and gives bigger islands a province of their own', () => {
     const g = world(60, 40, archipelago(), 1, rules);
     const { cellProvince: cp, provinces } = pm(g);

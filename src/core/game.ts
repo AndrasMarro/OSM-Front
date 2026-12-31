@@ -252,7 +252,8 @@ export class Game {
   nextId = 1;
   /** MIRVs anybody has launched in this game: each makes the next one dearer. */
   mirvsLaunched = 0;
-  readonly islands: Islands;
+  /** Null in provinces mode, which has no landings, islets or ships. */
+  readonly islands: Islands | null;
   /** Set when buildings changed; the derived economy is refreshed on the next tick. */
   dirty = false;
   /** Bounding box of the cells that changed since `takeChanges` was last called. */
@@ -291,8 +292,9 @@ export class Game {
         capSum += CAPACITY[terrain[i]];
       }
     this.landCells = land;
-    this.islands = new Islands(width, height, terrain);
-    seaMap(this); // flooded at load, not in the middle of a game
+    const cellWar = this.rules.mode !== 'provinces';
+    this.islands = cellWar ? new Islands(width, height, terrain) : null;
+    if (cellWar) seaMap(this); // flooded at load, not in the middle of a game
     this.capacityKnee = Math.max(MIN_CAPACITY_KNEE, Math.floor(capSum / 25));
     this.factions.push(this.blankFaction(0, { name: '', type: 'AI_TRIBE' }, 0));
     this.factions[0].alive = false;
@@ -563,7 +565,7 @@ export class Game {
     this.take(cell, attackerId, target);
     this.beachheads.push({ owner: attackerId, cell, until: this.tick + BEACHHEAD_TICKS });
     // A small island of free or tribal ground falls in one go; what is left of the troops goes home.
-    if ((!prey || peaceful(prey)) && this.islands.isSmall(cell)) {
+    if ((!prey || peaceful(prey)) && this.islands?.isSmall(cell)) {
       this.overrun(cell, attackerId, target, troops - cost);
       return true;
     }
@@ -638,7 +640,7 @@ export class Game {
     const second = this.tick % TICKS_PER_SECOND === 0;
     if (this.rules.mode === 'teams') this.assignTeams();
     if (this.provinces && this.tick > 0) reinforce(this);
-    if (second && !this.provinces) this.islands.follow(this);
+    if (second) this.islands?.follow(this);
     if (second) this.refreshNeighbors();
     if (second || this.dirty) refreshEconomy(this);
     if (this.tick % (10 * TICKS_PER_SECOND) === 0) this.diplo.drift(this);
@@ -1086,7 +1088,7 @@ export class Game {
       for (const cell of bucket) {
         // Stale entries: the cell changed hands, or we lost the cells next to it.
         if (!this.isTarget(cell, atk.target) || !this.touches(cell, atk.attacker)) continue;
-        if (strict && !this.islands.isSmall(cell) && !this.backed(cell, atk.attacker)) {
+        if (strict && !this.islands?.isSmall(cell) && !this.backed(cell, atk.attacker)) {
           // Not yet: it comes up again once its neighbours have fallen.
           atk.buckets[(slot + 2) % RING].push(cell);
           atk.pending++;

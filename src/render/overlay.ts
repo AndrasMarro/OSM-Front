@@ -565,7 +565,7 @@ const FREE_STROKE = 'rgb(255 255 255 / 40%)';
 function islesOf(game: Game): Isle[] {
   let list = isles.get(game);
   if (!list) {
-    const anchors = new Map(game.islands.islets.flatMap((i) => i.cells.map((c) => [c, i.anchor] as const)));
+    const anchors = new Map((game.islands?.islets ?? []).flatMap((i) => i.cells.map((c) => [c, i.anchor] as const)));
     list = landMasses(game.terrain, game.width, game.height)
       .filter((m) => m.length < SMALL_ISLAND)
       .map((m) => {

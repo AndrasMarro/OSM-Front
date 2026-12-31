@@ -776,10 +776,15 @@ function showPreview(chosen: MapPackDefinition | null): void {
   if (!pack) return;
   previewTimer = window.setTimeout(async () => {
     try {
+      // Between the heavy steps the browser gets to paint and to handle input.
+      const breathe = () => new Promise((r) => setTimeout(r));
       const terrain = await terrainFor(pack);
+      await breathe();
       if (key !== previewKey) return; // another map, or no setup any more
       const proj = new GridProjection(pack.bbox, pack.grid.width);
       const board = createGame({ ...pack, opponents: { nations: 0, tribes: 0 }, rules: ruleFields({ ...defaultRules(), mode: 'provinces' }) }, proj, terrain, 0);
+      await breathe();
+      if (key !== previewKey) return;
       const [west, south, east, north] = pack.bbox;
       map.addSource(PREVIEW, { type: 'canvas', canvas: previewCanvas(board), animate: false, coordinates: [[west, north], [east, north], [east, south], [west, south]] });
       // Below the place names and the nations' start marks.
