@@ -1,11 +1,11 @@
-import { build, upgrade, type OrderResult } from './buildings';
+import { build, sell, upgrade, type OrderResult } from './buildings';
 import type { Treaty } from './diplomacy';
 import type { Game } from './game';
 import { place, shift, strike } from './provinces';
-import { launch, moveWarship, recall } from './units';
+import { launch, moveWarship, recall, sellUnit } from './units';
 
 /** Commands that make no sense in provinces mode (no cell wars, buildings, units or troop gifts); the province commands make none elsewhere. */
-const CELL_WAR: readonly string[] = ['attack', 'build', 'upgrade', 'launch', 'recall', 'moveWarship', 'rally', 'aid'];
+const CELL_WAR: readonly string[] = ['attack', 'build', 'upgrade', 'launch', 'recall', 'moveWarship', 'rally', 'aid', 'sell', 'sellUnit'];
 const PROVINCE_WAR: readonly string[] = ['place', 'strike', 'shift'];
 
 /**
@@ -20,6 +20,10 @@ export type Command =
   | { type: 'build'; def: string; cell: number }
   /** Raises the faction's building on this cell one level. */
   | { type: 'upgrade'; cell: number }
+  /** Sells the faction's building on this cell. */
+  | { type: 'sell'; cell: number }
+  /** Sells one of the faction's warships (unit id). */
+  | { type: 'sellUnit'; unit: number }
   | { type: 'launch'; unit: string; cell: number; percent: number }
   /** Sends one of the faction's warships (unit id) back along a sea route to its nearest own port. */
   | { type: 'recall'; unit: number }
@@ -69,6 +73,12 @@ export function execute(g: Game, factionId: number, cmd: Command): CommandResult
     case 'upgrade':
       if (!int(cmd.cell, 0, lastCell)) return 'refused';
       return upgrade(g, factionId, cmd.cell);
+    case 'sell':
+      if (!int(cmd.cell, 0, lastCell)) return 'refused';
+      return sell(g, factionId, cmd.cell);
+    case 'sellUnit':
+      if (!int(cmd.unit, 0, Number.MAX_SAFE_INTEGER)) return 'refused';
+      return sellUnit(g, factionId, cmd.unit);
     case 'launch':
       if (typeof cmd.unit !== 'string' || !int(cmd.cell, 0, lastCell) || !int(cmd.percent, 0, 100)) return 'refused';
       return launch(g, factionId, cmd.unit, cmd.cell, cmd.percent);

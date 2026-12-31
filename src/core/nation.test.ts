@@ -4,7 +4,7 @@ import { execute } from './commands';
 import { RALLY_RADIUS, type Game } from './game';
 import { DEFAULT_NATION, doctrineRegistry, sanitizeNation } from './nation';
 import { Terrain } from './terrain';
-import { at, run, world } from './testkit';
+import { at, run, world, buildPort } from './testkit';
 import { launch, unitCost, unitRegistry } from './units';
 
 /** A player nation with the given doctrine, rich enough to build anything. */
@@ -83,8 +83,8 @@ describe('doctrines', () => {
     for (const u of unitRegistry.list()) expect(unitCost(g, sailor.id, u), u.id).toBe(u.domain === 'sea' ? u.cost * 0.8 : u.cost);
 
     sailor.gold = farmer.gold = 1000;
-    expect(build(g, sailor.id, 'Port', at(g, 25, 8))).toBe('ok');
-    expect(build(g, farmer.id, 'Port', at(g, 25, 22))).toBe('ok');
+    expect(buildPort(g, sailor.id, at(g, 25, 8))).toBe('ok');
+    expect(buildPort(g, farmer.id, at(g, 25, 22))).toBe('ok');
     expect([sailor.gold, farmer.gold]).toEqual([640, 550]);
     expect(launch(g, sailor.id, 'Warship', at(g, 40, 8))).toBe('ok');
     expect(launch(g, farmer.id, 'Warship', at(g, 40, 22))).toBe('ok');

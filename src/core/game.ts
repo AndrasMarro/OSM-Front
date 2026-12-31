@@ -1,12 +1,13 @@
 import { decide } from './ai';
 import { refreshEconomy, type Building } from './buildings';
 import { Diplomacy, TRAITOR_DEFENSE_PCT } from './diplomacy';
-import { loot, peaceful, rulesOf, type Faction, type FactionSpec } from './faction';
+import { loot, peaceful, rulesOf, TRIBE_HOARD, type Faction, type FactionSpec } from './faction';
+import { Islands } from './islands';
 import { type Bonus, bonusOf } from './nation';
 import { mulberry32 } from './rng';
 import { CAPACITY, CONQUER_DELAY, DEFENSE_PCT, isLand, Terrain } from './terrain';
 import { buildProvinces, freeProvinceNear, reinforce, roundTicksLeft, setProvinceOwner, START_RESERVE, START_TROOPS, syncTroops, type ProvinceMap, type Throw } from './provinces';
-import { stepUnits, type Unit } from './units';
+import { seaMap, stepUnits, type Unit } from './units';
 
 export const TICKS_PER_SECOND = 10;
 /** Owner id of unowned cells. Also the "target" of an expansion into free land. */
@@ -249,6 +250,9 @@ export class Game {
   events: GameEvent[] = [];
   /** Ids for buildings and units. */
   nextId = 1;
+  /** MIRVs anybody has launched in this game: each makes the next one dearer. */
+  mirvsLaunched = 0;
+  readonly islands: Islands;
   /** Set when buildings changed; the derived economy is refreshed on the next tick. */
   dirty = false;
   /** Bounding box of the cells that changed since `takeChanges` was last called. */
@@ -287,6 +291,8 @@ export class Game {
         capSum += CAPACITY[terrain[i]];
       }
     this.landCells = land;
+    this.islands = new Islands(width, height, terrain);
+    seaMap(this); // flooded at load, not in the middle of a game
     this.capacityKnee = Math.max(MIN_CAPACITY_KNEE, Math.floor(capSum / 25));
     this.factions.push(this.blankFaction(0, { name: '', type: 'AI_TRIBE' }, 0));
     this.factions[0].alive = false;
@@ -553,8 +559,14 @@ export class Game {
       return false;
     }
     this.diplo.hostile(this, attackerId, target);
+    const prey = target === NEUTRAL ? null : this.factions[target];
     this.take(cell, attackerId, target);
     this.beachheads.push({ owner: attackerId, cell, until: this.tick + BEACHHEAD_TICKS });
+    // A small island of free or tribal ground falls in one go; what is left of the troops goes home.
+    if ((!prey || peaceful(prey)) && this.islands.isSmall(cell)) {
+      this.overrun(cell, attackerId, target, troops - cost);
+      return true;
+    }
     let atk = this.attacks.find((a) => a.attacker === attackerId && a.target === target);
     if (!atk) {
       atk = { attacker: attackerId, target, troops: 0, buckets: Array.from({ length: RING }, () => []), pending: 0, held: false, idle: 0, short: false };
@@ -567,6 +579,23 @@ export class Game {
       if (this.isTarget(n, target)) this.enqueue(front, n);
     });
     return true;
+  }
+
+  /** Spreads from `cell` over `target`'s cells as long as `troops` pay, at half the usual price per cell. */
+  private overrun(cell: number, attacker: number, target: number, troops: number): void {
+    const att = this.factions[attacker];
+    const queue = [cell];
+    for (let i = 0; i < queue.length; i++) {
+      this.eachNeighbor(queue[i], (n) => {
+        if (!this.isTarget(n, target)) return;
+        const cost = this.cost(n, target, att.troops + troops) / 2;
+        if (troops < cost) return;
+        troops -= cost;
+        this.take(n, attacker, target);
+        queue.push(n);
+      });
+    }
+    att.troops += troops;
   }
 
   /** Ends the attacks two factions run against each other; the troops go home. */
@@ -609,6 +638,7 @@ export class Game {
     const second = this.tick % TICKS_PER_SECOND === 0;
     if (this.rules.mode === 'teams') this.assignTeams();
     if (this.provinces && this.tick > 0) reinforce(this);
+    if (second && !this.provinces) this.islands.follow(this);
     if (second) this.refreshNeighbors();
     if (second || this.dirty) refreshEconomy(this);
     if (this.tick % (10 * TICKS_PER_SECOND) === 0) this.diplo.drift(this);
@@ -618,7 +648,10 @@ export class Game {
     for (let i = 1; i < this.factions.length; i++) {
       const f = this.factions[i];
       if (!f.alive) continue;
-      f.gold += ((f.type === 'HUMAN_NATION' ? f.income : (f.income * this.level.aiIncomePct) / 100) * this.rules.incomePct) / 100;
+      const earned = ((f.type === 'HUMAN_NATION' ? f.income : (f.income * this.level.aiIncomePct) / 100) * this.rules.incomePct) / 100;
+      // A peaceful tribe only saves, and only up to its hoard.
+      if (!peaceful(f)) f.gold += earned;
+      else if (f.gold < TRIBE_HOARD) f.gold = Math.min(TRIBE_HOARD, f.gold + earned);
       // Provinces mode: troops live in the provinces and only grow with the round.
       if (this.provinces) {
         if (f.type !== 'HUMAN_NATION' && (this.tick + f.id * 3) % (2 * TICKS_PER_SECOND) === 0) decide(this, f);
@@ -850,13 +883,19 @@ export class Game {
   /** Queues every target cell that borders the attacker. */
   private seedFront(atk: Attack, att: Faction): void {
     // ponytail: scans the attacker's grow-only bounding box; keep a per-faction border set if this shows up in profiles.
+    const { owner, terrain, width: w } = this;
+    const { attacker, target } = atk;
+    const seed = (n: number) => {
+      if (isLand(terrain[n])) this.enqueue(atk, n, true);
+    };
     for (let y = att.minY; y <= att.maxY; y++) {
       for (let x = att.minX; x <= att.maxX; x++) {
-        const cell = y * this.width + x;
-        if (this.owner[cell] !== atk.attacker) continue;
-        this.eachNeighbor(cell, (n) => {
-          if (this.isTarget(n, atk.target)) this.enqueue(atk, n, true);
-        });
+        const cell = y * w + x;
+        if (owner[cell] !== attacker) continue;
+        if (x > 0 && owner[cell - 1] === target) seed(cell - 1);
+        if (x < w - 1 && owner[cell + 1] === target) seed(cell + 1);
+        if (cell >= w && owner[cell - w] === target) seed(cell - w);
+        if (cell < owner.length - w && owner[cell + w] === target) seed(cell + w);
       }
     }
   }
@@ -958,9 +997,14 @@ export class Game {
     const { cell: perCell, prize } = loot(loser);
     const conqueror = this.factions[to];
     conqueror.gold += (perCell * this.rules.incomePct) / 100;
+    // A peaceful tribe's hoard goes cell by cell, the rest of it with the last one.
+    const share = peaceful(loser) ? loser.gold / (loser.cells + 1) : 0;
+    loser.gold -= share;
+    conqueror.gold += share;
     if (loser.cells > 0) return;
-    const gold = (prize * this.rules.incomePct) / 100;
-    conqueror.gold += gold;
+    const prized = (prize * this.rules.incomePct) / 100;
+    conqueror.gold += prized;
+    const gold = prized + share;
     this.emit('conquest', cell, 0, { owner: to, loser: from, gold });
     this.buryIfGone(from);
   }
@@ -1042,7 +1086,7 @@ export class Game {
       for (const cell of bucket) {
         // Stale entries: the cell changed hands, or we lost the cells next to it.
         if (!this.isTarget(cell, atk.target) || !this.touches(cell, atk.attacker)) continue;
-        if (strict && !this.backed(cell, atk.attacker)) {
+        if (strict && !this.islands.isSmall(cell) && !this.backed(cell, atk.attacker)) {
           // Not yet: it comes up again once its neighbours have fallen.
           atk.buckets[(slot + 2) % RING].push(cell);
           atk.pending++;
@@ -1145,13 +1189,14 @@ export class Game {
       f.bordersNeutral = false;
     }
     const seen = new Set<number>();
+    let last = -1;
+    /** A border between two different owners. */
     const pair = (c1: number, c2: number) => {
       const a = owner[c1];
       const b = owner[c2];
-      if (a === b) return;
       if (a && b) {
         const key = a < b ? a * 65536 + b : b * 65536 + a;
-        if (!seen.has(key)) {
+        if (key !== last && !seen.has((last = key))) {
           seen.add(key);
           factions[a].neighbors.push(b);
           factions[b].neighbors.push(a);
@@ -1162,11 +1207,12 @@ export class Game {
         factions[b].bordersNeutral = true;
       }
     };
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const c = y * w + x;
-        if (x < w - 1) pair(c, c + 1);
-        if (y < h - 1) pair(c, c + w);
+    for (let row = 0, end = w * h; row < end; row += w) {
+      const below = row + w < end;
+      for (let c = row, stop = row + w; c < stop; c++) {
+        const o = owner[c];
+        if (c + 1 < stop && owner[c + 1] !== o) pair(c, c + 1);
+        if (below && owner[c + w] !== o) pair(c, c + w);
       }
     }
   }

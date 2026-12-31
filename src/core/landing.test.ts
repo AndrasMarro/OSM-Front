@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { build } from './buildings';
 import { Terrain } from './terrain';
-import { at, human, run, world } from './testkit';
+import { at, human, run, world, buildPort } from './testkit';
 import { launch } from './units';
 
 const { WATER, PLAINS } = Terrain;
@@ -18,7 +18,7 @@ describe('landings on enemy land', () => {
     const a = human(g, 24, 15, 'A');
     const b = human(g, 55, 15, 'B');
     for (let y = 0; y < 30; y++) for (let x = 50; x < 80; x++) g.setOwner(at(g, x, y), b.id); // the whole far coast is B's
-    build(g, a.id, 'Port', at(g, 29, 15));
+    buildPort(g, a.id, at(g, 29, 15));
     a.troops = 10_000;
     b.troops = 20_000;
     expect(launch(g, a.id, 'TransportShip', at(g, 50, 15), 100)).toBe('ok');
@@ -47,7 +47,7 @@ describe('landings on enemy land', () => {
     const b = human(g, 70, 15, 'B');
     for (const [x, y] of [[50, 14], [51, 14], [50, 15], [51, 15]]) g.setOwner(at(g, x, y), b.id);
     b.troops = 10;
-    build(g, a.id, 'Port', at(g, 29, 15));
+    buildPort(g, a.id, at(g, 29, 15));
     a.troops = 10_000;
     expect(launch(g, a.id, 'TransportShip', at(g, 50, 15), 100)).toBe('ok');
     run(g, 400);

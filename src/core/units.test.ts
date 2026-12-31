@@ -3,8 +3,8 @@ import { decide } from './ai';
 import { build, upgrade } from './buildings';
 import { Game, NEUTRAL } from './game';
 import { Terrain } from './terrain';
-import { at, human, run, world } from './testkit';
-import { FALLOUT_TICKS, launch, MIRV_SPLIT, mirvWarheads, unitRegistry } from './units';
+import { at, human, run, world, buildPort } from './testkit';
+import { FALLOUT_TICKS, launch, MIRV_SPLIT, mirvWarheads, MIRV_SURCHARGE, unitCost, unitRegistry } from './units';
 
 const { WATER, PLAINS } = Terrain;
 
@@ -13,7 +13,7 @@ function strait(withB = true) {
   const g = world(80, 30, (x) => (x >= 30 && x < 50 ? WATER : PLAINS));
   const a = human(g, 24, 15, 'A');
   const b = withB ? human(g, 55, 15, 'B') : null;
-  expect(build(g, a.id, 'Port', at(g, 29, 15))).toBe('ok');
+  expect(buildPort(g, a.id, at(g, 29, 15))).toBe('ok');
   return { g, a, b: b! };
 }
 
@@ -59,7 +59,7 @@ describe('navy', () => {
     const g = world(80, 30, (x) => (x >= 30 && x < 50 ? WATER : PLAINS));
     const a = human(g, 24, 15, 'A');
     expect(launch(g, a.id, 'TransportShip', at(g, 50, 15), 50)).toBe('base');
-    build(g, a.id, 'Port', at(g, 29, 15));
+    buildPort(g, a.id, at(g, 29, 15));
     a.gold = 10;
     expect(launch(g, a.id, 'TransportShip', at(g, 50, 15), 50)).toBe('gold');
     a.gold = 1000;
@@ -73,7 +73,7 @@ describe('navy', () => {
 
   it('lets a warship sink an invasion fleet', () => {
     const { g, a, b } = strait();
-    build(g, b.id, 'Port', at(g, 50, 15));
+    buildPort(g, b.id, at(g, 50, 15));
     expect(launch(g, b.id, 'Warship', at(g, 44, 15))).toBe('ok');
     run(g, 20);
     const cells = b.cells;
@@ -92,7 +92,7 @@ describe('navy', () => {
 
   it('sends trade ships from the ports on their own, pays both ends and stops at war', () => {
     const { g, a, b } = strait();
-    build(g, b.id, 'Port', at(g, 50, 15));
+    buildPort(g, b.id, at(g, 50, 15));
     expect(launch(g, a.id, 'TradeShip', at(g, 29, 15))).toBe('target'); // not for sale
     const gold = [a.gold, b.gold];
     const income = [0, 0];
@@ -217,13 +217,14 @@ describe('air force and missiles', () => {
   }
 
   it('sizes the MIRV salvo by the nation', () => {
-    expect([0, 399, 400, 2000, 4800, 100_000].map(mirvWarheads)).toEqual([12, 12, 13, 17, 24, 24]);
+    expect([0, 1200, 1201, 2000, 4800, 100_000].map(mirvWarheads)).toEqual([24, 24, 25, 40, 96, 160]);
   });
 
-  it('separates a MIRV on the approach into warheads on the aimed nation, buildings included', () => {
+  it('separates a MIRV on the approach into warheads over all of the aimed nation', () => {
     const { g, a, b } = mirv();
     b.gold = 100_000;
     const cities = [[130, 10], [170, 10], [130, 50], [170, 50], [150, 20]].map(([x, y]) => (expect(build(g, b.id, 'City', at(g, x, y))).toBe('ok'), at(g, x, y)));
+    for (let y = 2; y < 8; y++) for (let x = 190; x < 196; x++) g.setOwner(at(g, x, y), b.id); // a far-off possession
     expect(launch(g, a.id, 'MIRV', at(g, 80, 30))).toBe('target'); // free land is no target
     expect(launch(g, a.id, 'MIRV', at(g, 150, 30))).toBe('ok');
     const cells = b.cells;
@@ -237,37 +238,51 @@ describe('air force and missiles', () => {
       expect(w.from % g.width).toBeLessThan(120); // still short of the border
       expect(g.owner[w.to]).toBe(b.id);
       expect(w.steps).toBeGreaterThanOrEqual(15);
-      expect(w.steps).toBeLessThanOrEqual(50);
+      expect(w.steps).toBeLessThanOrEqual(60);
     }
     expect(new Set(warheads.map((w) => w.to)).size).toBe(count);
-    expect(cities.filter((c) => warheads.some((w) => w.to === c))).toHaveLength(5);
-    run(g, 60);
-    expect(warheadsOf(g)).toHaveLength(0);
-    // Strong but not deadly: a good part of the army and of the land, and the nation lives.
-    expect(cells - b.cells).toBeGreaterThan(250);
-    expect(b.cells).toBeGreaterThan(cells * 0.6);
-    expect(b.alive).toBe(true);
-  });
-
-  it('costs a nation 15 to 25 percent of its troops per full salvo', () => {
-    // The blast alone, without growth: the share each warhead takes, compounded.
-    const pct = unitRegistry.get('Warhead')!.blast!.troopsPct;
-    for (const cells of [800, 2000, 6000]) {
-      const lost = 1 - (1 - pct / 100) ** mirvWarheads(cells);
-      expect(lost).toBeGreaterThan(0.14);
-      expect(lost).toBeLessThanOrEqual(0.25);
+    expect(warheads.some((w) => w.to % g.width >= 190)).toBe(true);
+    let nukes = 0;
+    for (let t = 0; t < 70; t++) {
+      g.step();
+      nukes += g.events.filter((e) => e.type === 'nuke').length;
     }
+    expect(warheadsOf(g)).toHaveLength(0);
+    expect(nukes).toBe(0); // every impact is an 'explosion' to see and hear
+    // Fatal: most of the land and the army, every building hit is gone.
+    expect(1 - b.cells / cells).toBeGreaterThan(0.6);
+    expect(1 - b.cells / cells).toBeLessThan(0.85);
+    expect(cities.filter((c) => g.scorched[c] === 1 && g.buildingAt.has(c))).toHaveLength(0);
   });
 
-  it('takes a good part of the army, compared with the same game in peace', () => {
+  it('gives the same strike wherever in the nation it is aimed', () => {
+    const targets = (x: number, y: number) => {
+      const { g, a } = mirv();
+      expect(launch(g, a.id, 'MIRV', at(g, x, y))).toBe('ok');
+      return g.units[0].to;
+    };
+    expect(targets(121, 6)).toBe(targets(178, 53));
+  });
+
+  it('kills about three quarters of the army, compared with the same game in peace', () => {
     const troops = (fire: boolean) => {
       const { g, a, b } = mirv();
       if (fire) expect(launch(g, a.id, 'MIRV', at(g, 150, 30))).toBe('ok');
       run(g, 100);
       return b.troops;
     };
-    expect(troops(true) / troops(false)).toBeLessThan(0.9);
-    expect(troops(true) / troops(false)).toBeGreaterThan(0.7);
+    expect(troops(true) / troops(false)).toBeLessThan(0.45);
+    expect(troops(true) / troops(false)).toBeGreaterThan(0.15);
+  });
+
+  it('gets dearer for everybody with every launch, but not with a refused one', () => {
+    const { g, a, b } = mirv();
+    const def = unitRegistry.get('MIRV')!;
+    expect(launch(g, a.id, 'MIRV', at(g, 80, 30))).toBe('target');
+    expect(unitCost(g, b.id, def)).toBe(5000);
+    expect(launch(g, a.id, 'MIRV', at(g, 150, 30))).toBe('ok');
+    expect(unitCost(g, b.id, def)).toBe(5000 + MIRV_SURCHARGE);
+    expect(g.mirvsLaunched).toBe(1);
   });
 
   it('lets SAM sites pick off some warheads', () => {

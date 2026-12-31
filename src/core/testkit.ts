@@ -1,3 +1,4 @@
+import { build, type OrderResult } from './buildings';
 import type { Faction } from './faction';
 import { DEFAULT_RULES, Game, type Rules } from './game';
 import { Terrain } from './terrain';
@@ -21,4 +22,11 @@ export function human(g: Game, x: number, y: number, name = 'Mensch'): Faction {
   const f = g.addFaction({ name, type: 'HUMAN_NATION' }, at(g, x, y))!;
   f.gold = 100_000;
   return f;
+}
+
+/** Puts up a port that is already set up (`def.arming`). */
+export function buildPort(g: Game, factionId: number, cell: number): OrderResult {
+  const result = build(g, factionId, 'Port', cell);
+  if (result === 'ok') g.buildingAt.get(cell)!.armedAt = 0;
+  return result;
 }

@@ -1,9 +1,9 @@
-import { build, buildingRegistry, MAX_LEVEL, price, upgrade, upgradeCost, type OrderResult } from './buildings';
+import { build, buildingRegistry, MAX_LEVEL, price, sell, upgrade, upgradeCost, type OrderResult } from './buildings';
 import { peaceful, rulesOf, type Faction } from './faction';
 import { NEUTRAL, type Game } from './game';
 import { hostileTo, place, shift, strike, type Province } from './provinces';
 import { isLand } from './terrain';
-import { launch, seaRoute, unitCost, unitRegistry } from './units';
+import { eachAdjacentWater, launch, seaMap, seaRoute, unitCost, unitRegistry } from './units';
 
 /**
  * One AI decision for an AI nation or tribe. Deterministic: reads only game
@@ -60,6 +60,10 @@ function fight(g: Game, f: Faction): void {
     g.attack(f.id, NEUTRAL, tribe ? 15 : 30);
     return;
   }
+  // Peaceful tribes are not all eaten at once: only one decision in four goes against one.
+  let bold: boolean | undefined;
+  const spared = (n: Faction) => peaceful(n) && !(bold ??= g.rng() < RAID_CHANCE);
+
   // No free land left to take: a bordering peaceful tribe without a treaty is loot, ahead of any war.
   if (!tribe) {
     let loot: Faction | undefined;
@@ -69,7 +73,7 @@ function fight(g: Game, f: Faction): void {
       const status = g.diplo.status(g, f.id, id);
       if (status !== 'Alliance' && status !== 'NonAggressionPact' && (!loot || n.troops < loot.troops)) loot = n;
     }
-    if (loot && f.troops * 10 > loot.troops * 12) {
+    if (loot && f.troops * 10 > loot.troops * 12 && !spared(loot)) {
       g.attack(f.id, loot.id, 30);
       return;
     }
@@ -82,7 +86,7 @@ function fight(g: Game, f: Faction): void {
   const weight = (n: Faction) => (n.capital >= 0 && g.nearest(n.capital, CAPITAL_REACH, (c) => g.owner[c] === f.id) >= 0 ? n.troops / 2 : n.troops);
   for (const id of f.neighbors) {
     const n = g.factions[id];
-    if (!n.alive) continue;
+    if (!n.alive || spared(n)) continue;
     const status = g.diplo.status(g, f.id, id);
     if (status === 'War') {
       if (!foe || n.troops < foe.troops) foe = n;
@@ -103,6 +107,8 @@ function fight(g: Game, f: Faction): void {
   if (f.troops * 10 > prey.troops * 12) g.attack(f.id, prey.id, 50);
 }
 
+/** Chance that an AI decision may go against a peaceful tribe. */
+const RAID_CHANCE = 0.25;
 /** Cells from our land within which an enemy capital tempts the AI. */
 const CAPITAL_REACH = 10;
 
@@ -196,7 +202,21 @@ function develop(g: Game, f: Faction): void {
     return;
   }
   const arms = g.level.armsPct / 100;
-  const wanted = NATION_WISHES.filter(([id, first, every]) => !g.rules.disabled.includes(id) && f.cells >= first * arms && count(id) <= (f.cells - first * arms) / (every * arms));
+  // How many of a kind the land calls for: one per `every` cells, but beyond 6 only slowly more.
+  const wish = (first: number, every: number) => {
+    if (f.cells < first * arms) return 0;
+    const n = Math.floor((f.cells - first * arms) / (every * arms)) + 1;
+    return n <= 6 ? n : Math.floor(6 + 1.5 * Math.sqrt(n - 6));
+  };
+  // Clearly too many of a kind (conquered ones): the lowest of them goes.
+  for (const [id, first, every] of NATION_WISHES) {
+    if (count(id) <= 1.25 * wish(first, every) + 2) continue;
+    let low: (typeof g.buildings)[number] | undefined;
+    for (const b of g.buildings) if (b.owner === f.id && b.def.id === id && (!low || b.level < low.level)) low = b;
+    sell(g, f.id, low!.cell);
+    return;
+  }
+  const wanted = NATION_WISHES.filter(([id, first, every]) => !g.rules.disabled.includes(id) && count(id) < wish(first, every));
   // A big nation first gets what it has none of. Walked top-down alone, the list never gets past the cities
   // of a growing empire, and nobody has an air force, missiles or air defence.
   const missing = ([id]: (typeof NATION_WISHES)[number]) => f.cells >= BIG_NATION && count(id) === 0;
@@ -204,10 +224,10 @@ function develop(g: Game, f: Faction): void {
     const result = site(g, f, id);
     if (result === 'ok' || result === 'gold') return; // built it, or saving up for it
   }
-  // Nothing left to build for now: the cheapest upgrade, once the treasury holds three times its price.
+  // Nothing left to build for now: the cheapest upgrade, once the treasury holds half again its price.
   let best: (typeof g.buildings)[number] | undefined;
   for (const b of g.buildings) if (b.owner === f.id && b.level < MAX_LEVEL && (!best || upgradeCost(b) < upgradeCost(best))) best = b;
-  if (best && f.gold >= upgradeCost(best) * 3) upgrade(g, f.id, best.cell);
+  if (best && f.gold >= upgradeCost(best) * 1.5) upgrade(g, f.id, best.cell);
 }
 
 /** Builds on a random own cell; coastal buildings walk from there to the shore first. */
@@ -307,11 +327,15 @@ function navy(g: Game, f: Faction, enemy: Faction | undefined): void {
     return;
   }
 
+  // New ports are still being set up.
+  const open = ports.filter((p) => p.armedAt <= g.tick);
+  if (open.length === 0) return;
+
   // Warships: a couple in peacetime, more in war; they patrol around their port.
   const want = Math.min(enemy ? 4 : 3, Math.ceil(ports.length / 2) + (enemy ? 1 : 0));
   const warship = unitRegistry.get('Warship')!;
   if (count('Warship') < want && f.gold >= unitCost(g, f.id, warship) + (enemy ? 0 : 300)) {
-    const port = ports[Math.floor(g.rng() * ports.length)];
+    const port = open[Math.floor(g.rng() * open.length)];
     const x = Math.floor(g.rng() * 13) - 6;
     const y = Math.floor(g.rng() * 13) - 6;
     const spot = port.cell + y * g.width + x;
@@ -327,7 +351,30 @@ function navy(g: Game, f: Faction, enemy: Faction | undefined): void {
   let weakest = Infinity;
   let seen = 0;
   const peace = (o: number) => o === f.id || g.diplo.status(g, f.id, o) === 'Alliance' || g.diplo.status(g, f.id, o) === 'NonAggressionPact';
-  for (const port of ports.slice(0, MAX_PORTS_SEARCHED)) {
+  // Per owner of a shore: its troops if we would land there, else -1. Asked once, the search passes thousands of cells.
+  const victims = new Map<number, number>();
+  const victim = (o: number): number => {
+    let troops = victims.get(o);
+    if (troops !== undefined) return troops;
+    const v = g.factions[o];
+    const spare =
+      peace(o) ||
+      !v.alive ||
+      (v.type === 'HUMAN_NATION' && g.tick < g.level.peaceTicks) ||
+      (landTarget && o !== enemy?.id) ||
+      // Attack only a victim we clearly outweigh, unless it is the war enemy.
+      (o !== enemy?.id && f.troops * 10 <= v.troops * 12);
+    victims.set(o, (troops = spare ? -1 : v.troops));
+    return troops;
+  };
+  const seas = seaMap(g);
+  // Seas one port has already searched from end to end without finding anybody: the next need not search them again.
+  const empty = new Set<number>();
+  for (const port of open.slice(0, MAX_PORTS_SEARCHED)) {
+    const here = new Set<number>();
+    eachAdjacentWater(g, port.cell, (n) => here.add(seas.of[n]));
+    if ([...here].every((s) => empty.has(s))) continue;
+    const before = seen;
     // ponytail: launch() searches the same route again. Hand the path over if the navy ever shows up in profiles.
     seaRoute(g, port.cell, transport.range, (water) => {
       seen++;
@@ -341,20 +388,23 @@ function navy(g: Game, f: Faction, enemy: Faction | undefined): void {
           }
           return;
         }
-        if (peace(o) || weakest < 0) return;
-        const v = g.factions[o];
-        if (!v.alive || (v.type === 'HUMAN_NATION' && g.tick < g.level.peaceTicks)) return;
-        if (landTarget && o !== enemy?.id) return;
-        // Attack only a victim we clearly outweigh, unless it is the war enemy.
-        if (o !== enemy?.id && f.troops * 10 <= v.troops * 12) return;
-        if (v.troops < weakest) {
+        if (weakest < 0) return;
+        const troops = victim(o);
+        if (troops >= 0 && troops < weakest) {
           shore = n;
-          weakest = v.troops;
+          weakest = troops;
         }
       });
       return weakest < 0 || (shore >= 0 && seen > SEA_EXTRA_CELLS);
     });
     if (shore >= 0) break;
+    let size = 0;
+    for (const s of here) size += seas.size[s];
+    // Only once enough cells are counted that skipping cannot change when a later search stops.
+    if (seen - before === size && seen > SEA_EXTRA_CELLS) for (const s of here) empty.add(s);
   }
-  if (shore >= 0) launch(g, f.id, 'TransportShip', shore, 35);
+  if (shore < 0) return;
+  const owner = g.owner[shore];
+  if (owner && peaceful(g.factions[owner]) && g.rng() >= RAID_CHANCE) return;
+  launch(g, f.id, 'TransportShip', shore, 35);
 }

@@ -74,6 +74,7 @@ const REFUSAL: Record<Exclude<OrderResult, 'ok'>, string> = {
   reload: 'Das Raketensilo lädt nach.',
   level: 'Das Gebäude hat schon die höchste Stufe.',
   disabled: 'In diesem Spiel ausgeschaltet.',
+  arming: 'Noch im Bau – gleich einsatzbereit.',
 };
 /** The same reasons, short enough to hang on the cursor while placing a building. */
 const BUILD_HINT: Partial<Record<OrderResult, string>> = { place: 'Nicht dein Gebiet', spacing: 'Zu nah am nächsten Gebäude', coast: 'Kein Küstenfeld', gold: 'Zu wenig Gold', level: 'Höchste Stufe erreicht', disabled: 'In diesem Spiel aus' };

@@ -1,3 +1,4 @@
+import { SPACING } from './buildings';
 import { Game, type Difficulty, type RealCity } from './game';
 import { GridProjection } from './maps/projection';
 import { REAL_CITIES } from './maps/cities';
@@ -9,8 +10,10 @@ import { isLand, Terrain, type TerrainName } from './terrain';
 /** Share of all tribes that are elite tribes; the rest are peaceful and there to be conquered. */
 const ELITE_SHARE = 0.05;
 
-/** Start area of a peaceful tribe: 25 to 150 cells, mostly small. */
-const tribeArea = (rng: () => number) => 25 + Math.floor(rng() * rng() * 126);
+/** Start area of a peaceful tribe: 30 to 199 cells, mostly small. */
+const tribeArea = (rng: () => number) => 30 + Math.floor(rng() * rng() * 170);
+/** Random free cells a tribe's start is picked from: the one farthest from every other start wins. */
+const CANDIDATES = 8;
 
 const SYLLABLES = ['ka', 'ro', 'vel', 'dun', 'mir', 'tas', 'gor', 'el', 'an', 'ur', 'sho', 'bek', 'li', 'zan', 'tor', 'ha', 'ne', 'yu', 'ol', 'dra'];
 const ELITE_TITLE: Record<number, string> = {
@@ -38,7 +41,18 @@ export function createGame(pack: MapPackDefinition, proj: GridProjection, terrai
   // The Moon, Mars and editor worlds lie on a dummy rectangle: no city of the Earth belongs there.
   for (const [name, lng, lat, , tier] of ['earth', 'atlas'].includes(pack.theme ?? 'earth') ? REAL_CITIES : []) {
     const cell = proj.cellAt(...onMap(lng, lat));
-    if (cell >= 0 && isLand(terrain[cell]) && !cities.some((c) => c.cell === cell)) cities.push({ cell, name, tier });
+    if (cell < 0 || !isLand(terrain[cell])) continue;
+    // Every real city must be buildable: no two so close that one city building's surroundings block the other's
+    // (in provinces mode cities only name the provinces, so all of them stay).
+    const gap = pack.rules?.mode === 'provinces' ? 0 : 2 * SPACING;
+    const x = cell % proj.width;
+    const y = (cell - x) / proj.width;
+    if (!cities.some((c) => Math.abs((c.cell % proj.width) - x) <= gap && Math.abs(Math.floor(c.cell / proj.width) - y) <= gap)) cities.push({ cell, name, tier });
+  }
+  if (pack.rules?.mode !== 'provinces') {
+    let land = 0;
+    for (const t of terrain) if (isLand(t)) land++;
+    cities.splice(Math.min(160, Math.max(40, Math.floor(land / 2500))));
   }
   const game = new Game(proj.width, proj.height, terrain, { seed, terrainWeights: weights, difficulty, cities, rules: pack.rules });
   const { rng } = game;
@@ -62,20 +76,35 @@ export function createGame(pack: MapPackDefinition, proj: GridProjection, terrai
   }
 
   // The rest of the tribes at random, elite ones topped up to the target share.
-  const randomTribes = pack.opponents ? Math.max(0, pack.opponents.tribes - named) : pack.randomTribes;
+  const randomTribes = pack.opponents ? Math.max(0, pack.opponents.tribes - named) : Math.max(pack.randomTribes, Math.min(400, Math.round(game.landCells / 1000)));
   const randomElites = Math.round(ELITE_SHARE * (named + randomTribes)) - elites;
   const rough = (cell: number) => terrain[cell] === Terrain.MOUNTAIN || terrain[cell] === Terrain.FOREST || terrain[cell] === Terrain.ICE;
 
+  // Where everybody started, so that the tribes spread over all the land, the empty quarters included.
+  const w = proj.width;
+  const starts = game.factions.filter((f) => f.cells > 0).map((f) => [f.sumX / f.cells, f.sumY / f.cells]);
+  const room = (cell: number) => {
+    let least = Infinity;
+    for (const [x, y] of starts) least = Math.min(least, (x - (cell % w)) * (x - (cell % w)) + (y - Math.floor(cell / w)) * (y - Math.floor(cell / w)));
+    return least;
+  };
   for (let i = 0; i < randomTribes; i++) {
     const elite = i < randomElites;
     const name = tribeName(rng);
     const area = elite ? undefined : tribeArea(rng);
+    const spots: { cell: number; room: number }[] = [];
     // Elite tribes look for rough home terrain first; everybody takes what is free after that.
-    for (let attempt = 0; attempt < 60; attempt++) {
+    for (let attempt = 0; attempt < 400 && spots.length < CANDIDATES; attempt++) {
       const cell = Math.floor(rng() * terrain.length);
-      if (!game.isFreeLand(cell) || (elite && attempt < 40 && !rough(cell))) continue;
+      if (!game.isFreeLand(cell) || (elite && attempt < 200 && !rough(cell))) continue;
+      spots.push({ cell, room: room(cell) });
+    }
+    for (const { cell } of spots.sort((a, b) => b.room - a.room || a.cell - b.cell)) {
       const title = elite ? (ELITE_TITLE[terrain[cell]] ?? 'Horde') : '';
-      if (game.addFaction({ name: elite ? `${name}-${title}` : `Stamm ${name}`, type: 'AI_TRIBE', elite, area }, cell, 0)) break;
+      const f = game.addFaction({ name: elite ? `${name}-${title}` : `Stamm ${name}`, type: 'AI_TRIBE', elite, area }, cell, 0);
+      if (!f) continue;
+      starts.push([f.sumX / f.cells, f.sumY / f.cells]);
+      break;
     }
   }
   return game;

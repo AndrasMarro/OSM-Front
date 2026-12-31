@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { build, buildingRegistry, canUpgrade, MAX_LEVEL, reach, upgrade, upgradeCost } from './buildings';
 import { execute } from './commands';
 import { Terrain } from './terrain';
-import { at, human, run, world } from './testkit';
+import { at, human, run, world, buildPort } from './testkit';
 import { launch, unitRegistry, type Unit } from './units';
 
 const { WATER, PLAINS } = Terrain;
@@ -155,8 +155,8 @@ describe('navy: trade, capture and veteran warships', () => {
     const g = world(80, 30, (x) => (x >= 30 && x < 50 ? WATER : PLAINS));
     const a = human(g, 24, 15, 'A');
     const b = human(g, 55, 15, 'B');
-    build(g, a.id, 'Port', at(g, 29, 15));
-    build(g, b.id, 'Port', at(g, 50, 15));
+    buildPort(g, a.id, at(g, 29, 15));
+    buildPort(g, b.id, at(g, 50, 15));
     return { g, a, b };
   }
 

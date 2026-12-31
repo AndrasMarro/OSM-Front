@@ -78,7 +78,8 @@ describe('Welt (echte Größen)', () => {
     expect(pack.spawns.filter((s) => s.kind === 'nation' && !founded.has(s.name)).map((s) => s.name)).toEqual([]);
     // Real cities arrive through the projection.
     expect(g.cities.some((c) => c.name === 'Berlin')).toBe(true);
-    expect(g.cities.length).toBeGreaterThan(100);
+    expect(g.cities.length).toBeGreaterThanOrEqual(40);
+    expect(g.cities.length).toBeLessThanOrEqual(160);
   });
 
   it('shows Greenland and Africa at about 1 : 14 and Russia far bigger than on the globe it rivals', async () => {

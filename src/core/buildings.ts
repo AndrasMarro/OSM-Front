@@ -1,6 +1,6 @@
 import { tradeGold, TRADE_INCOME } from './diplomacy';
 import { rulesOf } from './faction';
-import type { Game, RealCity } from './game';
+import { TICKS_PER_SECOND, type Game, type RealCity } from './game';
 import { Registry } from './registry';
 import { Terrain } from './terrain';
 import type { InterceptSpec } from './units';
@@ -37,7 +37,7 @@ export interface BuildingDefinition {
   battery?: { radius: number; cooldown: number; damage: number };
   /** Shoots down flying units nearby (SAMSite). Its radius grows with the building's level. */
   intercept?: InterceptSpec;
-  /** Ticks after it is put up before it works (SAMSite: the battery has to be set up). */
+  /** Ticks after it is put up before it works (SAMSite, Port): no air defence, no base for units, no trade until then. */
   arming?: number;
   /** Launches from here draw on a magazine of one shot per level, refilled `reload` ticks after the first shot (MissileSilo). */
   magazine?: { reload: number };
@@ -74,7 +74,7 @@ export interface Building {
   boost: number;
 }
 
-export type OrderResult = 'ok' | 'gold' | 'place' | 'spacing' | 'coast' | 'base' | 'range' | 'target' | 'troops' | 'reload' | 'level' | 'disabled' | 'shore';
+export type OrderResult = 'ok' | 'gold' | 'place' | 'spacing' | 'coast' | 'base' | 'range' | 'target' | 'troops' | 'reload' | 'arming' | 'level' | 'disabled' | 'shore';
 
 export type BuildingRegistry = Registry<BuildingDefinition>;
 export const buildingRegistry: BuildingRegistry = new Registry<BuildingDefinition>();
@@ -84,7 +84,7 @@ buildingRegistry.register({ id: 'City', name: 'Stadt', icon: '⌂', cost: 600, h
 buildingRegistry.register({ id: 'Factory', name: 'Fabrik', icon: '⚙', cost: 500, hp: 4, income: 1, linkBonusPct: 50, supply: { radius: 14, pct: 25 } });
 // Coastal battery: the same reach as a warship's guns (7), so a fleet cannot shell a fortified shore unanswered.
 buildingRegistry.register({ id: 'Bunker', name: 'Bunker', icon: '♜', cost: 400, hp: 6, fort: { radius: 8, defensePct: 200, slow: 4 }, battery: { radius: 7, cooldown: 10, damage: 1 } });
-buildingRegistry.register({ id: 'Port', name: 'Hafen', icon: '⚓', cost: 450, hp: 4, coastal: true });
+buildingRegistry.register({ id: 'Port', name: 'Hafen', icon: '⚓', cost: 450, hp: 4, coastal: true, arming: 150 });
 buildingRegistry.register({ id: 'Airfield', name: 'Fliegerhorst', icon: '✈', cost: 900, hp: 4, arm: 'air' });
 // The silo is cheaper than the battery that stops its missiles.
 buildingRegistry.register({ id: 'MissileSilo', name: 'Raketensilo', icon: '☢', cost: 1000, hp: 5, arm: 'missile', magazine: { reload: 300 } });
@@ -144,9 +144,10 @@ export function upgrade(g: Game, factionId: number, cell: number): OrderResult {
   return 'ok';
 }
 
-/** Minimum distance between two buildings, in cells (Chebyshev). */
 /** Cells between two buildings on each axis: big sites, not a carpet of icons. */
-const SPACING = 4;
+export const SPACING = 4;
+/** A building's price stops rising once this many of its type are owned. */
+export const PRICE_STEPS = 8;
 /** A fort may hold a front up by at most this many ticks; the attack scheduler has no room for more. */
 const MAX_FORT_SLOW = 4;
 /** Cells a factory's road search may visit before it gives up. */
@@ -156,9 +157,29 @@ const LINK_SEARCH = 3000;
 export function price(g: Game, factionId: number, def: BuildingDefinition): number {
   let owned = 0;
   for (const b of g.buildings) if (b.owner === factionId && b.def === def) owned++;
+  return (def.cost * (2 + Math.min(owned, PRICE_STEPS)) * (100 - discountPct(g, factionId, def))) / 200;
+}
+
+/** The faction's doctrine discount on a building type, in percent. */
+function discountPct(g: Game, factionId: number, def: BuildingDefinition): number {
   const b = g.factions[factionId]?.bonus;
-  const discount = def.coastal ? (b?.navalDiscountPct ?? 0) : def.arm === 'air' ? (b?.airDiscountPct ?? 0) : def.arm === 'missile' ? (b?.missileDiscountPct ?? 0) : 0;
-  return (def.cost * (2 + owned) * (100 - discount)) / 200;
+  return def.coastal ? (b?.navalDiscountPct ?? 0) : def.arm === 'air' ? (b?.airDiscountPct ?? 0) : def.arm === 'missile' ? (b?.missileDiscountPct ?? 0) : 0;
+}
+
+/** What selling the building brings: half of its base price plus its upgrades, at the faction's discount. */
+export function sellValue(g: Game, factionId: number, b: Building): number {
+  // Never more than was paid: the first of a type costs the base price, later ones more.
+  return (b.def.cost * (1 + (b.level * (b.level - 1)) / 2) * (100 - discountPct(g, factionId, b.def))) / 200;
+}
+
+/** Tears down one of the faction's own buildings for gold. */
+export function sell(g: Game, factionId: number, cell: number): OrderResult {
+  const b = g.buildingAt.get(cell);
+  const f = g.factions[factionId];
+  if (!b || b.owner !== factionId || !f?.alive) return 'place';
+  f.gold += sellValue(g, factionId, b);
+  g.removeBuilding(b);
+  return 'ok';
 }
 
 /** Whether the faction could put this building on this cell right now, and if not, why not. Changes nothing. */
@@ -195,6 +216,11 @@ export function build(g: Game, factionId: number, defId: string, cell: number): 
   };
   g.buildings.push(b);
   g.buildingAt.set(cell, b);
+  // The builder sees the new link at once; the general search only runs once a second.
+  if (def.capacity || def.income) {
+    const stops = cityStops(g);
+    for (const o of g.buildings) if (o.def.income && o.owner === factionId) o.linked = linkedCity(g, factionId, o.cell, stops) >= 0;
+  }
   g.dirty = true;
   return 'ok';
 }
@@ -205,35 +231,75 @@ export function damage(g: Game, b: Building, hits: number): void {
   if (b.hp <= 0) g.removeBuilding(b);
 }
 
+/** Scratch of the road search and the discs stamped into the fort arrays; per game, never part of its state. */
+interface Scratch {
+  seen: Uint32Array;
+  queue: Int32Array;
+  gen: number;
+  stamped: number[];
+  /** Factory links wait to be searched again, but not before `linkAfter`. */
+  stale: boolean;
+  linkAfter: number;
+}
+const scratch = new WeakMap<Game, Scratch>();
+function scratchOf(g: Game): Scratch {
+  let s = scratch.get(g);
+  if (!s) scratch.set(g, (s = { seen: new Uint32Array(g.owner.length), queue: new Int32Array(g.owner.length), gen: 0, stamped: [], stale: false, linkAfter: 0 }));
+  return s;
+}
+
+const isRoad = (terrain: number) => terrain === Terrain.HIGHWAY || terrain === Terrain.RAIL;
+
+/** Every road or rail cell within 2 of a city, with that city. Buildings keep SPACING apart, so no cell has two. */
+function cityStops(g: Game): Map<number, Building> {
+  const { width: w, height: h, terrain } = g;
+  const stops = new Map<number, Building>();
+  for (const b of g.buildings) {
+    if (!b.def.capacity) continue;
+    const cx = b.cell % w;
+    const cy = (b.cell - cx) / w;
+    for (let y = Math.max(0, cy - 2); y <= Math.min(h - 1, cy + 2); y++) {
+      for (let c = y * w + Math.max(0, cx - 2), end = y * w + Math.min(w - 1, cx + 2); c <= end; c++) if (isRoad(terrain[c])) stops.set(c, b);
+    }
+  }
+  return stops;
+}
+
 /**
  * The cell of a friendly city that a road or rail in friendly hands leads to
  * from `from`, or -1. This is what earns a factory there its link bonus.
  */
-export function linkedCity(g: Game, owner: number, from: number): number {
+export function linkedCity(g: Game, owner: number, from: number, stops = cityStops(g)): number {
+  if (stops.size === 0) return -1;
+  const { width: w, height: h, terrain } = g;
+  const owners = g.owner;
   const friendly = (o: number) => o === owner || g.diplo.allied(o, owner);
-  const cities = g.buildings.filter((b) => b.def.capacity && friendly(b.owner));
-  if (cities.length === 0) return -1;
-  const w = g.width;
-  const road = (c: number) => (g.terrain[c] === Terrain.HIGHWAY || g.terrain[c] === Terrain.RAIL) && friendly(g.owner[c]);
-  const near = (c: number, b: Building) => Math.abs((c % w) - (b.cell % w)) <= 2 && Math.abs(Math.floor(c / w) - Math.floor(b.cell / w)) <= 2;
+  const s = scratchOf(g);
+  const { seen, queue } = s;
+  const gen = ++s.gen;
+  let tail = 0;
+  const visit = (c: number) => {
+    if (seen[c] !== gen && isRoad(terrain[c]) && friendly(owners[c])) {
+      seen[c] = gen;
+      queue[tail++] = c;
+    }
+  };
 
   // Start on the road cells next to the factory, then follow the network.
-  const seen = new Set<number>();
-  const queue: number[] = [];
   const fx = from % w;
   const fy = Math.floor(from / w);
-  for (let y = Math.max(0, fy - 2); y <= Math.min(g.height - 1, fy + 2); y++) {
-    for (let x = Math.max(0, fx - 2); x <= Math.min(w - 1, fx + 2); x++) {
-      if (road(y * w + x)) seen.add(queue[queue.length] = y * w + x);
-    }
+  for (let y = Math.max(0, fy - 2); y <= Math.min(h - 1, fy + 2); y++) {
+    for (let x = Math.max(0, fx - 2); x <= Math.min(w - 1, fx + 2); x++) visit(y * w + x);
   }
-  for (let i = 0; i < queue.length && seen.size < LINK_SEARCH; i++) {
+  for (let i = 0; i < tail && tail < LINK_SEARCH; i++) {
     const c = queue[i];
-    const city = cities.find((b) => near(c, b));
-    if (city) return city.cell;
-    g.eachNeighbor(c, (n) => {
-      if (!seen.has(n) && road(n)) seen.add(queue[queue.length] = n);
-    });
+    const city = stops.get(c);
+    if (city && friendly(city.owner)) return city.cell;
+    const x = c % w;
+    if (x > 0) visit(c - 1);
+    if (x < w - 1) visit(c + 1);
+    if (c >= w) visit(c - w);
+    if (c < owners.length - w) visit(c + w);
   }
   return -1;
 }
@@ -255,12 +321,32 @@ export function refreshEconomy(g: Game): void {
     f.growthPct = 0;
     f.protected = false;
   }
-  if (restamp) {
-    g.fortOwner.fill(0);
-    g.fortPct.fill(0);
-    g.fortSlow.fill(0);
-  }
   const { width: w, height: h } = g;
+  const s = scratchOf(g);
+  // The road searches are the costly part, and in a war buildings change hands nearly every tick: once a second is enough.
+  s.stale ||= relink;
+  const link = s.stale && g.tick >= s.linkAfter;
+  if (link) {
+    s.stale = false;
+    s.linkAfter = g.tick + TICKS_PER_SECOND;
+  }
+  // Only the discs stamped last time are cleared, not the whole grid.
+  const { stamped } = s;
+  if (restamp) {
+    for (let i = 0; i < stamped.length; i += 2) {
+      const [cell, r] = [stamped[i], stamped[i + 1]];
+      const x = cell % w;
+      const y = (cell - x) / w;
+      for (let row = Math.max(0, y - r); row <= Math.min(h - 1, y + r); row++) {
+        const a = row * w + Math.max(0, x - r);
+        const b = row * w + Math.min(w - 1, x + r) + 1;
+        g.fortOwner.fill(0, a, b);
+        g.fortPct.fill(0, a, b);
+        g.fortSlow.fill(0, a, b);
+      }
+    }
+    stamped.length = 0;
+  }
   // Supply: each building is served by the nearest factory of its owner that reaches it.
   // ponytail: factories x buildings per refresh; index factories per owner if empires grow past a few hundred buildings.
   if (relink) {
@@ -284,6 +370,7 @@ export function refreshEconomy(g: Game): void {
       }
     }
   }
+  const stops = link ? cityStops(g) : undefined;
   for (const b of g.buildings) {
     const f = g.factions[b.owner];
     const d = b.def;
@@ -293,13 +380,14 @@ export function refreshEconomy(g: Game): void {
     f.growthPct = Math.min(MAX_GROWTH_PCT, f.growthPct + (d.growthPct ?? 0) * k + (b.city ? CITY_TIERS[b.city.tier].growthPct : 0));
     if (b.city) f.income += ((rulesOf(f).income + f.cells * rulesOf(f).cellIncome) * CITY_TIERS[b.city.tier].incomePct) / 100;
     if (d.income) {
-      if (relink) b.linked = linkedCity(g, b.owner, b.cell) >= 0;
+      if (link) b.linked = linkedCity(g, b.owner, b.cell, stops) >= 0;
       f.income += (d.income * (1 + (b.level - 1) / 2) * (100 + (b.linked ? (d.linkBonusPct ?? 0) : 0)) * (100 + f.bonus.factoryIncomePct)) / 10000;
     }
     if (restamp && d.fort) {
       const r = d.fort.radius + b.level - 1;
       const cx = b.cell % w;
       const cy = (b.cell - cx) / w;
+      stamped.push(b.cell, r);
       for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++) {
         for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) {
           if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r) continue;

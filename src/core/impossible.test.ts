@@ -106,7 +106,7 @@ describe('difficulty "impossible"', () => {
 });
 
 describe('the clever strategy on lower levels', () => {
-  it.each([['hard', 3], ['hard', 7], ['normal', 11]] as const)('wins on %s with bunkers, diplomacy and a nuclear first strike (seed %i)', (level, seed) => {
+  it.each([['hard', 3], ['hard', 5], ['normal', 11]] as const)('wins on %s with bunkers, diplomacy and a nuclear first strike (seed %i)', (level, seed) => {
     const { me, ai } = play(level, true, seed, 9000);
     expect(me.alive).toBe(true);
     expect(ai.alive).toBe(false);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { build } from './buildings';
 import { execute } from './commands';
 import { Terrain } from './terrain';
-import { at, human, run, world } from './testkit';
+import { at, human, run, world, buildPort } from './testkit';
 import { launch, planLaunch, seaRoute } from './units';
 
 const { WATER, PLAINS } = Terrain;
@@ -34,7 +34,7 @@ describe('planLaunch', () => {
   it('a target 15 cells inland gets a shore landing, 40 inland gives shore', () => {
     const g = strait(120);
     const a = human(g, 24, 15, 'A');
-    build(g, a.id, 'Port', at(g, 29, 15));
+    buildPort(g, a.id, at(g, 29, 15));
     a.troops = 1000;
     const near = planLaunch(g, a.id, 'TransportShip', at(g, 65, 15), 50);
     expect(typeof near).not.toBe('string');
@@ -46,7 +46,7 @@ describe('planLaunch', () => {
     const g = strait();
     const a = human(g, 24, 15, 'A');
     human(g, 60, 15, 'B');
-    build(g, a.id, 'Port', at(g, 29, 15));
+    buildPort(g, a.id, at(g, 29, 15));
     a.troops = 1000;
     const before = JSON.stringify([a.gold, a.troops, g.units.length, g.nextId]);
     const plan = planLaunch(g, a.id, 'TransportShip', at(g, 50, 15), 50);
@@ -67,7 +67,7 @@ describe('coastal defence', () => {
     const g = strait();
     const a = human(g, 24, 15, 'A');
     const b = human(g, 60, 15, 'B');
-    build(g, a.id, 'Port', at(g, 29, 15));
+    buildPort(g, a.id, at(g, 29, 15));
     for (let y = 0; y < 30; y++) for (let x = 50; x < 80; x++) g.setOwner(at(g, x, y), b.id);
     expect(build(g, b.id, 'Bunker', at(g, 50, 15))).toBe('ok');
     a.troops = 1000;
@@ -85,7 +85,7 @@ describe('recall and repair', () => {
   it('recall sails home and the port repairs the hull', () => {
     const g = strait();
     const a = human(g, 24, 15, 'A');
-    build(g, a.id, 'Port', at(g, 29, 15));
+    buildPort(g, a.id, at(g, 29, 15));
     expect(launch(g, a.id, 'Warship', at(g, 45, 15))).toBe('ok');
     run(g, 50);
     const w = g.units[0];
@@ -104,7 +104,7 @@ describe('target changed during the voyage', () => {
     const g = strait();
     const a = human(g, 24, 15, 'A');
     const b = human(g, 60, 15, 'B');
-    build(g, a.id, 'Port', at(g, 29, 15));
+    buildPort(g, a.id, at(g, 29, 15));
     a.troops = 1000;
     expect(launch(g, a.id, 'TransportShip', at(g, 50, 15), 50)).toBe('ok');
     return { g, a, b };

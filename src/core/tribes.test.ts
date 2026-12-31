@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { peaceful } from './faction';
+import { peaceful, TRIBE_HOARD, tribeWorth } from './faction';
 import { NEUTRAL, type Game } from './game';
 import { mapRegistry } from './maps/registry';
 import { GridProjection } from './maps/projection';
@@ -47,7 +47,7 @@ describe('peaceful tribes', () => {
     }
     expect(cellsOf(g, tribe.id)).toEqual(before);
     expect(g.buildings).toHaveLength(0);
-    expect(tribe.gold).toBeLessThanOrEqual(1200 * (0.05 + 0.0005 * 80) + 1e-6);
+    expect(tribe.gold).toBeLessThanOrEqual(1200 * (0.1 + 0.0005 * 80) + 1e-6);
   });
 
   it('do not strike back', () => {
@@ -138,6 +138,33 @@ describe('loot', () => {
   });
 });
 
+describe('hoard', () => {
+  it('fills up to TRIBE_HOARD and then stops', () => {
+    const g = world(60, 40);
+    const tribe = tribeAt(g, 30, 20, 100);
+    tribe.gold = TRIBE_HOARD - 0.1;
+    run(g, 50);
+    expect(tribe.gold).toBe(TRIBE_HOARD);
+  });
+
+  it('goes to the conqueror cell by cell, the rest with the last one, and tribeWorth says how much that is', () => {
+    const g = world(300, 20);
+    const me = human(g, 5, 10);
+    const tribe = tribeAt(g, 30, 10, 50);
+    tribe.gold = 500;
+    const worth = tribeWorth(g, tribe);
+    expect(worth).toBe(500 + 0.5 * 50 + 40);
+    const gold = me.gold;
+    const cells = cellsOf(g, tribe.id);
+    g.setOwner(cells[0], NEUTRAL); // one cell less to loot, the hoard stays whole
+    g.setOwner(cells[0], tribe.id);
+    for (const c of cells) if (g.owner[c] === tribe.id) g.land(me.id, c, 1_000_000);
+    expect(tribe.cells).toBe(0);
+    expect(me.gold - gold).toBeCloseTo(worth);
+    expect(conquests(g)[0].gold).toBeGreaterThanOrEqual(40);
+  });
+});
+
 describe('AI nations and peaceful tribes', () => {
   /** Nation and tribe share the whole map: no free land is left. */
   const full = () => {
@@ -170,6 +197,14 @@ describe('tribes of a map', () => {
   const proj = new GridProjection(pack.bbox, 256);
   const terrain = new Uint8Array(proj.width * proj.height).map((_, i) => (i % 5 === 0 ? Terrain.MOUNTAIN : Terrain.PLAINS));
 
+  it('are spread over all the land, the empty corners included', () => {
+    const g = createGame(pack, proj, terrain, 1);
+    const tribes = g.factions.filter((f) => f.id > 0 && f.type === 'AI_TRIBE');
+    for (let qx = 0; qx < 2; qx++) for (let qy = 0; qy < 2; qy++) {
+      expect(tribes.filter((f) => Math.floor((2 * f.sumX) / f.cells / g.width) === qx && Math.floor((2 * f.sumY) / f.cells / g.height) === qy).length).toBeGreaterThan(tribes.length / 10);
+    }
+  });
+
   it('are many, small and rarely elite', () => {
     const g = createGame(pack, proj, terrain, 1);
     const tribes = g.factions.filter((f) => f.id > 0 && f.type === 'AI_TRIBE');
@@ -179,7 +214,7 @@ describe('tribes of a map', () => {
     expect(share).toBeLessThanOrEqual(0.08);
     const areas = tribes.filter(peaceful).map((f) => f.cells);
     expect(Math.min(...areas)).toBeGreaterThanOrEqual(4);
-    expect(Math.max(...areas)).toBeLessThanOrEqual(150);
+    expect(Math.max(...areas)).toBeLessThanOrEqual(199);
     expect(new Set(areas).size).toBeGreaterThan(40);
   });
 });

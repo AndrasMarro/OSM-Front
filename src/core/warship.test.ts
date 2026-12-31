@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { build } from './buildings';
 import { execute } from './commands';
 import { isLand, Terrain } from './terrain';
-import { at, human, run, world } from './testkit';
+import { at, human, run, world, buildPort } from './testkit';
 import { launch, planLaunch, unitRegistry, type Unit } from './units';
 
 const { WATER, PLAINS } = Terrain;
@@ -14,8 +13,8 @@ function harbours() {
   const b = human(g, 60, 15, 'B');
   for (let y = 0; y < 30; y++) for (let x = 0; x < 30; x++) g.setOwner(at(g, x, y), a.id);
   for (let y = 0; y < 30; y++) for (let x = 50; x < 80; x++) g.setOwner(at(g, x, y), b.id);
-  build(g, a.id, 'Port', at(g, 29, 15));
-  build(g, b.id, 'Port', at(g, 50, 15));
+  buildPort(g, a.id, at(g, 29, 15));
+  buildPort(g, b.id, at(g, 50, 15));
   return { g, a, b };
 }
 

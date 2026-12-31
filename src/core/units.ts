@@ -15,6 +15,14 @@ export interface InterceptSpec {
   domains: Domain[];
 }
 
+export interface BlastSpec {
+  radius: number;
+  buildingDamage: number;
+  troopsPct: number;
+  neutralize?: boolean;
+  fallout?: boolean;
+}
+
 /**
  * A unit type. Its role follows from which optional block is set - troops to
  * land, a blast, guns, a trade run or an interceptor - never from its id.
@@ -41,7 +49,7 @@ export interface UnitDefinition {
    * Explodes at the target. `troopsPct` of a faction's troops are lost if the whole blast hits it. `neutralize`
    * turns the land in the radius into burnt free land; `fallout` also irradiates it (slow and costly to take).
    */
-  blast?: { radius: number; buildingDamage: number; troopsPct: number; neutralize?: boolean; fallout?: boolean };
+  blast?: BlastSpec;
   /** Chance in percent of an interceptor's normal chance to stop it (hardened warheads); 100 if omitted. */
   interceptPct?: number;
   /**
@@ -97,12 +105,14 @@ export interface Unit {
   idleUntil: number;
   /** Warships: id of the hostile ship it is chasing right now (0 = none). */
   hunt: number;
+  /** This mission's own blast, instead of `def.blast` (MIRV warheads: sized for the country they fall on). */
+  blast?: BlastSpec;
 }
 
 export type UnitRegistry = Registry<UnitDefinition>;
 export const unitRegistry: UnitRegistry = new Registry<UnitDefinition>();
 
-unitRegistry.register({ id: 'TransportShip', name: 'Truppentransporter', icon: '⛵', cost: 60, base: 'Port', domain: 'sea', speed: 0.5, range: 400, hp: 2, carriesTroops: true });
+unitRegistry.register({ id: 'TransportShip', name: 'Truppentransporter', icon: '⛵', cost: 60, base: 'Port', domain: 'sea', speed: 0.25, range: 400, hp: 2, carriesTroops: true });
 unitRegistry.register({
   id: 'Warship',
   name: 'Kriegsschiff',
@@ -110,12 +120,12 @@ unitRegistry.register({
   cost: 250,
   base: 'Port',
   domain: 'sea',
-  speed: 0.5,
+  speed: 0.3,
   range: 400,
   hp: 4,
   guns: { radius: 7, cooldown: 15, troops: 40, captureCooldown: 100, maxLevel: 4, hpPerLevel: 2 },
 });
-unitRegistry.register({ id: 'TradeShip', name: 'Handelsschiff', icon: '⚖', cost: 0, base: 'Port', domain: 'sea', speed: 0.4, range: 400, hp: 1, trade: { gold: 20, perCell: 0.5 }, auto: { every: 200 } });
+unitRegistry.register({ id: 'TradeShip', name: 'Handelsschiff', icon: '⚖', cost: 0, base: 'Port', domain: 'sea', speed: 0.2, range: 400, hp: 1, trade: { gold: 40, perCell: 1 }, auto: { every: 200 } });
 unitRegistry.register({
   id: 'Fighter',
   name: 'Jäger', icon: '➹',
@@ -144,19 +154,27 @@ unitRegistry.register({
   interceptPct: 35,
   blast: { radius: 9, buildingDamage: 99, troopsPct: 22, neutralize: true, fallout: true },
 });
-// Many small warheads over a whole faction: strong, and each battery under them picks off only a few.
-unitRegistry.register({ id: 'MIRV', name: 'MIRV', icon: '⁂', cost: 3500, base: 'MissileSilo', domain: 'missile', speed: 2, range: 600, hp: 1, interceptPct: 25, mirv: { unit: 'Warhead' } });
-unitRegistry.register({ id: 'Warhead', name: 'Sprengkopf', icon: '•', cost: 0, base: 'MissileSilo', domain: 'missile', speed: 2, range: 999, hp: 1, child: true, blast: { radius: 3, buildingDamage: 2, troopsPct: 1.15, neutralize: true } });
+// Aimed at a whole faction and fatal to it: warheads over all of its land, the price rising with every one launched.
+unitRegistry.register({ id: 'MIRV', name: 'MIRV', icon: '⁂', cost: 5000, base: 'MissileSilo', domain: 'missile', speed: 3, range: 1e9, hp: 1, interceptPct: 25, mirv: { unit: 'Warhead' } });
+// Radius and troop losses are set per salvo (`Unit.blast`).
+unitRegistry.register({ id: 'Warhead', name: 'Sprengkopf', icon: '•', cost: 0, base: 'MissileSilo', domain: 'missile', speed: 2, range: 999, hp: 1, child: true, blast: { radius: 3, buildingDamage: 99, troopsPct: 1, neutralize: true, fallout: true } });
 
 /** Share of its route after which a MIRV carrier separates: high over the approach, not at the target. */
 export const MIRV_SPLIT = 0.6;
+/** Gold every MIRV launched by anybody adds to the price of the next one. */
+export const MIRV_SURCHARGE = 2500;
+/** Share of the target's land, in percent, that a salvo lays waste, and of its troops that it kills. */
+export const MIRV_COVERAGE_PCT = 70;
+export const MIRV_KILL_PCT = 75;
 /** How many warheads fall on a nation of `cells` cells. */
-export const mirvWarheads = (cells: number): number => Math.min(24, 12 + Math.floor(cells / 400));
+export const mirvWarheads = (cells: number): number => Math.min(160, Math.max(24, Math.ceil(cells / 50)));
+/** Crater area of all warheads together per cell of the target: above 1, since craters overlap and reach past the borders. */
+const MIRV_OVERLAP = 0.95;
+/** Crater radius of a salvo on a nation of `cells` cells. */
+export const mirvRadius = (cells: number): number => Math.max(3, Math.sqrt((MIRV_OVERLAP * cells) / (mirvWarheads(cells) * Math.PI)));
 /** Ticks the first warhead flies (long enough to be seen and intercepted) and between the first and the last impact. */
 const WARHEAD_FLIGHT = 15;
-const WARHEAD_SPREAD = 35;
-/** Cells (Chebyshev) the targets keep from each other, so that craters do not pile up. */
-const WARHEAD_GAP = 5;
+const WARHEAD_SPREAD = 45;
 
 /** Ticks a nuked cell stays irradiated: slow and costly to take. */
 export const FALLOUT_TICKS = 600;
@@ -221,6 +239,44 @@ export function seaRoute(g: Game, from: number, maxSteps: number, goal: (water: 
   return null;
 }
 
+/** The water among the 8 neighbours of `cell`. */
+export function eachAdjacentWater(g: Game, cell: number, fn: (water: number) => void): void {
+  const w = g.width;
+  const x = cell % w;
+  const y = (cell - x) / w;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const n = cell + dy * w + dx;
+      if (n !== cell && x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < g.height && g.terrain[n] === Terrain.WATER) fn(n);
+    }
+  }
+}
+
+/** Per water cell the number of its sea (8-connected, like the routes), flooded once per game: terrain never changes. */
+const seaMaps = new WeakMap<Game, { of: Int32Array; size: number[] }>();
+export function seaMap(g: Game): { of: Int32Array; size: number[] } {
+  let map = seaMaps.get(g);
+  if (!map) {
+    const seas = new Int32Array(g.owner.length);
+    const size = [0];
+    seaMaps.set(g, (map = { of: seas, size }));
+    const queue: number[] = [];
+    let n = 0;
+    for (let start = 0; start < seas.length; start++) {
+      if (seas[start] || g.terrain[start] !== Terrain.WATER) continue;
+      seas[start] = ++n;
+      size[n] = 1;
+      queue.push(start);
+      while (queue.length > 0) {
+        eachAdjacentWater(g, queue.pop()!, (c) => {
+          if (!seas[c]) ((seas[c] = n), size[n]++, queue.push(c));
+        });
+      }
+    }
+  }
+  return map;
+}
+
 const touchesCell = (g: Game, water: number, land: number) => {
   let hit = false;
   g.eachNeighbor(water, (n) => (hit ||= n === land));
@@ -236,7 +292,20 @@ const chebyshev = (g: Game, a: number, b: number) =>
 export function unitCost(g: Game, factionId: number, def: UnitDefinition): number {
   const b = g.factions[factionId]?.bonus;
   const discount = def.domain === 'sea' ? (b?.navalDiscountPct ?? 0) : def.domain === 'air' ? (b?.airDiscountPct ?? 0) : (b?.missileDiscountPct ?? 0);
-  return (def.cost * (100 - discount)) / 100;
+  return ((def.cost + (def.mirv ? MIRV_SURCHARGE * g.mirvsLaunched : 0)) * (100 - discount)) / 100;
+}
+
+/** What selling the unit brings: half of what one costs now. */
+export const sellUnitValue = (g: Game, factionId: number, u: Unit): number => unitCost(g, factionId, u.def) / 2;
+
+/** Gives up one of the faction's warships, at sea or in port, for gold. */
+export function sellUnit(g: Game, factionId: number, unitId: number): OrderResult {
+  const u = g.units.find((o) => o.id === unitId);
+  const f = g.factions[factionId];
+  if (!u || !f?.alive || u.owner !== factionId || u.hp <= 0 || !u.def.guns) return 'target';
+  f.gold += sellUnitValue(g, factionId, u);
+  g.units = g.units.filter((o) => o !== u);
+  return 'ok';
 }
 
 /** Why an order cannot be carried out. 'shore': a troop carrier finds no landing shore within 25 cells of the target. */
@@ -282,8 +351,12 @@ export function planLaunch(g: Game, factionId: number, unitId: string, target: n
   if (def.mirv && (!g.owner[target] || g.owner[target] === factionId)) return 'target';
   const cost = unitCost(g, factionId, def);
   if (f.gold < cost) return 'gold';
-  const all = g.buildings.filter((b) => b.owner === factionId && b.def.id === def.base);
-  if (all.length === 0) return 'base';
+  const own = g.buildings.filter((b) => b.owner === factionId && b.def.id === def.base);
+  if (own.length === 0) return 'base';
+  const all = own.filter((b) => b.armedAt <= g.tick);
+  if (all.length === 0) return 'arming';
+  // A MIRV takes the whole country: wherever it was clicked, it flies to the heart of that land.
+  if (def.mirv) target = landCentre(g, g.factions[g.owner[target]]);
   // A magazine that is empty is reloading.
   const bases = all.filter((b) => !b.def.magazine || b.charges > 0).sort((a, b) => chebyshev(g, a.cell, target) - chebyshev(g, b.cell, target) || a.id - b.id);
   if (bases.length === 0) return 'reload';
@@ -336,6 +409,22 @@ export function planLaunch(g: Game, factionId: number, unitId: string, target: n
   return { def, base: base!, path, to, eta, troops, landing: def.carriesTroops ? to : -1, cost, targetOwner };
 }
 
+/** The faction's cell nearest to the mean of its land. */
+function landCentre(g: Game, f: Faction): number {
+  const w = g.width;
+  const mx = f.sumX / f.cells;
+  const my = f.sumY / f.cells;
+  let best = -1;
+  let least = Infinity;
+  for (let y = f.minY; y <= f.maxY; y++) {
+    for (let x = f.minX; x <= f.maxX; x++) {
+      const d = (x - mx) * (x - mx) + (y - my) * (y - my);
+      if (d < least && g.owner[y * w + x] === f.id) ((least = d), (best = y * w + x));
+    }
+  }
+  return best;
+}
+
 /** Buys one unit of type `unitId` and sends it at `target`, as `planLaunch` worked it out. */
 export function launch(g: Game, factionId: number, unitId: string, target: number, percent = 0): OrderResult {
   const plan = planLaunch(g, factionId, unitId, target, percent);
@@ -343,6 +432,7 @@ export function launch(g: Game, factionId: number, unitId: string, target: numbe
   const { def, base, path, to, eta, troops, cost, targetOwner } = plan;
   const f = g.factions[factionId];
   f.gold -= cost;
+  if (def.mirv) g.mirvsLaunched++;
   if (def.intercept) {
     base.intercept = def.intercept;
     base.interceptors++;
@@ -435,20 +525,30 @@ function dispatch(g: Game): void {
     if (!def.auto || !def.trade) continue;
     for (const b of g.buildings) {
       // Staggered by building id; more often at a higher level and with supply.
-      if (b.def.id !== def.base || (g.tick + b.id * 7) % pace(b, Math.ceil(def.auto.every / b.level)) !== 0) continue;
+      if (b.def.id !== def.base || b.armedAt > g.tick || (g.tick + b.id * 7) % pace(b, Math.ceil(def.auto.every / b.level)) !== 0) continue;
       let afloat = 0;
       for (const u of g.units) if (u.def === def && u.from === b.cell) afloat++;
       if (afloat >= b.level) continue;
-      let to = -1;
-      // The nearest port of someone the owner is neither fighting nor boycotting.
-      const path = seaRoute(g, b.cell, def.range, (cell) => {
-        g.eachNeighbor(cell, (n) => {
-          const port = g.buildingAt.get(n);
-          if (to < 0 && port?.def.id === def.base && port.owner !== b.owner && g.diplo.status(g, b.owner, port.owner) !== 'War' && !g.diplo.embargoed(b.owner, port.owner)) to = n;
+      // The nearest port of someone the owner is neither fighting nor boycotting: its water, on the same sea as ours.
+      const welcome = (port: Building | undefined): boolean =>
+        port?.def.id === def.base && port.armedAt <= g.tick && port.owner !== b.owner && g.diplo.status(g, b.owner, port.owner) !== 'War' && !g.diplo.embargoed(b.owner, port.owner);
+      const seas = new Set<number>();
+      const sea = seaMap(g).of;
+      eachAdjacentWater(g, b.cell, (n) => seas.add(sea[n]));
+      const harbour = new Set<number>();
+      for (const port of g.buildings) {
+        if (!welcome(port)) continue;
+        g.eachNeighbor(port.cell, (n) => {
+          if (g.terrain[n] === Terrain.WATER && seas.has(sea[n])) harbour.add(n);
         });
-        return to >= 0;
-      });
+      }
+      if (harbour.size === 0) continue;
+      const path = seaRoute(g, b.cell, def.range, (cell) => harbour.has(cell));
       if (!path) continue;
+      let to = -1;
+      g.eachNeighbor(path[path.length - 1], (n) => {
+        if (to < 0 && welcome(g.buildingAt.get(n))) to = n;
+      });
       g.units.push({ id: g.nextId++, def, owner: b.owner, hp: def.hp, troops: 0, targetOwner: 0, from: b.cell, to, path, progress: 0, steps: 0, x: path[0] % g.width, y: Math.floor(path[0] / g.width), readyAt: 0, level: 1, centre: -1, idleUntil: 0, hunt: 0 });
     }
   }
@@ -467,11 +567,13 @@ export function stepUnits(g: Game): void {
   if (g.buildings.length > 0) dispatch(g);
   if (g.units.length === 0) return;
   coastalFire(g);
+  // The air defences, listed once however many units are in the air.
+  let guards: Building[] | undefined;
   for (const u of g.units) {
     if (u.hp <= 0) continue; // sunk earlier this tick
     if (!g.factions[u.owner].alive) u.hp = 0;
     else if (u.path) sail(g, u);
-    else fly(g, u);
+    else fly(g, u, (guards ??= g.buildings.filter((b) => b.intercept)));
   }
   if (g.units.some((u) => u.hp <= 0)) g.units = g.units.filter((u) => u.hp > 0);
 }
@@ -530,9 +632,9 @@ function patrol(g: Game, u: Unit): void {
     let prey: Unit | undefined;
     let best = HUNT_RADIUS * HUNT_RADIUS + 1;
     for (const o of g.units) {
-      if (!o.path || o.hp <= 0 || !hostile(g, u, o)) continue;
+      if (!o.path || o.hp <= 0) continue;
       const d = (o.x - u.x) * (o.x - u.x) + (o.y - u.y) * (o.y - u.y);
-      if (d < best && chebyshev(g, Math.floor(o.y) * w + Math.floor(o.x), home) <= HUNT_LEASH) {
+      if (d < best && hostile(g, u, o) && chebyshev(g, Math.floor(o.y) * w + Math.floor(o.x), home) <= HUNT_LEASH) {
         best = d;
         prey = o;
       }
@@ -590,13 +692,19 @@ function patrol(g: Game, u: Unit): void {
 function fire(g: Game, u: Unit, onStation: boolean): void {
   const guns = u.def.guns!;
   const r2 = guns.radius * guns.radius;
-  const atWar = (other: number) => other !== u.owner && other !== NEUTRAL && g.diplo.status(g, u.owner, other) === 'War';
+  // The shore search below asks cell by cell, mostly about the same owner.
+  let asked = -1;
+  let war = false;
+  const atWar = (other: number) => {
+    if (other !== asked) war = other !== (asked = other) || (other !== u.owner && other !== NEUTRAL && g.diplo.status(g, u.owner, other) === 'War');
+    return war;
+  };
   let ship: Unit | undefined;
   let best = r2 + 1;
   for (const o of g.units) {
-    if (!o.path || o.hp <= 0 || !hostile(g, u, o)) continue;
+    if (!o.path || o.hp <= 0) continue;
     const d = (o.x - u.x) * (o.x - u.x) + (o.y - u.y) * (o.y - u.y);
-    if (d < best) {
+    if (d < best && hostile(g, u, o)) {
       best = d;
       ship = o;
     }
@@ -652,9 +760,9 @@ function coastalFire(g: Game): void {
     let ship: Unit | undefined;
     let best = r * r + 1;
     for (const o of g.units) {
-      if (!o.path || o.hp <= 0 || o.owner === b.owner || g.diplo.status(g, b.owner, o.owner) !== 'War') continue;
+      if (!o.path || o.hp <= 0 || o.owner === b.owner) continue;
       const d = (o.x - bx) * (o.x - bx) + (o.y - by) * (o.y - by);
-      if (d < best) {
+      if (d < best && g.diplo.status(g, b.owner, o.owner) === 'War') {
         best = d;
         ship = o;
       }
@@ -674,10 +782,10 @@ function repair(g: Game, u: Unit): void {
   const max = u.def.hp + (u.level - 1) * u.def.guns!.hpPerLevel;
   if (u.hp >= max || (g.tick + u.id) % REPAIR_EVERY !== 0) return;
   const cur = Math.floor(u.y) * g.width + Math.floor(u.x);
-  if (g.buildings.some((b) => b.owner === u.owner && b.def.id === u.def.base && chebyshev(g, b.cell, cur) <= REPAIR_RANGE)) u.hp++;
+  if (g.buildings.some((b) => b.owner === u.owner && b.def.id === u.def.base && b.armedAt <= g.tick && chebyshev(g, b.cell, cur) <= REPAIR_RANGE)) u.hp++;
 }
 
-function fly(g: Game, u: Unit): void {
+function fly(g: Game, u: Unit, guards: Building[]): void {
   const w = g.width;
   u.progress++;
   const fx = u.from % w;
@@ -685,9 +793,10 @@ function fly(g: Game, u: Unit): void {
   u.x = fx + (((u.to % w) - fx) * u.progress) / u.steps;
   u.y = fy + ((Math.floor(u.to / w) - fy) * u.progress) / u.steps;
 
-  for (const b of g.buildings) {
+  for (const b of guards) {
     const spec = b.intercept;
-    if (!spec || b.readyAt > g.tick || b.owner === u.owner || !spec.domains.includes(u.def.domain)) continue;
+    // Listed at the start of the tick: it may have been captured or destroyed since.
+    if (!spec || b.readyAt > g.tick || b.owner === u.owner || !spec.domains.includes(u.def.domain) || g.buildingAt.get(b.cell) !== b) continue;
     const r = reach(b, spec.radius);
     // Defends its owner, its owner's allies, and against anyone its owner is at war with.
     if (b.owner !== u.targetOwner && !g.diplo.allied(b.owner, u.targetOwner) && g.diplo.status(g, b.owner, u.owner) !== 'War') continue;
@@ -712,23 +821,37 @@ function fly(g: Game, u: Unit): void {
   if (u.def.blast) blast(g, u);
 }
 
-/** The targets of a salvo: about a third different buildings of the faction, the rest random cells of its land, spread out. */
+/**
+ * The targets of a salvo, spread evenly over all of the faction's land, islands included: its cells are listed in
+ * patches (bands as high as one warhead's share, column by column), the list is cut into equal shares, one each.
+ */
 function warheadTargets(g: Game, f: Faction): number[] {
   const count = mirvWarheads(f.cells);
-  const buildings = g.buildings.filter((b) => b.owner === f.id).map((b) => b.cell);
-  const targets: number[] = [];
-  while (targets.length < count / 3 && buildings.length > 0) targets.push(...buildings.splice(Math.floor(g.rng() * buildings.length), 1));
+  const band = Math.max(1, Math.round(Math.sqrt(f.cells / count)));
   const land: number[] = [];
-  for (let y = f.minY; y <= f.maxY; y++) {
-    for (let x = f.minX; x <= f.maxX; x++) if (g.owner[y * g.width + x] === f.id) land.push(y * g.width + x);
+  for (let top = f.minY, back = false; top <= f.maxY; top += band, back = !back) {
+    const bottom = Math.min(f.maxY, top + band - 1);
+    for (let i = 0; i <= f.maxX - f.minX; i++) {
+      const x = back ? f.maxX - i : f.minX + i;
+      for (let y = top; y <= bottom; y++) if (g.owner[y * g.width + x] === f.id) land.push(y * g.width + x);
+    }
   }
-  // A small nation has no room for the gap: after half of the tries it is dropped.
-  for (let tries = 0; targets.length < count && land.length > 0; tries++) {
-    const cell = land[Math.floor(g.rng() * land.length)];
-    if (tries < count * 20 && targets.some((t) => chebyshev(g, t, cell) < WARHEAD_GAP)) continue;
-    targets.push(cell);
+  if (land.length === 0) return [];
+  return Array.from({ length: count }, (_, i) => land[Math.floor(((i + 0.3 + 0.4 * g.rng()) * land.length) / count)]);
+}
+
+/** The share a warhead has to kill so that `count` of them leave 1 - MIRV_KILL_PCT of the troops (a root by bisection). */
+function warheadKillPct(count: number): number {
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (low + high) / 2;
+    let left = 1;
+    for (let n = 0; n < count; n++) left *= mid;
+    if (left > 1 - MIRV_KILL_PCT / 100) high = mid;
+    else low = mid;
   }
-  return targets;
+  return (1 - low) * 100;
 }
 
 /** A MIRV separates where it is: the warheads fan out, the near ones land first, so the impacts roll over the country. */
@@ -738,24 +861,26 @@ function split(g: Game, u: Unit): void {
   if (!f?.alive) return;
   const w = g.width;
   const from = Math.round(u.y) * w + Math.round(u.x);
+  const spec: BlastSpec = { ...def.blast!, radius: mirvRadius(f.cells), troopsPct: warheadKillPct(mirvWarheads(f.cells)) };
   const targets = warheadTargets(g, f).sort((a, b) => chebyshev(g, from, a) - chebyshev(g, from, b) || a - b);
   targets.forEach((to, i) => {
     const steps = WARHEAD_FLIGHT + Math.floor((i * WARHEAD_SPREAD) / targets.length);
-    g.units.push({ id: g.nextId++, def, owner: u.owner, hp: 1, troops: 0, targetOwner: f.id, from, to, path: null, progress: 0, steps, x: from % w, y: Math.floor(from / w), readyAt: 0, level: 1, centre: -1, idleUntil: 0, hunt: 0 });
+    g.units.push({ id: g.nextId++, def, owner: u.owner, hp: 1, troops: 0, targetOwner: f.id, from, to, path: null, progress: 0, steps, x: from % w, y: Math.floor(from / w), readyAt: 0, level: 1, centre: -1, idleUntil: 0, hunt: 0, blast: spec });
   });
   g.emit('explosion', from, 2);
 }
 
 /** The explosion at `u.to`: damages buildings, kills troops and - for a nuke - leaves a wasteland. */
 function blast(g: Game, u: Unit): void {
-  const { radius: r, buildingDamage, troopsPct, neutralize, fallout } = u.def.blast!;
+  const { radius: r, buildingDamage, troopsPct, neutralize, fallout } = u.blast ?? u.def.blast!;
   const { width: w, height: h } = g;
   const cx = u.to % w;
   const cy = Math.floor(u.to / w);
+  const span = Math.floor(r); // a salvo's radius is fractional
   const hits = new Map<number, number>();
   let area = 0;
-  for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++) {
-    for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) {
+  for (let y = Math.max(0, cy - span); y <= Math.min(h - 1, cy + span); y++) {
+    for (let x = Math.max(0, cx - span); x <= Math.min(w - 1, cx + span); x++) {
       const cell = y * w + x;
       if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r || !isLand(g.terrain[cell])) continue;
       area++;
@@ -771,11 +896,14 @@ function blast(g: Game, u: Unit): void {
       }
     }
   }
+  // A warhead takes its full share of the troops of the nation it was sent against, wherever in it it falls.
+  if (u.def.child && g.factions[u.targetOwner]?.alive) hits.set(u.targetOwner, area);
   for (const [owner, n] of hits) {
     const f = g.factions[owner];
     f.troops -= Math.min(f.troops, (((f.troops * troopsPct) / 100) * n) / area);
     if (owner !== u.owner) g.diplo.hostile(g, u.owner, owner);
     g.buryIfGone(owner);
   }
-  g.emit(fallout ? 'nuke' : 'explosion', u.to, r);
+  // A salvo of warheads is not a hundred hydrogen bombs to see and hear.
+  g.emit(fallout && !u.def.child ? 'nuke' : 'explosion', u.to, r);
 }
