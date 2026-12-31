@@ -3,7 +3,7 @@
     blender --background --factory-startup --python scripts/blender/render-assets.py -- [--scale 1] [--threads 8] [--save 1] [name ...]
 
 `--save 1` also writes each scene to scripts/blender/scenes/<name>.blend (not in git), to look at it in Blender.
-Names: infantry cavalry cannon dice campaign board. Without a name all of them are rendered.
+Names: infantry cavalry cannon dice campaign board victory defeat. Without a name all of them are rendered.
 The pieces are neutral white plastic: the game multiplies them with a nation's colour.
 `dice` is one sheet: a row per colour (attacker, defender), six faces and then eight tumbling frames.
 """
@@ -450,7 +450,145 @@ def board():
     shoot('board', (600, 440), (0, 0, 0.3), 8.7, 58)
 
 
-JOBS = {**{name: (lambda name=name: piece(name)) for name in PIECES}, 'dice': dice, 'campaign': campaign, 'board': board}
+# --- the end of a game -------------------------------------------------------------------
+
+GOLD = ('#f2b632', 0.22, 0.85)
+
+
+def lathe(profile, material, parent=None, sides=96):
+    """A body of revolution around z from (radius, height) points."""
+    verts = [(r * math.cos(k * math.tau / sides), r * math.sin(k * math.tau / sides), z) for r, z in profile for k in range(sides)]
+    faces = [(i * sides + k, i * sides + (k + 1) % sides, (i + 1) * sides + (k + 1) % sides, (i + 1) * sides + k) for i in range(len(profile) - 1) for k in range(sides)]
+    mesh = bpy.data.meshes.new('lathe')
+    mesh.from_pydata(verts, [], faces)
+    o = bpy.data.objects.new('lathe', mesh)
+    bpy.context.collection.objects.link(o)
+    return finish(o, material, smooth=True, parent=parent)
+
+
+def star(at, r, depth, material, parent, rot=(math.pi / 2, 0, 0)):
+    points = [((r if k % 2 == 0 else r * 0.42) * math.sin(k * math.pi / 5), (r if k % 2 == 0 else r * 0.42) * math.cos(k * math.pi / 5)) for k in range(10)]
+    o = slab(points[::-1], -depth / 2, depth / 2, material, 0.03, parent)
+    o.location, o.rotation_euler = at, rot
+    return o
+
+
+def leaf(at, out, up, size, material, parent):
+    """A laurel leaf that points along `up` and faces along `out`."""
+    out, up = Vector(out).normalized(), Vector(up).normalized()
+    side = up.cross(out)
+    o = ball((size * 0.24, size * 0.06, size * 0.5), at, material, parent=parent)
+    m = o.rotation_euler.to_matrix()
+    m.col[0], m.col[1], m.col[2] = side, -out, up
+    o.rotation_euler = m.to_euler()
+
+
+def victory():
+    """A golden cup in a laurel wreath on a marble plinth."""
+    reset(world=0.7)
+    g = group()
+    gold, dark = mat(*GOLD), mat('#1f3a3d', 0.25)
+    # Plinth.
+    slab([(1.35 * math.cos(math.pi / 8 + k * math.pi / 4), 1.35 * math.sin(math.pi / 8 + k * math.pi / 4)) for k in range(8)], 0, 0.3, dark, 0.06, g)
+    slab([(1.08 * math.cos(math.pi / 8 + k * math.pi / 4), 1.08 * math.sin(math.pi / 8 + k * math.pi / 4)) for k in range(8)], 0.3, 0.78, dark, 0.05, g)
+    tube(0.88, 0.8, 0.1, (0, 0, 0.83), gold, 0.03, sides=96, parent=g)
+    star((0, -1.02, 0.54), 0.19, 0.08, gold, g)
+    # Cup: foot, stem with a knob, bowl with a lip and an inside.
+    lathe([(0.0, 0.88), (0.62, 0.88), (0.6, 0.96), (0.34, 1.06), (0.16, 1.22), (0.13, 1.42), (0.25, 1.5), (0.27, 1.58), (0.17, 1.68), (0.22, 1.76), (0.56, 1.92), (0.8, 2.22), (0.9, 2.6), (0.93, 3.02),
+           (1.02, 3.08), (1.02, 3.14), (0.92, 3.14), (0.86, 3.0), (0.8, 2.6), (0.6, 2.2), (0.0, 2.02)], gold, g)
+    for z in (2.32, 2.4):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.845 + (z - 2.32) * 0.25, minor_radius=0.022, major_segments=96, minor_segments=10, location=(0, 0, z))
+        finish(bpy.context.object, gold, smooth=True, parent=g)
+    for side in (-1, 1):
+        bow = [(side * (0.88 - 0.3 * t + 0.66 * math.sin(t * math.pi) ** 0.8), 0, 2.88 - 0.78 * t - 0.12 * math.sin(t * math.pi)) for t in [k / 20 for k in range(21)]]
+        for a, b in zip(bow, bow[1:]):
+            rod(a, b, 0.075, gold, parent=g)
+            ball((0.075, 0.075, 0.075), b, gold, parent=g)
+    star((0, -0.93, 2.72), 0.3, 0.1, mat('#fff3d0', 0.3, 0.2), g, (math.pi / 2 + 0.12, 0, 0))
+    # Laurel: two branches that rise behind the cup.
+    green, berry = mat('#6f9a4e', 0.55), mat('#d8452c', 0.35)
+    for side in (-1, 1):
+        arc = lambda t: Vector((side * 1.86 * math.sin(0.16 + 2.35 * t), 0.35, 2.0 - 1.72 * math.cos(0.16 + 2.35 * t)))
+        path = [arc(k / 26) for k in range(27)]
+        for a, b in zip(path, path[1:]):
+            rod(a, b, 0.032, mat('#58713c', 0.7), parent=g)
+        for k in range(1, 26):
+            at, d = path[k], (path[k + 1] - path[k - 1]).normalized()
+            n = Vector((d.z, 0, -d.x))
+            size = 0.62 * (1 - 0.35 * k / 26)
+            for flip in (-1, 1):
+                way = (d + n * flip * 0.75).normalized()
+                leaf(at + way * size * 0.42 + Vector((0, -0.05 * flip, 0)), (0.12 * flip, -1, 0.15), way, size, green, g)
+            if k % 5 == 3:
+                ball((0.07, 0.07, 0.07), at + Vector((0, -0.12, 0)), berry, parent=g)
+    shoot('victory', (520, 520), (0, 0, 1.92), 4.5, 80)
+
+
+def defeat():
+    """A crown fallen into the ash beside a torn standard."""
+    reset(world=0.5)
+    g = group(yaw=14)
+    ash, stone = mat('#45525a', 0.95), mat('#7d878b', 0.9)
+    rng = random.Random(7)
+    ball((2.15, 1.7, 0.42), (0, 0, 0), ash, parent=g)
+    for _ in range(26):
+        a, r = rng.uniform(0, math.tau), rng.uniform(0.5, 1.9)
+        s = rng.uniform(0.07, 0.2)
+        box((s * 1.5, s, s), (r * math.cos(a), 0.78 * r * math.sin(a), 0.36 - 0.075 * r * r), stone, 0.02, [rng.uniform(0, 3) for _ in range(3)], g)
+    # The standard leans, its cloth in rags.
+    pole = (Vector((0.75, 0.25, 0.2)), Vector((1.35, 0.35, 3.3)))
+    rod(*pole, 0.05, mat('#6b4a30', 0.7), parent=g)
+    ball((0.11, 0.11, 0.11), pole[1], mat('#8d7a4a', 0.4, 0.7), parent=g)
+    # One waving sheet; its free edge is torn into tongues of different length.
+    d = (pole[1] - pole[0]).normalized()
+    nx, ny = 60, 40
+    reach = [0.95 + 0.55 * abs(math.sin(v * 0.42 + 0.6)) + 0.42 * abs(math.sin(v * 1.13)) for v in range(ny + 1)]
+    verts, faces = [], []
+    for v in range(ny + 1):
+        top = pole[1] - d * (0.14 + 1.45 * v / ny)
+        for u in range(nx + 1):
+            x = reach[v] * u / nx
+            verts.append(top + Vector((-x, 0.17 * math.sin(x * 4.2 + v * 0.03) * min(1, x * 2), -0.2 * x * x - 0.04 * x)))
+    hole = lambda u, v: (u - 30) ** 2 / 30 + (v - 24) ** 2 / 12 < 1 or (u - 44) ** 2 / 14 + (v - 10) ** 2 / 9 < 1
+    for v in range(ny):
+        for u in range(nx):
+            if not hole(u, v):
+                k = v * (nx + 1) + u
+                faces.append((k, k + 1, k + nx + 2, k + nx + 1))
+    mesh = bpy.data.meshes.new('cloth')
+    mesh.from_pydata(verts, [], faces)
+    o = bpy.data.objects.new('cloth', mesh)
+    bpy.context.collection.objects.link(o)
+    finish(o, mat('#9c3b2a', 0.85), smooth=True, parent=g)
+    o.modifiers.new('thick', 'SOLIDIFY').thickness = 0.025
+    # The crown has rolled on its side: its open top looks at the camera at an angle.
+    c = group((-0.72, -0.78, 0.86), 0, 1.12)
+    c.parent = g
+    c.rotation_euler = (math.radians(28), math.radians(-34), 0)
+    gold = mat('#d9a233', 0.28, 0.8)
+    sides, high = 96, []
+    for k in range(sides):
+        t = (k * 8 / sides) % 1
+        high.append(0.36 + 0.42 * (1 - abs(2 * t - 1)) ** 1.5)
+    ring = lambda r0, lean, z: [((r0 + lean * z(k)) * math.cos(k * math.tau / sides), (r0 + lean * z(k)) * math.sin(k * math.tau / sides), z(k)) for k in range(sides)]
+    low, top = ring(0.62, 0.14, lambda k: -0.3), ring(0.62, 0.14, lambda k: high[k] - 0.3)
+    mesh = bpy.data.meshes.new('crown')
+    mesh.from_pydata(low + top, [], [(k, (k + 1) % sides, sides + (k + 1) % sides, sides + k) for k in range(sides)])
+    o = bpy.data.objects.new('crown', mesh)
+    bpy.context.collection.objects.link(o)
+    finish(o, gold, smooth=True, parent=c)
+    o.modifiers.new('thick', 'SOLIDIFY').thickness = 0.07
+    for z in (-0.28, -0.04):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.62 + 0.14 * z, minor_radius=0.045, major_segments=96, minor_segments=10, location=(0, 0, z))
+        finish(bpy.context.object, gold, smooth=True, parent=c)
+    for k in range(8):
+        a = (k + 0.5) * math.tau / 8
+        ball((0.075, 0.075, 0.075), (0.69 * math.cos(a), 0.69 * math.sin(a), 0.52), gold, parent=c)
+        ball((0.07, 0.07, 0.07), (0.63 * math.cos(a), 0.63 * math.sin(a), -0.16), mat('#c22a20' if k % 2 else '#2f6fc4', 0.15), parent=c)
+    shoot('defeat', (520, 520), (0.05, 0, 1.45), 4.3, 74)
+
+
+JOBS = {**{name: (lambda name=name: piece(name)) for name in PIECES}, 'dice': dice, 'campaign': campaign, 'board': board, 'victory': victory, 'defeat': defeat}
 os.makedirs(OUT, exist_ok=True)
 for job in ARGS or JOBS:
     JOBS[job]()

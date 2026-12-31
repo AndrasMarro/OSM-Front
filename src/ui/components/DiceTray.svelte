@@ -4,6 +4,7 @@
   import dice from '../../assets/3d/dice.webp';
   import infantry from '../../assets/3d/infantry.webp';
   import { pieceFor } from '../../render/pieces';
+  import { play } from '../sound';
   import { shownThrows, THROW_MS, ui, type BattleView } from '../store.svelte';
 
   /** A battle of the player on the table: the real dice, the last throws of it one after the other, then the outcome. */
@@ -29,6 +30,10 @@
   const [a, d] = $derived(rolls[at]);
   const now = $derived(counts[rolling ? at : at + 1]);
   const over = $derived(!rolling && at === rolls.length - 1);
+
+  $effect(() => {
+    if (rolling) play('dice');
+  });
 
   $effect(() => {
     const timer = setTimeout(

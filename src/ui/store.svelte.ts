@@ -228,6 +228,23 @@ export function storeOptions(options: Record<string, MapOptions>): void {
 }
 export type Screen = 'title' | 'setup';
 
+/** What the end screen shows about a decided game. */
+export interface GameEnd {
+  won: boolean;
+  kind: GameKind;
+  /** Who won and why. */
+  text: string;
+  nation: { name: string; flag: Flag; color: string };
+  stats: { icon: string; label: string; value: number | string; unit?: string }[];
+  /** Share of the land in percent, one series per nation, equal time steps; the player's own is `mine`. */
+  history: { name: string; color: string; mine: boolean; points: number[] }[];
+  seconds: number;
+  /** The game stands still behind the screen until someone goes on. */
+  paused: boolean;
+  /** 'player': may go on or play again. 'guest': the host decides. */
+  control: 'player' | 'guest';
+}
+
 export const ui = $state({
   /** False while a game runs, and while the player picks a box on the map. */
   menu: true,
@@ -262,6 +279,8 @@ export const ui = $state({
   tick: 0,
   suggestTutorial: false,
   dialog: null as DialogName,
+  /** The end screen, while it is up. */
+  end: null as GameEnd | null,
 });
 
 /** Only the host of a room picks map, level and opponents; while a map loads, nobody does. */
@@ -270,7 +289,12 @@ export const locked = () => ui.busy || (ui.room !== null && !ui.lobby?.isHost);
 /** What the player can do in the menus. main.ts fills these in. */
 export const actions = {
   play: () => {},
-  tutorial: () => {},
+  tutorial: (_kind?: GameKind) => {},
+  /** End screen: go on (resume, if it is this player's to decide) and close it. */
+  endContinue: () => {},
+  endMenu: () => {},
+  /** Same map, new game. */
+  endAgain: () => {},
   /** Picks one of the two games on the title screen; the screen stays. */
   chooseGame: (_game: GameKind) => {},
   /** Shows the setup of the chosen game. */

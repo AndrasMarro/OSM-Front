@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_NATION } from '../core/nation';
 import type { PlayerCommand } from '../net/lockstep';
-import { Tutorial, TUTORIAL_STEPS } from './tutorial';
+import { Tutorial, TUTORIALS } from './tutorial';
 
 const spawn: PlayerCommand = { type: 'spawn', cell: 5, nation: DEFAULT_NATION };
 const attack = (target: number): PlayerCommand => ({ type: 'attack', target, percent: 40 });
@@ -11,7 +11,7 @@ const propose = (treaty: 'NonAggressionPact' | 'Alliance' | 'TradeAgreement'): P
 describe('tutorial state machine', () => {
   it('has six steps and starts at the first', () => {
     const t = new Tutorial();
-    expect(TUTORIAL_STEPS).toHaveLength(6);
+    expect(t.steps).toHaveLength(6);
     expect(t.step.id).toBe('spawn');
     expect(t.finished).toBe(false);
   });
@@ -64,5 +64,44 @@ describe('tutorial state machine', () => {
     expect(t.observe(propose('NonAggressionPact'), 'refused')).toBe(false);
     expect(t.observe(propose('NonAggressionPact'), 'pending')).toBe(true);
     expect(t.step.id).toBe('defence');
+  });
+});
+
+describe('province tutorial', () => {
+  const place: PlayerCommand = { type: 'place', province: 1, amount: 3 };
+  const strike: PlayerCommand = { type: 'strike', from: 1, to: 2, percent: 40 };
+  const shift: PlayerCommand = { type: 'shift', from: 1, to: 2, percent: 40 };
+
+  it('walks from the first province to the goal', () => {
+    const t = new Tutorial('provinces');
+    expect(t.kind).toBe('provinces');
+    expect(t.step.id).toBe('spawn');
+    const path: [PlayerCommand, string][] = [
+      [spawn, 'place'],
+      [place, 'strike'],
+      [strike, 'regions'],
+      [strike, 'shift'],
+      [shift, 'done'],
+    ];
+    for (const [cmd, next] of path) {
+      expect(t.observe(cmd, 'ok')).toBe(true);
+      expect(t.step.id).toBe(next);
+    }
+    expect(t.finished).toBe(true);
+    expect(t.observe(shift, 'ok')).toBe(false);
+  });
+
+  it('ignores failed orders and orders of another step', () => {
+    const t = new Tutorial('provinces');
+    expect(t.observe(place, 'ok')).toBe(false);
+    t.observe(spawn, 'ok');
+    expect(t.observe(place, 'troops')).toBe(false);
+    expect(t.observe(strike, 'ok')).toBe(false);
+    expect(t.step.id).toBe('place');
+  });
+
+  it('leaves the campaign as the default', () => {
+    expect(new Tutorial().steps).toBe(TUTORIALS.main);
+    expect(TUTORIALS.provinces).toHaveLength(6);
   });
 });

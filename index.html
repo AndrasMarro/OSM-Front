@@ -129,7 +129,9 @@
         <dt>Startgebiet</dt>
         <dd>Klicke auf freies Land, um deine Nation zu gründen.</dd>
         <dt>Stämme</dt>
-        <dd>Kleine Stämme sind friedlich, kosten mehr als freies Land und bringen Gold; Elite-Stämme (▲) wehren sich.</dd>
+        <dd>Kleine Stämme sind friedlich, kosten mehr als freies Land und bringen Gold; Elite-Stämme (▲) wehren sich. Friedliche Stämme sparen Gold an – wer sie erobert, bekommt es.</dd>
+        <dt>Inseln</dt>
+        <dd>Eine kleine Insel, die frei ist oder einem Stamm gehört, nimmt eine einzige Landung ganz. Winzige Eilande folgen von selbst der Küste daneben.</dd>
         <dt>Linksklick</dt>
         <dd>Greift sofort an: freies Nachbarland oder eine angrenzende Fraktion, mit dem unten eingestellten Truppenanteil. Ziehen verschiebt die Karte.</dd>
         <dt>Rechtsklick</dt>
@@ -151,7 +153,13 @@
         <dt><kbd>1</kbd>–<kbd>7</kbd></dt>
         <dd>Gebäude wählen; die Vorschau unter der Maus zeigt Reichweite und ob der Platz taugt. Linksklick baut – auf ein eigenes Gebäude derselben Art baut er es aus (Stufe 1–4, auch per Rechtsklick).</dd>
         <dt>Stufen</dt>
-        <dd>Mehr Wirkung und Reichweite je Stufe. Ein Raketensilo schießt so oft wie seine Stufe und lädt dann nach; eine SAM-Stellung braucht nach dem Bau 15 s. Fabriken versorgen Gebäude im Umkreis (+25 %), sichtbar als goldene Linien.</dd>
+        <dd>Mehr Wirkung und Reichweite je Stufe. Ein Raketensilo schießt so oft wie seine Stufe und lädt dann nach. Fabriken versorgen Gebäude im Umkreis (+25 %), sichtbar als goldene Linien.</dd>
+        <dt>Bauzeit</dt>
+        <dd>Häfen und SAM-Stellungen arbeiten erst 15 s nach dem Bau.</dd>
+        <dt>Verkaufen</dt>
+        <dd>Rechtsklick auf ein eigenes Gebäude oder Kriegsschiff → Verkaufen: Du bekommst die Hälfte des Wertes zurück.</dd>
+        <dt><kbd>X</kbd> MIRV</dt>
+        <dd>Trifft das ganze Land einer Nation. Jeder Start, egal von wem, macht den nächsten um 2&nbsp;500 Gold teurer.</dd>
         <dt>Kriegsschiff</dt>
         <dd>Kriegsschiff anklicken, dann Wasser anklicken: Das ist sein neues Patrouillengebiet. Es jagt feindliche Schiffe in der Nähe; Rechtsklick auf das Schiff schickt es zurück in den Hafen.</dd>
         <dt>Seehandel</dt>
@@ -169,16 +177,6 @@
       </dl>
       <p class="only-campaign">Du gewinnst mit 80&nbsp;% der Landfläche – oder wenn niemand sonst übrig ist.</p>
       <form method="dialog"><button class="primary">Los geht’s</button></form>
-    </dialog>
-
-    <dialog id="gameover" aria-labelledby="gameover-title">
-      <h2 id="gameover-title"></h2>
-      <p id="gameover-text"></p>
-      <dl id="gameover-stats"></dl>
-      <form method="dialog">
-        <button value="watch">Weiter zuschauen</button>
-        <button id="gameover-menu" class="primary" value="menu">Zum Menü</button>
-      </form>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

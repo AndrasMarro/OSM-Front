@@ -1,10 +1,11 @@
 import type { CommandResult } from '../core/commands';
 import { NEUTRAL } from '../core/game';
 import type { PlayerCommand } from '../net/lockstep';
+import type { GameKind } from './store.svelte';
 
 /** One step of the guided first game: what to tell the player, and which of their orders completes it. */
 export interface TutorialStep {
-  id: 'spawn' | 'attack' | 'economy' | 'diplomacy' | 'defence' | 'done';
+  id: 'spawn' | 'attack' | 'economy' | 'diplomacy' | 'defence' | 'place' | 'strike' | 'regions' | 'shift' | 'done';
   title: string;
   /** May contain `**bold**` and `` `key` `` marks. */
   text: string;
@@ -14,7 +15,7 @@ export interface TutorialStep {
 
 const builds = (cmd: PlayerCommand, ...ids: string[]) => cmd.type === 'build' && ids.includes(cmd.def);
 
-export const TUTORIAL_STEPS: TutorialStep[] = [
+const CAMPAIGN_STEPS: TutorialStep[] = [
   {
     id: 'spawn',
     title: 'Startgebiet wählen',
@@ -42,7 +43,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'defence',
     title: 'Verteidigung & Militär',
-    text: 'Drücke `3` für einen Bunker an deiner Grenze oder baue per **Rechtsklick** einen Hafen an der Küste.',
+    text: 'Drücke `3` für einen Bunker an deiner Grenze oder baue per **Rechtsklick** einen Hafen an der Küste. Ein Hafen braucht 15 Sekunden, bis er bereit ist. Eigene Gebäude kannst du verkaufen (**Rechtsklick → Verkaufen**).',
     done: (cmd, ok) => ok && builds(cmd, 'Bunker', 'Port'),
   },
   {
@@ -53,6 +54,47 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
 ];
 
+const PROVINCE_STEPS: TutorialStep[] = [
+  {
+    id: 'spawn',
+    title: 'Erste Provinz wählen',
+    text: 'Klicke mit **Links** auf eine freie Provinz. Dort beginnst du mit 5 Truppen und 3 in Reserve.',
+    done: (cmd, ok) => ok && cmd.type === 'spawn',
+  },
+  {
+    id: 'place',
+    title: 'Truppen setzen',
+    text: 'Klicke auf deine Provinz. Das wählt sie aus und setzt den unten eingestellten Anteil (`Q`/`E`) deiner Reserve darauf. Alle 30 Sekunden kommt Nachschub.',
+    done: (cmd, ok) => ok && cmd.type === 'place',
+  },
+  {
+    id: 'strike',
+    title: 'Angreifen',
+    text: 'Ist deine Provinz gewählt, klicke auf eine **rot** umrandete Nachbarprovinz. Der Angreifer würfelt mit bis zu 3, der Verteidiger mit bis zu 2 Würfeln; die höchsten treten gegeneinander an, bei **Gleichstand gewinnt der Verteidiger**. Gewürfelt wird, bis eine Seite fällt. Eine Truppe bleibt immer zurück.',
+    done: (cmd, ok) => ok && cmd.type === 'strike',
+  },
+  {
+    id: 'regions',
+    title: 'Großregionen',
+    text: 'Die Farben zeigen Großregionen. Wer **alle** Provinzen einer Region hält, bekommt jede Runde Zusatztruppen. Gestrichelte Linien sind Seewege, über die du auch angreifen kannst. Greife noch einmal an.',
+    done: (cmd, ok) => ok && cmd.type === 'strike',
+  },
+  {
+    id: 'shift',
+    title: 'An die Grenze verlegen',
+    text: 'Truppen im Hinterland nützen wenig. Wähle eine eigene Provinz und klicke auf eine **grün** umrandete eigene Nachbarprovinz: Der eingestellte Anteil zieht um. `Esc` hebt die Auswahl auf. Dafür brauchst du zwei benachbarte Provinzen.',
+    done: (cmd, ok) => ok && cmd.type === 'shift',
+  },
+  {
+    id: 'done',
+    title: 'Geschafft!',
+    text: 'Ziel: Erobere so viele Provinzen, wie das Siegziel verlangt, oder bleibe als Letzter übrig. `H` zeigt alle Regeln.',
+    done: () => false,
+  },
+];
+
+export const TUTORIALS: Record<GameKind, TutorialStep[]> = { main: CAMPAIGN_STEPS, provinces: PROVINCE_STEPS };
+
 /**
  * The guided first game as a state machine: it watches the outcome of the
  * player's own orders and moves on only when the current step's action has
@@ -60,14 +102,21 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
  */
 export class Tutorial {
   index = 0;
+  readonly kind: GameKind;
+  readonly steps: TutorialStep[];
+
+  constructor(kind: GameKind = 'main') {
+    this.kind = kind;
+    this.steps = TUTORIALS[kind];
+  }
 
   get step(): TutorialStep {
-    return TUTORIAL_STEPS[this.index];
+    return this.steps[this.index];
   }
 
   /** True on the closing step: nothing is left to do but to play on. */
   get finished(): boolean {
-    return this.index === TUTORIAL_STEPS.length - 1;
+    return this.index === this.steps.length - 1;
   }
 
   /** Feeds one executed order. An offer that is on its way to another player counts as made. Returns whether the step changed. */

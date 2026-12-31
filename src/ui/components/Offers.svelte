@@ -16,8 +16,9 @@
   const declined = new SvelteSet<string>();
   let all = $state(false);
   let width = $state(1280);
-  // A phone shows one card; three would cover the map.
-  const shown = $derived(width < 600 ? 1 : 3);
+  let height = $state(1080);
+  // A phone shows one card, three would cover the map; on a low window as many as fit above the hotbar.
+  const shown = $derived(width < 600 ? 1 : Math.max(1, Math.min(3, Math.floor((height - 560) / 165))));
   const offers = $derived(ui.offers.filter((o) => !declined.has(o.key)));
   const visible = $derived(all ? offers : offers.slice(0, shown));
   const left = (o: OfferView) => Math.max(0, Math.ceil((o.until - ui.tick) / TICKS_PER_SECOND));
@@ -28,7 +29,7 @@
   });
 </script>
 
-<svelte:window bind:innerWidth={width} />
+<svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
 {#if offers.length}
   <section class="offers" aria-label="Diplomatische Angebote" aria-live="polite">

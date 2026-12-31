@@ -41,9 +41,12 @@
   }
   const entries = $derived([
     { icon: 'groups', label: 'Mehrspieler', hint: ui.room ? `Raum ${ui.room}` : 'Raum erstellen oder beitreten', act: () => (ui.dialog = 'lobby') },
-    { icon: 'school', label: 'Tutorial', hint: 'Die Grundlagen in einer Minute', act: () => actions.tutorial(), disabled: ui.busy || ui.room !== null, mark: ui.suggestTutorial ? 'empfohlen' : '' },
     { icon: 'campaign', label: 'Patch Notes', hint: `Version ${newest.version}: ${newest.title}`, act: openNotes, mark: seen === newest.version ? '' : 'neu' },
   ]);
+  const tutorials: { kind: GameKind; hint: string }[] = [
+    { kind: 'main', hint: 'Angriff, Wirtschaft, Verteidigung' },
+    { kind: 'provinces', hint: 'Setzen, würfeln, verschieben' },
+  ];
   // The front line under the wordmark, as on a military map: a wavy line with teeth pointing at the enemy.
   const wave = (x: number) => 14 + 5 * Math.sin(x / 34);
   const line = Array.from({ length: 61 }, (_, i) => `${i ? 'L' : 'M'}${i * 4} ${wave(i * 4).toFixed(1)}`).join('');
@@ -78,6 +81,14 @@
       </fieldset>
       <button type="button" class="primary enter" onclick={() => actions.openSetup()}>{GAMES[ui.game].name} {guest ? 'ansehen' : 'einrichten'} <Icon name="arrow_forward" /></button>
       <nav class="menu" aria-label="Weitere Einträge">
+        <div class="tutorials">
+          {#each tutorials as t (t.kind)}
+            <button type="button" disabled={ui.busy || ui.room !== null} onclick={() => actions.tutorial(t.kind)}>
+              <Icon name="school" size="1.6em" />
+              <span class="text"><strong>Tutorial {GAMES[t.kind].name}</strong><small>{t.hint}</small>{#if ui.suggestTutorial && ui.game === t.kind}<em>empfohlen</em>{/if}</span>
+            </button>
+          {/each}
+        </div>
         {#each entries as e (e.label)}
           <button type="button" disabled={e.disabled} onclick={e.act}>
             <Icon name={e.icon} size="1.6em" />
@@ -265,6 +276,21 @@
   }
   .menu {
     display: grid;
+  }
+  .tutorials {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .tutorials strong {
+    font-size: 1.2em;
+  }
+  .tutorials em {
+    justify-self: start;
+  }
+  @media (max-width: 420px) {
+    .tutorials {
+      grid-template-columns: 1fr;
+    }
   }
   .menu button {
     border-width: 0 0 1px;
