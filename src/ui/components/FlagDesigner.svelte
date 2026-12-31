@@ -2,9 +2,11 @@
   import { EMBLEM_PLACES, EMBLEMS, FLAG_LAYOUTS, FLAG_OVERLAYS, type Flag } from '../../core/nation';
   import { NATION_PRESETS, type NationPreset } from '../../core/nation-presets';
   import { flagUrl } from '../../render/flag-library';
+  import { formatSpan, overlaps, type Span } from '../years';
   import ColorPicker from './ColorPicker.svelte';
   import FlagView from './FlagView.svelte';
   import Icon from './Icon.svelte';
+  import YearFilter from './YearFilter.svelte';
 
   /**
    * The flag in layers: a library flag, or a field (pattern and three colours), a second layer on top
@@ -50,7 +52,12 @@
   let category = $state<NationPreset['category']>(own0 ?? CATEGORIES[0]?.[0] ?? 'modern');
   // A search looks through every category; without one the chosen category is shown.
   const needle = $derived(query.trim().toLocaleLowerCase('de'));
-  const presets = $derived(available.filter((p) => (needle ? p.name.toLocaleLowerCase('de').includes(needle) : p.category === category)));
+  // The historic categories can be narrowed to a span of years; a search looks past that filter.
+  const years = $derived(needle ? [] : available.filter((p) => p.category === category).flatMap((p) => p.years ?? []));
+  let range = $state<Span | null>(null);
+  const presets = $derived(
+    available.filter((p) => (needle ? p.name.toLocaleLowerCase('de').includes(needle) : p.category === category && (!range || !p.years || overlaps(p.years, range)))),
+  );
   const groups = $derived(CATEGORIES.map(([id, label]) => [label, presets.filter((p) => p.category === id)] as const));
 </script>
 
@@ -67,9 +74,10 @@
     {:else}
       <div class="cats" role="tablist" aria-label="Kategorie">
         {#each CATEGORIES as [id, label] (id)}
-          <button type="button" role="tab" class:on={category === id} aria-selected={category === id} onclick={() => (category = id)}>{label}</button>
+          <button type="button" role="tab" class:on={category === id} aria-selected={category === id} onclick={() => ((category = id), (range = null))}>{label}</button>
         {/each}
       </div>
+      {#if years.length}<YearFilter {years} bind:range />{/if}
     {/if}
     <div class="scroll">
       {#each groups as [label, list] (label)}
@@ -79,13 +87,20 @@
             {#each list as p (p.id)}
               <button type="button" class="preset" aria-pressed={flag.preset === p.id} onclick={() => onpreset(p)}>
                 <img src={flagUrl(p.id)} alt="" loading="lazy" decoding="async" />
-                <span>{p.name}</span>
+                <span>{p.name}{#if p.years}<small>{formatSpan(p.years)}</small>{/if}</span>
               </button>
             {/each}
           </div>
         {/if}
       {:else}
-        <p class="count">Keine Flagge verfügbar.</p>
+        {#if range && !needle}
+          <div class="empty">
+            <p>Keine Flagge in diesem Zeitraum.</p>
+            <button type="button" onclick={() => (range = null)}>Filter zurücksetzen</button>
+          </div>
+        {:else if !needle}
+          <p class="count">Keine Flagge verfügbar.</p>
+        {/if}
       {/each}
       {#if needle && !presets.length}
         <div class="empty">
@@ -266,6 +281,14 @@
     line-height: 1.2;
     overflow-wrap: break-word;
     hyphens: auto;
+  }
+  .preset small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.82em;
+  }
+  .preset[aria-pressed='true'] small {
+    color: var(--ink);
   }
   .preset[aria-pressed='true'] {
     border-color: var(--paper);

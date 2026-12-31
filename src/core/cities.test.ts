@@ -119,7 +119,7 @@ describe('real-world cities', () => {
 
 describe('nation presets', () => {
   it('offers today\'s states and the historic empires', () => {
-    const names = NATION_PRESETS.filter((p) => p.category === 'historic').map((p) => p.name);
+    const names = NATION_PRESETS.filter((p) => ['historic', 'ancient'].includes(p.category)).map((p) => p.name);
     for (const name of ['Österreich-Ungarn', 'Römisches Reich', 'Byzantinisches Reich', 'Preußen', 'Deutsches Kaiserreich', 'Osmanisches Reich', 'Sowjetunion', 'Britisches Weltreich', 'Heiliges Römisches Reich', 'Makedonien', 'Karthago', 'Mongolisches Reich', 'Jugoslawien', 'Kalmarer Union']) expect(names).toContain(name);
     for (const iso of ['de', 'at', 'ch', 'fr', 'it', 'gb', 'us', 'cn', 'ru', 'tr', 'br', 'jp']) expect(NATION_PRESETS.some((p) => p.id === iso && p.category === 'modern')).toBe(true);
     expect(new Set(NATION_PRESETS.map((p) => p.id)).size).toBe(NATION_PRESETS.length);

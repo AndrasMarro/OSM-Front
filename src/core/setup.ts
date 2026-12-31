@@ -124,7 +124,7 @@ export function createGame(pack: MapPackDefinition, proj: GridProjection, terrai
     if (cell < 0 || terrain[cell] === Terrain.OUT_OF_BOUNDS) continue;
     const elite = s.kind === 'eliteTribe';
     const area = s.kind === 'tribe' ? tribeArea(rng) : undefined;
-    if (!game.addFaction({ name: s.name, type: nation ? 'AI_NATION' : 'AI_TRIBE', elite, flag: nation ? (s.flag ?? flagFor(s.name)) : undefined, strength: s.strength, area }, cell)) continue;
+    if (!game.addFaction({ name: s.name, type: nation ? 'AI_NATION' : 'AI_TRIBE', elite, flag: nation ? (s.flag ?? flagFor(s.name, pack.year)) : undefined, strength: s.strength, area }, cell)) continue;
     if (nation) nations++;
     else named++;
     if (elite) elites++;
