@@ -944,6 +944,10 @@ body.board .only-campaign,
 body:not(.board) .only-board {
   display: none !important;
 }
+/* The map ends at the edge of the world; the paper (PAPER_SEA) goes on. */
+body.board #map {
+  background: #e6d8b4;
+}
 /* The table the board lies on: light falls on its middle. */
 body.board #map::after {
   content: '';
@@ -982,19 +986,28 @@ body.board #dock-top {
   color: var(--muted);
   font: 0.8em/1.4 var(--font-body);
 }
+#region-boni {
+  margin: 4px 0 0;
+  color: var(--gold);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 #region-list {
   display: grid;
-  max-height: 176px;
-  margin-top: 6px;
+  gap: 2px;
+  max-height: max(96px, calc(100vh / var(--ui, 1.22) - 260px));
+  margin-top: 4px;
   overflow-y: auto;
 }
 #region-list button {
   display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) auto 2em;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto 2em;
+  gap: 1px 6px;
   align-items: center;
-  padding: 4px 4px;
+  padding: 3px 4px 3px 6px;
   border: 0;
+  border-left: 4px solid var(--region);
+  border-radius: 0;
   background: none;
   font-size: 0.92em;
   text-align: left;
@@ -1003,26 +1016,210 @@ body.board #dock-top {
 #region-list button:focus-visible {
   background: var(--panel-2);
 }
-#region-list i {
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--ink);
-  border-radius: 2px;
+/* Held completely: framed and filled in the holder's colour. */
+#region-list button.whole {
+  background: color-mix(in srgb, var(--holder) 30%, var(--panel));
+  box-shadow: inset 0 0 0 2px var(--holder);
 }
 #region-list .name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#region-list .held {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+#region-list .squares {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 1px;
+  max-width: 71px;
+}
+#region-list i {
+  width: 8px;
+  height: 8px;
+  outline: 1px solid rgb(0 0 0 / 45%);
+  outline-offset: -1px;
 }
 #region-list b {
   text-align: right;
 }
-#region-list .whole :is(.name, .held, b) {
+#region-list small {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: max(11px, 0.85em);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#region-list .whole small {
+  color: var(--text);
+}
+#region-list .mine :is(.name, b) {
   color: var(--gold);
+}
+#move[aria-pressed='true'] kbd {
+  background: none;
+}
+/* Phones: the board needs the room. What the hover line says stands on the board and in the bar. */
+@media (max-width: 720px) {
+  body.board #hover,
+  body.board #hotbar .stat.troops {
+    display: none;
+  }
+  body.board #dock-top {
+    flex-wrap: nowrap;
+  }
+  body.board #hotbar .stat.reserve .piece {
+    width: 32px;
+    height: 32px;
+  }
+  #turn {
+    gap: 4px;
+    padding: 6px 8px;
+  }
+  #turn-acts button {
+    padding: 5px 10px;
+  }
+  #region-list button {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #region-list .squares {
+    order: 1;
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    max-width: none;
+  }
+  #region-list small {
+    order: 2;
+  }
+}
+/* Narrower windows: the dock reaches under the left column. */
+@media (max-width: 1150px) {
+  #region-list {
+    max-height: max(96px, calc(100vh / var(--ui, 1.22) - 380px));
+  }
+}
+/* The province game's orders: the exact number, the move action and what the next click does. */
+#orders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+#amount {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+}
+#orders button {
+  min-width: 36px;
+  padding: 6px 10px;
+}
+#amount-value {
+  box-sizing: border-box;
+  width: 4.5em;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: 700 1.1em var(--font-body);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  appearance: textfield;
+}
+#amount-value::-webkit-inner-spin-button {
+  display: none;
+}
+/* The sentence takes a line of its own without widening the dock. */
+#next {
+  width: 0;
+  min-width: 100%;
+  min-height: 1.4em;
+  margin: 0;
+  text-align: center;
+}
+/* The classic game: whose turn, which step, and the way on. */
+#turn {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(440px, calc(100vw / var(--ui, 1.22) - 16px));
+}
+#turn[hidden],
+#turn-acts[hidden],
+#turn-end[hidden],
+#hotbar .fill[hidden] {
+  display: none;
+}
+#turn.own {
+  border-color: var(--paper);
+}
+#turn p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+#turn p i,
+.token {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--tint);
+}
+#leaderboard .token {
+  justify-self: center;
+}
+#turn-name {
+  font: 700 1.35em/1.1 var(--font-display);
+}
+#turn-round,
+#turn-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#turn-time.low {
+  color: var(--bad);
+  font-weight: 700;
+}
+#turn-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#turn-steps li {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 0.92em;
+}
+#turn-steps li[aria-current='step'] {
+  border-color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+#turn-acts {
+  display: flex;
+  gap: 6px;
+}
+#turn-acts button {
+  padding: 6px 12px;
 }
 /* A province count needs less room than a land share. */
 body.board #leaderboard button {

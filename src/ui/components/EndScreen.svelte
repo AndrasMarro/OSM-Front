@@ -23,7 +23,7 @@
     // No button is preselected: the space bar pauses the game, and whoever hits it now must not land in the menu.
     dialog.focus();
     let frame = 0;
-    const colors = [end.nation.color, ...end.nation.flag.colors, '#f2c14e', '#efe7d2'];
+    const colors = [end.nation.color, ...(end.kind === 'provinces' ? [] : end.nation.flag.colors), '#f2c14e', '#efe7d2'];
     const ctx = !still && end.won ? confetti?.getContext('2d') : null;
     const w = innerWidth;
     const h = innerHeight;
@@ -126,7 +126,7 @@
         <img src={end.won ? victory : defeat} alt="" width="520" height="520" />
       </div>
       <h1 id="end-title">{end.won ? 'Sieg' : 'Niederlage'}</h1>
-      <p class="nation"><FlagView flag={end.nation.flag} width={48} /> <strong>{end.nation.name}</strong></p>
+      <p class="nation">{#if end.kind === 'provinces'}<i class="token" style:background={end.nation.color} aria-hidden="true"></i>{:else}<FlagView flag={end.nation.flag} width={48} />{/if} <strong>{end.nation.name}</strong></p>
       <p class="why">{end.text}</p>
     </section>
 
@@ -142,7 +142,7 @@
 
       {#if samples > 1}
         <figure>
-          <figcaption>Landanteil im Verlauf</figcaption>
+          <figcaption>{end.kind === 'provinces' ? 'Provinzen' : 'Landanteil'} im Verlauf</figcaption>
           <div class="chart" bind:clientWidth={width}>
             {#if width}
               <svg
@@ -309,6 +309,14 @@
   }
   .won h1 {
     color: var(--gold);
+  }
+  .token {
+    display: inline-block;
+    width: 28px;
+    height: 28px;
+    border: 2px solid var(--paper);
+    border-radius: 50%;
+    vertical-align: middle;
   }
   .nation {
     display: flex;

@@ -5,7 +5,7 @@ import type { GridProjection } from '../core/maps/projection';
 import { stillness } from './overlay';
 import { sizeOf } from './labels';
 import { pieceFor, pieceSprite } from './pieces';
-import { factionColor } from './territory';
+import { factionColor, regionColor, type RGB } from './territory';
 import { islandTies } from './ties';
 
 /** What the mode layer needs to know about the player's state. */
@@ -15,6 +15,23 @@ export interface ModeView {
   province: number;
   /** Provinces mode: the province under the pointer, or -1. */
   hoverProvince: number;
+  /** Provinces an attack from the selected one can reach; those a move can go to. */
+  attack?: readonly number[];
+  move?: readonly number[];
+  /** A province marked for a second click, or -1. */
+  target?: number;
+  /** A region to outline, or -1. */
+  hoverRegion?: number;
+  /** A note above a province: what an attack there would be. */
+  tag?: { province: number; text: string };
+}
+
+/** A region's colour, strong enough to be told apart under its owners' colours. */
+export function regionInk(region: number): RGB {
+  const c = regionColor(region);
+  const grey = (c[0] + c[1] + c[2]) / 3;
+  const deep = (v: number) => Math.round(Math.max(0, Math.min(255, (grey + (v - grey) * 2.6) * 0.8)));
+  return [deep(c[0]), deep(c[1]), deep(c[2])];
 }
 
 // --- province geometry, built once per game ---------------------------------------------
@@ -25,14 +42,19 @@ const MAJOR = 2;
 const COAST = 3;
 
 interface Geometry {
+  /** Cells of all provinces together. */
+  landCells: number;
   /** Province per cell as drawn (ponds belong to the land around them). */
   cells: Int32Array;
   /** Lines by kind (index 0 unused), in grid space. */
   lines: Path2D[];
   /** Dashed lines from islands to their province, as cell pairs. */
   ties: [number, number][];
-  /** Outline of single provinces, built on demand. */
+  /** Outlines and areas of single provinces, built on demand. */
   outlines: Map<number, Path2D>;
+  areas: Map<number, Path2D>;
+  /** Per Großregion: its area (for clipping), its outline, and the cell its name stands on. */
+  regions: { area: Path2D; edge: Path2D; label: number }[];
   /** Provinces from north to south, so that nearer pieces cover those behind them. */
   order: Province[];
   /** What each province showed last and when that changed: a piece drops onto its province. */
@@ -102,8 +124,11 @@ function buildGeometry(game: Game): Geometry {
     }
   }
   return {
+    landCells: provinces.reduce((n, p) => n + p.cells.length, 0),
     cells,
     lines,
+    regions: buildRegions(game, cells),
+    areas: new Map(),
     ties: islandTies(game),
     outlines: new Map(),
     order: [...provinces].sort((a, b) => a.label - b.label),
@@ -111,6 +136,73 @@ function buildGeometry(game: Game): Geometry {
     owner: Int32Array.from(provinces, (p) => p.owner),
     changed: new Float64Array(provinces.length).fill(-Infinity),
   };
+}
+
+/** Areas, outlines and name places of the Großregionen; one pass over the grid, once per game. */
+function buildRegions(game: Game, cells: Int32Array): Geometry['regions'] {
+  const { provinces, regions } = game.provinces!;
+  const { width: w, height: h } = game;
+  const at = provinceAt(game, cells);
+  const of = (x: number, y: number) => {
+    const p = at(x, y);
+    return p < 0 ? -1 : provinces[p].region;
+  };
+  const out = regions.map(() => ({ area: new Path2D(), edge: new Path2D(), label: 0 }));
+  const sum = regions.map(() => [0, 0, 0]);
+  for (let y = 0; y <= h; y++) {
+    let start = 0;
+    let run = -1;
+    for (let x = 0; x <= w; x++) {
+      const r = of(x, y);
+      if (r !== run) {
+        if (run >= 0) out[run].area.rect(start, y, x - start, 1);
+        start = x;
+        run = r;
+      }
+      if (r >= 0) {
+        sum[r][0] += x;
+        sum[r][1] += y;
+        sum[r][2]++;
+      }
+      const nw = of(x - 1, y - 1), ne = of(x, y - 1), sw = of(x - 1, y);
+      if (nw === ne && nw === sw && nw === r) continue;
+      for (const id of new Set([nw, ne, sw, r])) {
+        if (id < 0) continue;
+        const a = nw === id, b = ne === id, c = sw === id, d = r === id;
+        addCorner([out[id].edge, out[id].edge], x, y, [+(a !== b), +(b !== d), +(c !== d), +(a !== c)]);
+      }
+    }
+  }
+  // The name stands where it is farthest from the pieces, but not far from the region's middle.
+  regions.forEach((region, r) => {
+    const mx = sum[r][0] / sum[r][2], my = sum[r][1] / sum[r][2];
+    let best = -Infinity;
+    for (const id of region.provinces) {
+      const list = provinces[id].cells;
+      for (let i = 0; i < list.length; i += 3) {
+        const x = list[i] % w, y = Math.floor(list[i] / w);
+        let room = Infinity;
+        for (const other of region.provinces) room = Math.min(room, Math.hypot(x - (provinces[other].label % w), y - Math.floor(provinces[other].label / w)));
+        // Inland: a name on a rock in the sea would seem to belong to nothing.
+        const inland = of(x - 2, y) === r && of(x + 2, y) === r && of(x, y - 2) === r && of(x, y + 2) === r;
+        const score = room - 0.7 * Math.hypot(x - mx, y - my) - (inland ? 0 : w);
+        if (score > best) {
+          best = score;
+          out[r].label = list[i];
+        }
+      }
+    }
+  });
+  return out;
+}
+
+function areaOf(game: Game, geo: Geometry, p: Province): Path2D {
+  let path = geo.areas.get(p.id);
+  if (path) return path;
+  path = new Path2D();
+  for (const c of p.cells) path.rect(c % game.width, Math.floor(c / game.width), 1, 1);
+  geo.areas.set(p.id, path);
+  return path;
 }
 
 function outlineOf(game: Game, geo: Geometry, p: Province): Path2D {
@@ -195,9 +287,19 @@ function renderPrint(canvas: HTMLCanvasElement, width: number, height: number, g
     ctx.strokeStyle = `rgb(${INK} / ${alpha}%)`;
     ctx.stroke(path);
   };
+  // Each Großregion's colour as a band along the inner side of its borders: the outline, clipped to its own area.
+  const band = Math.max(5, Math.min(11, kx * 1.2));
+  geo.regions.forEach((r, i) => {
+    ctx.save();
+    ctx.clip(r.area);
+    ctx.lineWidth = (2 * band) / kx;
+    ctx.strokeStyle = `rgb(${regionInk(i).join(' ')})`;
+    ctx.stroke(r.edge);
+    ctx.restore();
+  });
   ink(geo.lines[MINOR], Math.max(0.7, Math.min(1.3, kx * 0.1)), 50);
   ink(geo.lines[COAST], Math.max(1, Math.min(2, kx * 0.14)), 75);
-  ink(geo.lines[MAJOR], Math.max(1.8, Math.min(3.2, kx * 0.22)), 80);
+  ink(geo.lines[MAJOR], Math.max(2.4, Math.min(4.5, kx * 0.32)), 95);
   ctx.restore();
 
   const w = game.width;
@@ -248,6 +350,33 @@ export function addFlash(cell: number, text: string, color: string): void {
 }
 export function clearFlashes(): void {
   flashes.length = 0;
+}
+
+/** From this typical province width on (CSS px) the provinces are named instead of the Großregionen. */
+const CLOSE_PX = 100;
+
+/** "Name +bonus" on every region; a name that would run into one already set stays away. */
+function drawRegionNames(ctx: CanvasRenderingContext2D, game: Game, geo: Geometry, ofCell: (cell: number) => { x: number; y: number }, visible: (p: { x: number; y: number }, m?: number) => boolean, width: number): void {
+  const px = width < 600 ? 13 : 17;
+  ctx.font = `700 ${px}px 'Barlow Condensed', sans-serif`;
+  const taken: [number, number, number][] = [];
+  for (const region of game.provinces!.regions) {
+    const at = ofCell(geo.regions[region.id].label);
+    if (!visible(at, 60)) continue;
+    const text = `${region.name} +${region.bonus}`;
+    const half = ctx.measureText(text).width / 2 + 6;
+    if (taken.some(([x, y, other]) => Math.abs(x - at.x) < half + other && Math.abs(y - at.y) < px + 8)) continue;
+    taken.push([at.x, at.y, half]);
+    ctx.beginPath();
+    ctx.roundRect(at.x - half, at.y - px * 0.72, half * 2, px * 1.44, 3);
+    ctx.fillStyle = 'rgb(251 243 223 / 90%)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgb(${regionInk(region.id).join(' ')})`;
+    ctx.stroke();
+    ctx.fillStyle = `rgb(${INK})`;
+    ctx.fillText(text, at.x, at.y + 1);
+  }
 }
 
 /** Unclaimed provinces are held by plain wooden pieces. */
@@ -329,16 +458,37 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
     ctx.translate(corner.x, corner.y);
     ctx.scale(kx, ky);
     ctx.lineCap = 'butt';
-    // The selection and where it can go: neighbours in red (strike) or green (shift).
+    const region = geo.regions[view.hoverRegion ?? -1];
+    if (region) {
+      ctx.lineWidth = 8 / kx;
+      ctx.strokeStyle = `rgb(${INK})`;
+      ctx.stroke(region.edge);
+      ctx.lineWidth = 4 / kx;
+      ctx.strokeStyle = 'rgb(255 226 130)';
+      ctx.stroke(region.edge);
+    }
+    // The selection and where it can go: red to attack, green to move to.
     const sel = pm.provinces[view.province];
+    const reach = Math.max(2, Math.min(4, cellPx * 0.3)) / kx;
+    const mark = (ids: readonly number[], color: string) => {
+      ctx.lineWidth = reach;
+      ctx.strokeStyle = color;
+      for (const n of ids) ctx.stroke(outlineOf(game, geo, pm.provinces[n]));
+    };
+    mark(view.attack ?? [], 'rgb(206 44 28)');
+    ctx.fillStyle = 'rgb(84 190 104 / 75%)'; // green on every ruler's colour
+    for (const n of view.move ?? []) ctx.fill(areaOf(game, geo, pm.provinces[n]));
+    mark(view.move ?? [], 'rgb(28 130 66)');
+    const target = pm.provinces[view.target ?? -1];
+    if (target) {
+      ctx.setLineDash([9 / kx, 5 / kx]);
+      ctx.lineDashOffset = stillness.matches ? 0 : -(now / 60) / kx;
+      ctx.lineWidth = reach * 2;
+      ctx.strokeStyle = 'rgb(255 246 214)';
+      ctx.stroke(outlineOf(game, geo, target));
+      ctx.setLineDash([]);
+    }
     if (sel) {
-      const reach = Math.max(2, Math.min(4, cellPx * 0.3)) / kx;
-      for (const n of sel.neighbors) {
-        const q = pm.provinces[n];
-        ctx.lineWidth = reach;
-        ctx.strokeStyle = q.owner === view.me ? 'rgb(38 140 76)' : 'rgb(206 44 28)';
-        ctx.stroke(outlineOf(game, geo, q));
-      }
       ctx.lineWidth = reach * 1.6;
       ctx.strokeStyle = 'rgb(255 212 94)';
       ctx.stroke(outlineOf(game, geo, sel));
@@ -350,6 +500,9 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
       ctx.stroke(outlineOf(game, geo, hov));
     }
     ctx.restore();
+
+    // Names: the Großregionen from afar, the provinces up close, never both.
+    const close = cellPx * Math.sqrt(geo.landCells / pm.provinces.length) >= CLOSE_PX;
 
     // Pieces with their troop count. Provinces of a few pixels show theirs only when they are the player's or selected.
     for (const p of geo.order) {
@@ -395,7 +548,7 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
       ctx.stroke();
       ctx.fillStyle = `rgb(${INK})`;
       ctx.fillText(text, at.x, chipY + 0.5);
-      if (span >= 84) {
+      if (close && span >= 60) {
         ctx.font = "600 13px 'Barlow Condensed', sans-serif";
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgb(251 243 223 / 75%)';
@@ -403,6 +556,22 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
         ctx.fillStyle = `rgb(${INK} / 85%)`;
         ctx.fillText(p.name, at.x, chipY + chip + 10);
       }
+    }
+
+    if (!close) drawRegionNames(ctx, game, geo, ofCell, visible, clientWidth);
+    const tagged = view.tag && pm.provinces[view.tag.province];
+    if (tagged) {
+      const at = ofCell(tagged.label);
+      ctx.font = '700 15px Barlow, sans-serif';
+      const half = ctx.measureText(view.tag!.text).width / 2 + 10;
+      const x = Math.max(half + 4, Math.min(clientWidth - half - 4, at.x));
+      const y = Math.max(16, at.y - 52);
+      ctx.beginPath();
+      ctx.roundRect(x - half, y - 13, half * 2, 26, 4);
+      ctx.fillStyle = `rgb(${INK})`;
+      ctx.fill();
+      ctx.fillStyle = '#fbf3df';
+      ctx.fillText(view.tag!.text, x, y + 0.5);
     }
 
     // Battle flashes.

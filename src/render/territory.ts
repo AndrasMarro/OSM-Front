@@ -20,6 +20,7 @@ const hex = (color: string): RGB => [parseInt(color.slice(1, 3), 16), parseInt(c
  * peaceful tribes quiet earth tones, so the three read apart at a glance.
  */
 export function factionColor(f: Faction): RGB {
+  if (f.ruler) return hex(f.ruler.color);
   if (f.nation) return hex(f.nation.primary);
   if (f.type === 'HUMAN_NATION') return [36, 120, 255];
   const hue = (f.id * 137.508) % 360; // golden angle: neighbouring ids land far apart

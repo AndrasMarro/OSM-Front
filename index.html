@@ -18,11 +18,12 @@
       <p id="hover" class="panel"></p>
       <details id="regions" class="panel only-board" open>
         <summary>Großregionen <small>Bonus</small></summary>
+        <p id="region-boni">Deine Boni: +0</p>
         <div id="region-list"></div>
       </details>
     </div>
     <details id="ranking" class="panel" open hidden>
-      <summary>Rangliste <small><span class="only-campaign">Land</span><span class="only-board">Provinzen</span> · Truppen</small></summary>
+      <summary><span class="only-campaign">Rangliste</span><span class="only-board">Herrscher</span> <small><span class="only-campaign">Land</span><span class="only-board">Provinzen</span> · Truppen</small></summary>
       <div id="team-summary" hidden></div>
       <div id="leaderboard" aria-label="Rangliste"></div>
       <button id="rank-more" type="button" aria-expanded="false">Alle anzeigen</button>
@@ -49,6 +50,18 @@
           </div>
         </details>
       </div>
+      <section id="turn" class="panel only-board" aria-label="Spielzug" hidden>
+        <p><i></i><strong id="turn-name"></strong><span id="turn-round"></span><span id="turn-time" title="Zeit für diesen Zug"></span></p>
+        <ol id="turn-steps">
+          <li data-phase="place">Truppen setzen</li>
+          <li data-phase="attack">Angreifen</li>
+          <li data-phase="shift">Verschieben</li>
+        </ol>
+        <div id="turn-acts">
+          <button id="turn-next" type="button" class="primary" title="Enter"></button>
+          <button id="turn-end" type="button">Zug beenden</button>
+        </div>
+      </section>
       <section id="guide" class="panel" aria-label="Tutorial" aria-live="polite" hidden>
         <small id="guide-progress"></small>
         <strong id="guide-title"></strong>
@@ -76,12 +89,24 @@
           <span data-icon="public"></span>
           <div><strong id="v-land">0 %</strong><small id="v-cells"></small></div>
         </div>
-        <label id="troops" title="Truppenanteil (Q / E)">
-          <span><span class="only-campaign">Angriff</span><span class="only-board">Truppen</span> <output id="strength-value" for="strength">50 %</output></span>
+        <label id="troops" class="only-campaign" title="Truppenanteil (Q / E)">
+          <span>Angriff <output id="strength-value" for="strength">50 %</output></span>
           <input id="strength" type="range" min="5" max="100" step="5" value="50" />
         </label>
       </div>
       <div id="slots" class="only-campaign"></div>
+      <div id="orders" class="only-board">
+        <div id="amount" role="group" aria-label="Truppenzahl">
+          <button type="button" data-step="-1" aria-label="Eine Truppe weniger (Q)" title="Q (mit Umschalt: 5)">−</button>
+          <input id="amount-value" type="number" min="1" step="1" inputmode="numeric" aria-label="Truppenzahl" />
+          <button type="button" data-step="1" aria-label="Eine Truppe mehr (E)" title="E (mit Umschalt: 5)">+</button>
+          <button type="button" data-amount="one">1</button>
+          <button type="button" data-amount="half">Hälfte</button>
+          <button type="button" data-amount="all">Alle</button>
+        </div>
+        <button id="move" type="button" aria-pressed="false" title="Truppen verschieben (V), Esc bricht ab">Verschieben <kbd>V</kbd></button>
+        <p id="next" aria-live="polite"></p>
+      </div>
     </nav>
     <div id="radial" role="menu" hidden>
       <div class="ring"></div>
@@ -104,23 +129,25 @@
         <dt>Ziel</dt>
         <dd>Erobere so viele Provinzen, wie das Siegziel verlangt – oder bleibe als Letzter übrig.</dd>
         <dt>Start</dt>
-        <dd>Klicke auf eine freie Provinz: Dort beginnst du mit 5 Truppen und 3 in Reserve.</dd>
+        <dd>Klicke auf eine freie Provinz: Dort beginnst du mit deinen Starttruppen (üblich 5) und 3 in Reserve.</dd>
         <dt>Setzen</dt>
-        <dd>Klicke auf eine eigene Provinz, um sie zu wählen und Truppen aus der Reserve zu setzen. Der Regler unten bestimmt den Anteil.</dd>
+        <dd>Ein Klick auf eine eigene Provinz wählt sie, ein weiterer Klick darauf setzt Truppen aus der Reserve. Die Anzahl stellst du unten ein: genaue Zahl, 1, Hälfte oder Alle.</dd>
         <dt>Angreifen</dt>
-        <dd>Eigene Provinz wählen, dann eine rot umrandete Nachbarprovinz anklicken. Eine Truppe bleibt immer zurück.</dd>
+        <dd>Eigene Provinz wählen, dann eine rot umrandete Nachbarprovinz anklicken. Du kannst auch direkt das Ziel anklicken: Die stärkste Nachbarprovinz wird gewählt, der zweite Klick greift an. Unter der Maus steht die Siegchance. Eine Truppe bleibt immer zurück.</dd>
         <dt>Würfeln</dt>
         <dd>Der Angreifer wirft bis zu drei Würfel, der Verteidiger bis zu zwei. Die höchsten Würfel treten gegeneinander an, der niedrigere verliert eine Truppe; bei Gleichstand gewinnt der Verteidiger. Gewürfelt wird, bis eine Seite fällt.</dd>
         <dt>Verschieben</dt>
-        <dd>Eigene Provinz wählen, dann eine grün umrandete eigene Nachbarprovinz anklicken. Gestrichelte Linien verbinden Küsten übers Meer. Feine gepunktete Linien zeigen, zu welcher Provinz eine kleine Insel gehört.</dd>
+        <dd>Eigene Provinz wählen, „Verschieben“ (<kbd>V</kbd>) drücken und eine grün markierte Provinz anklicken. Gestrichelte Linien verbinden Küsten übers Meer. Feine gepunktete Linien zeigen, zu welcher Provinz eine kleine Insel gehört.</dd>
         <dt>Verstärkung</dt>
-        <dd>Alle 30 Sekunden kommt ein Drittel deiner Provinzzahl in die Reserve, mindestens 3 Truppen. Jede ganz gehaltene Großregion bringt ihren Bonus dazu.</dd>
+        <dd>Jede Runde kommt ein Drittel deiner Provinzzahl in die Reserve, mindestens 3 Truppen. Jede ganz gehaltene Großregion bringt ihren Bonus dazu.</dd>
+        <dt>Klassisch</dt>
+        <dd>Im Spiel mit Zügen ist ein Herrscher nach dem anderen dran: Truppen setzen, angreifen, einmal verschieben. <kbd>Enter</kbd> geht zum nächsten Schritt.</dd>
         <dt>Figuren</dt>
         <dd>Infanterie steht für 1 bis 4 Truppen, ein Reiter für 5 bis 9, eine Kanone ab 10. Die Zahl darunter ist die genaue Stärke.</dd>
         <dt><kbd>Q</kbd> <kbd>E</kbd> · <kbd>Esc</kbd></dt>
-        <dd>Truppenanteil senken / erhöhen · Auswahl aufheben.</dd>
+        <dd>Eine Truppe weniger / mehr (mit <kbd>Umschalt</kbd> fünf) · Verschieben abbrechen, Auswahl aufheben.</dd>
         <dt><kbd>Leertaste</kbd> · <kbd>+</kbd> <kbd>−</kbd></dt>
-        <dd>Pause · Spieltempo (im Mehrspieler nur der Host).</dd>
+        <dd>Pause · Spieltempo (im Mehrspieler nur der Host). Während der Pause sind keine Befehle möglich.</dd>
       </dl>
       <dl id="help-mode" class="only-campaign"></dl>
       <dl class="only-campaign">
