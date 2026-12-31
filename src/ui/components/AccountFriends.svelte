@@ -1,0 +1,167 @@
+<script lang="ts">
+  import * as account from '../../net/account';
+  import { actions, ui } from '../store.svelte';
+  import Avatar from './Avatar.svelte';
+  import Icon from './Icon.svelte';
+
+  /** `answer`: what came of a friend link. */
+  let { answer = '' }: { answer?: string } = $props();
+
+  // svelte-ignore state_referenced_locally
+  let note = $state(answer);
+  let code = $state('');
+  let version = $state(0);
+  /** The friend whose removal or whose room waits for a second click. */
+  let removing = $state('');
+  let joining = $state('');
+  // Reloaded after a change here and when a new request arrives.
+  const data = $derived.by(() => {
+    void version;
+    void ui.social.requests;
+    return account.friends();
+  });
+  const sorted = (list: account.Friend[]) => [...list].sort((a, b) => +account.isOnline(b) - +account.isOnline(a) || a.profile.display_name.localeCompare(b.profile.display_name, 'de'));
+
+  const act = async (work: () => Promise<unknown>) => {
+    await work();
+    removing = '';
+    version++;
+    void account.pollSocial();
+  };
+  async function add(e: SubmitEvent) {
+    e.preventDefault();
+    await act(async () => (note = await account.addFriend(code)));
+    code = '';
+  }
+  async function share(link: string) {
+    try {
+      // The share sheet on phones; on a desktop the clipboard is what one expects.
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'OSM-Front', url: link });
+      else {
+        await navigator.clipboard.writeText(link);
+        note = 'Einladungslink kopiert.';
+      }
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') note = `Kopieren ging nicht. Dein Link: ${link}`;
+    }
+  }
+  async function invite(f: account.Friend) {
+    if (!ui.room) {
+      if (!ui.menu) return void (note = 'Beende zuerst dein laufendes Spiel, dann kannst du einen Raum öffnen.');
+      actions.createRoom();
+    }
+    const room = ui.room!;
+    note = (await account.inviteFriend(f.profile.id, room)) ? `${f.profile.display_name} ist in Raum ${room} eingeladen.` : 'Die Einladung ging nicht raus.';
+  }
+  function join(room: string) {
+    // Joining leaves a running game: ask once more.
+    if (!ui.menu && joining !== room) return void (joining = room);
+    ui.dialog = null;
+    location.hash = `room=${room}`;
+  }
+</script>
+
+<section class="own">
+  <div>
+    <small class="muted">Dein Freundes-Code</small>
+    <code>{ui.profile?.friend_code}</code>
+  </div>
+  <button type="button" class="primary" onclick={() => share(account.friendLink(ui.profile!.friend_code))}><Icon name="link" /> Einladungslink kopieren</button>
+  <form onsubmit={add}>
+    <input bind:value={code} maxlength="6" placeholder="Code eines Freundes" autocomplete="off" aria-label="Freundes-Code" required />
+    <button type="submit"><Icon name="group_add" /> Hinzufügen</button>
+  </form>
+</section>
+<p class="muted" role="status">{note}</p>
+
+{#await data then list}
+  {@const incoming = list.filter((f) => f.incoming)}
+  {#if incoming.length}
+    <section>
+      <h3>Anfragen</h3>
+      <ul class="rows">
+        {#each incoming as f (f.profile.id)}
+          <li>
+            <Avatar picture={f.profile.avatar} url={f.profile.avatar_url} size={40} />
+            <span class="name"><strong>{f.profile.display_name}</strong><small class="muted">möchte mit dir befreundet sein</small></span>
+            <button type="button" class="primary" onclick={() => act(() => account.acceptFriend(f.profile.id))}>Annehmen</button>
+            <button type="button" onclick={() => act(() => account.removeFriend(f.profile.id))}>Ablehnen</button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+  <section>
+    <h3>Freunde</h3>
+    <ul class="rows">
+      {#each sorted(list.filter((f) => !f.incoming)) as f (f.profile.id)}
+        {@const there = account.friendRoom(f)}
+        <li>
+          <Avatar picture={f.profile.avatar} url={f.profile.avatar_url} size={40} />
+          <span class="name">
+            <strong>{f.profile.display_name}</strong>
+            <small class:online={f.accepted && account.isOnline(f)} class="muted">{f.accepted ? account.friendStatus(f) : 'Anfrage gesendet'}</small>
+          </span>
+          {#if removing === f.profile.id}
+            <span>{f.accepted ? 'Wirklich entfernen?' : 'Anfrage zurückziehen?'}</span>
+            <button type="button" class="danger" onclick={() => act(() => account.removeFriend(f.profile.id))}>Ja</button>
+            <button type="button" onclick={() => (removing = '')}>Nein</button>
+          {:else}
+            {#if f.accepted && ui.profile?.coins !== undefined && !(there && there === ui.room)}
+              <button type="button" onclick={() => invite(f)}><Icon name="mail" /> Einladen</button>
+            {/if}
+            {#if there && there !== ui.room}
+              <button type="button" class="primary" onclick={() => join(there)}>{joining === there ? 'Spiel verlassen und beitreten?' : 'Beitreten'}</button>
+            {/if}
+            <button type="button" class="ghost icon" aria-label="{f.profile.display_name} entfernen" title="Entfernen" onclick={() => (removing = f.profile.id)}><Icon name="delete" /></button>
+          {/if}
+        </li>
+      {:else}
+        <li class="muted">Noch keine Freunde. Schick deinen Einladungslink oder trag den Code eines Freundes ein.</li>
+      {/each}
+    </ul>
+  </section>
+{:catch}
+  <p class="muted">Die Freundesliste ist gerade nicht erreichbar.</p>
+{/await}
+
+<style>
+  .own {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 16px;
+  }
+  .own div {
+    display: grid;
+    gap: 4px;
+  }
+  code {
+    font: 700 1.6em ui-monospace, monospace;
+    letter-spacing: 0.1em;
+  }
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  form {
+    display: flex;
+    flex: 1;
+    gap: 8px;
+    min-width: min(100%, 280px);
+  }
+  form input {
+    flex: 1;
+    min-width: 0;
+  }
+  p {
+    min-height: 1.4em;
+    margin: 12px 0;
+    overflow-wrap: anywhere;
+  }
+  .online {
+    color: var(--ok);
+  }
+</style>

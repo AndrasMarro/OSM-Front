@@ -14,6 +14,8 @@ export interface NationPreset {
   primary: string;
   secondary: string;
   doctrine: string;
+  /** When a historic or ancient state existed (negative: BC). */
+  years?: [from: number, to: number];
 }
 
 type Row = [id: string, name: string, primary: string, secondary?: string, doctrine?: string];
@@ -79,16 +81,14 @@ const MODERN: Row[] = [
 // prettier-ignore
 const HISTORIC: Row[] = [
   ['h-austria-hungary', 'Österreich-Ungarn', '#b8860b', '#c8102e', 'fortress'],
-  ['h-rome', 'Römisches Reich', '#8b0000', '#d4af37', 'expansion'],
   ['h-byzantium', 'Byzantinisches Reich', '#6a0dad', '#ffd700', 'fortress'],
   ['h-german-empire', 'Deutsches Kaiserreich', '#2b2b2b', '#dd0000', 'industry'],
+  ['h-german-reich', 'Deutsches Reich', '#8f1a1a', '#1a1a1a', 'industry'],
   ['h-prussia', 'Preußen', '#1c2a44', '#ffffff', 'fortress'],
   ['h-ottoman', 'Osmanisches Reich', '#a01020', '#ffffff', 'expansion'],
   ['h-ussr', 'Sowjetunion', '#cc0000', '#ffd700', 'missile'],
   ['h-british-empire', 'Britisches Weltreich', '#9c1b30', '#012169', 'navy'],
   ['h-hre', 'Heiliges Römisches Reich', '#d9a400', '#000000', 'fortress'],
-  ['h-macedon', 'Makedonien', '#1f4fa3', '#ffd700', 'expansion'],
-  ['h-carthage', 'Karthago', '#5b2a86', '#f5f0e1', 'navy'],
   ['h-mongol', 'Mongolisches Reich', '#2a6fb0', '#f2c230', 'expansion'],
   ['h-yugoslavia', 'Jugoslawien', '#003893', '#de0000', 'industry'],
   ['h-kalmar', 'Kalmarer Union', '#e8b400', '#c8102e', 'navy'],
@@ -275,6 +275,9 @@ const REGIONS: Row[] = [
 // Ancient states had no flags; these are their standards and emblem colours.
 // prettier-ignore
 const ANCIENT: Row[] = [
+  ['h-rome', 'Römisches Reich', '#8b0000', '#d4af37', 'expansion'],
+  ['h-macedon', 'Makedonien', '#1f4fa3', '#ffd700', 'expansion'],
+  ['h-carthage', 'Karthago', '#5b2a86', '#f5f0e1', 'navy'],
   ['h-egypt', 'Altes Ägypten', '#1e4fa0', '#d4af37', 'industry'],
   ['h-assyria', 'Assyrien', '#7a1f2b', '#d4af37', 'expansion'],
   ['h-hittites', 'Hethiterreich', '#8c2f1b', '#f2c230', 'fortress'],
@@ -302,13 +305,44 @@ const FANTASY: Row[] = [
   ['f-langrenus', 'Langrenus', '#14213d', '#8a8f98', 'expansion'], ['f-petavius', 'Petavius', '#a0a7b3', '#1d3557', 'industry'], ['f-taurus-littrow', 'Taurus-Littrow', '#1d3557', '#e2e8f0', 'trade'],
 ];
 
-const preset = (category: NationPreset['category']) => ([id, name, primary, secondary = '#ffffff', doctrine = 'industry']: Row): NationPreset => ({ id, name, category, primary, secondary, doctrine });
+/** When each historic and ancient state existed (negative: BC), by common dating; for the year filter. */
+// prettier-ignore
+const YEARS: Record<string, [number, number]> = {
+  'h-austria-hungary': [1867, 1918], 'h-rome': [-27, 476], 'h-byzantium': [395, 1453], 'h-german-empire': [1871, 1918], 'h-german-reich': [1933, 1945], 'h-prussia': [1701, 1947], 'h-ottoman': [1299, 1922],
+  'h-ussr': [1922, 1991], 'h-british-empire': [1583, 1997], 'h-hre': [962, 1806], 'h-macedon': [-808, -168], 'h-carthage': [-814, -146], 'h-mongol': [1206, 1368],
+  'h-yugoslavia': [1918, 1992], 'h-kalmar': [1397, 1523], 'h-habsburg': [1526, 1804], 'h-russia-empire': [1721, 1917], 'h-italy-kingdom': [1861, 1946], 'h-japan-empire': [1868, 1947],
+  'h-korea-empire': [1897, 1910], 'h-qing': [1644, 1912], 'h-qajar': [1789, 1925], 'h-jerusalem': [1099, 1291], 'h-goryeo': [918, 1392], 'h-german-colonies': [1884, 1920],
+  'h-pirates': [1650, 1730], 'h-venice': [697, 1797], 'h-hanse': [1356, 1669], 'h-golden-horde': [1242, 1502], 'h-france-kingdom': [987, 1792], 'h-france-empire': [1804, 1815],
+  'h-spain-empire': [1492, 1898], 'h-portugal-kingdom': [1139, 1910], 'h-brazil-empire': [1822, 1889], 'h-mexico-empire': [1864, 1867], 'h-poland-lithuania': [1569, 1795],
+  'h-ddr': [1949, 1990], 'h-hungary-kingdom': [1000, 1946], 'h-china-republic': [1912, 1949], 'h-mughal': [1526, 1857], 'h-maratha': [1674, 1818], 'h-british-raj': [1858, 1947],
+  'h-safavid': [1501, 1736], 'h-timurid': [1370, 1507], 'h-mamluk': [1250, 1517], 'h-ayyubid': [1171, 1260], 'h-teutonic': [1190, 1525], 'h-malta-order': [1113, 1798],
+  'h-genoa': [1099, 1797], 'h-papal': [756, 1870], 'h-two-sicilies': [1816, 1861], 'h-tuscany': [1569, 1859], 'h-scotland': [843, 1707], 'h-england': [927, 1707], 'h-wales': [1057, 1283],
+  'h-voc': [1602, 1799], 'h-eic': [1600, 1874], 'h-dutch-republic': [1588, 1795], 'h-cossacks': [1649, 1764], 'h-bavaria': [1806, 1918], 'h-saxony': [1806, 1918], 'h-hannover': [1814, 1866],
+  'h-granada': [1238, 1492], 'h-castile': [1065, 1715], 'h-aragon': [1035, 1715], 'h-ethiopia-empire': [1270, 1974], 'h-transvaal': [1852, 1902], 'h-orange': [1854, 1902],
+  'h-egypt-kingdom': [1922, 1953], 'h-pahlavi': [1925, 1979], 'h-iraq-kingdom': [1921, 1958], 'h-siam': [1782, 1939], 'h-vietnam-nguyen': [1802, 1945], 'h-joseon': [1392, 1897],
+  'h-tokugawa': [1603, 1868], 'h-ryukyu': [1429, 1879], 'h-gran-colombia': [1819, 1831], 'h-central-america': [1823, 1841], 'h-canada-dominion': [1867, 1982],
+  'h-thirteen-colonies': [1607, 1783], 'h-ilkhanate': [1256, 1335], 'h-chagatai': [1227, 1363], 'h-sassanid': [224, 651], 'h-vikings': [793, 1066], 'h-serbian-empire': [1346, 1371],
+  'h-bulgarian-empire': [1185, 1396], 'h-wallachia': [1330, 1859], 'h-moldavia': [1346, 1859], 'h-georgia-kingdom': [1008, 1490], 'h-cilicia': [1198, 1375], 'h-ashanti': [1701, 1901],
+  'h-benin': [1180, 1897], 'h-zanzibar': [1856, 1964], 'h-merina': [1540, 1897], 'h-latin-empire': [1204, 1261], 'h-trebizond': [1204, 1461], 'h-sikh': [1799, 1849],
+  'h-durrani': [1747, 1826], 'h-vijayanagara': [1336, 1646], 'h-chola': [848, 1279], 'h-mysore': [1399, 1947], 'h-manchukuo': [1932, 1945], 'h-ezo': [1869, 1869], 'h-novgorod': [1136, 1478],
+  'h-moscow-tsardom': [1547, 1721], 'h-lithuania-grand': [1236, 1569], 'h-crimean': [1441, 1783], 'h-almohad': [1121, 1269], 'h-morocco-old': [1666, 1912], 'h-tunis': [1705, 1957],
+  'h-algiers': [1516, 1830], 'h-kongo': [1885, 1908], 'h-catalonia': [1162, 1714], 'h-basque': [1936, 1937], 'h-galicia': [910, 1833], 'h-spanish-republic': [1931, 1939],
+  'h-south-vietnam': [1955, 1975], 'h-georgia-democratic': [1918, 1921], 'h-eureka': [1854, 1854], 'h-tibet': [1912, 1951], 'h-florence': [1115, 1532], 'h-serbia-montenegro': [1992, 2006],
+  'h-acadia': [1604, 1713], 'h-trust-territory': [1947, 1994], 'h-korea-people': [1945, 1946], 'h-north-korea': [1948, 2026], 'h-egypt': [-3100, -30], 'h-assyria': [-2025, -609],
+  'h-hittites': [-1650, -1180], 'h-achaemenid': [-550, -330], 'h-han': [-202, 220], 'h-maurya': [-322, -185], 'h-inca': [1438, 1533], 'h-aztec': [1428, 1521], 'h-maya': [-2000, 1697],
+  'h-mali': [1235, 1670], 'h-aksum': [100, 940],
+};
+
+const preset = (category: NationPreset['category']) => ([id, name, primary, secondary = '#ffffff', doctrine = 'industry']: Row): NationPreset => ({ id, name, category, primary, secondary, doctrine, ...(YEARS[id] && { years: YEARS[id] }) });
 
 export const NATION_PRESETS: NationPreset[] = [...MODERN.map(preset('modern')), ...REGIONS.map(preset('region')), ...HISTORIC.map(preset('historic')), ...ANCIENT.map(preset('ancient')), ...FANTASY.map(preset('fantasy'))];
 
 const byName = new Map(NATION_PRESETS.map((p) => [p.name, p]));
-/** The flag a faction of this name flies: the real state's, if it is named after one. */
-export const flagFor = (name: string): string | undefined => byName.get(name)?.id;
+/** The flag a faction of this name flies: the real state's, if it is named after one. No flag of today on a map from before 1700. */
+export function flagFor(name: string, year = Infinity): string | undefined {
+  const p = byName.get(year < 0 && name === 'Ägypten' ? 'Altes Ägypten' : name);
+  return p?.category === 'modern' && year < 1700 ? undefined : p?.id;
+}
 
 /** The profile a preset stands for. `ruler` and anything else the player has set stays theirs. */
 export function applyPreset(p: NationPreset, current: NationProfile = DEFAULT_NATION): NationProfile {

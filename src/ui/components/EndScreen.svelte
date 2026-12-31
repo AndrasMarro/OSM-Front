@@ -1,8 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { cubicOut } from 'svelte/easing';
+  import { Tween } from 'svelte/motion';
   import defeat from '../../assets/3d/defeat.webp';
   import victory from '../../assets/3d/victory.webp';
-  import { actions, type GameEnd } from '../store.svelte';
+  import * as account from '../../net/account';
+  import { achievement } from '../achievements';
+  import { actions, ui, type GameEnd } from '../store.svelte';
   import FlagView from './FlagView.svelte';
   import Icon from './Icon.svelte';
 
@@ -11,6 +15,12 @@
 
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const waiting = $derived(end.control === 'guest' && end.paused);
+
+  // What the game earned arrives after the screen is up.
+  const reward = $derived(ui.reward);
+  const earned = $derived(reward && reward !== 'pending' && !('guest' in reward) ? reward : null);
+  const coins = new Tween(0, { duration: still ? 0 : 900, easing: cubicOut });
+  $effect(() => void (coins.target = earned ? earned.coins + earned.bonus : 0));
 
   let dialog: HTMLDialogElement;
   let confetti = $state<HTMLCanvasElement>();
@@ -128,6 +138,32 @@
       <h1 id="end-title">{end.won ? 'Sieg' : 'Niederlage'}</h1>
       <p class="nation">{#if end.kind === 'provinces'}<i class="token" style:background={end.nation.color} aria-hidden="true"></i>{:else}<FlagView flag={end.nation.flag} width={48} />{/if} <strong>{end.nation.name}</strong></p>
       <p class="why">{end.text}</p>
+      {#if reward === 'pending' || earned}
+        <div class="reward" role="status">
+          <p class="coins">
+            <Icon name="paid" size="1.3em" />
+            {#if earned}<strong>+{Math.round(coins.current).toLocaleString('de-DE')}</strong> Münzen{:else}<span>Münzen werden gezählt …</span>{/if}
+          </p>
+          {#if earned && !earned.coins}<small>{end.seconds < 60 ? 'Spiele unter einer Minute bringen keine Münzen.' : 'Dieses Spiel brachte keine Münzen mehr.'}</small>{/if}
+          {#if earned?.achievements.length}
+            <ul>
+              {#each earned.achievements as id (id)}
+                {@const a = achievement(id)}
+                {#if a}
+                  <li><Icon name={a.icon} size="1.6em" /><span><strong>{a.name}</strong><small>{a.description}</small></span><b>+{a.coins}</b></li>
+                {/if}
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      {:else if reward}
+        {@const game = reward.guest}
+        <p class="guest">
+          Mit einem Konto sammelst du Münzen und Erfolge.
+          <!-- Signing in reloads the page: not in a room, where others are still playing. -->
+          {#if ui.room === null}<button type="button" onclick={() => account.signIn(game)} title="Das Spielergebnis wird dabei gespeichert, das Spiel selbst endet.">Anmelden</button>{/if}
+        </p>
+      {/if}
     </section>
 
     <section class="facts">
@@ -336,6 +372,72 @@
     color: var(--muted);
     font-size: 1.15em;
   }
+  .reward {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    margin: -8px 0 20px;
+  }
+  .coins {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    margin: 0;
+    color: var(--gold);
+    font-size: 1.15em;
+  }
+  .coins strong {
+    font: 700 1.9em/1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+  }
+  .reward small,
+  .guest {
+    color: var(--muted);
+  }
+  .reward ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    /* The cards open out instead of pushing the page at once. */
+    interpolate-size: allow-keywords;
+    overflow: hidden;
+    animation: unfold 0.4s var(--ease);
+  }
+  @keyframes unfold {
+    from {
+      height: 0;
+      opacity: 0;
+    }
+  }
+  .reward li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--gold);
+    border-radius: var(--radius);
+    background: var(--panel);
+    text-align: left;
+  }
+  .reward li span:not(:global(.icon)) {
+    display: grid;
+  }
+  .reward li b {
+    color: var(--gold);
+  }
+  .guest {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: -8px 0 20px;
+  }
   .stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -489,7 +591,8 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .content,
-    .rays {
+    .rays,
+    .reward ul {
       animation: none;
     }
   }

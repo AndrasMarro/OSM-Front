@@ -6,9 +6,10 @@
 // Counties (admin-2, US only, optional): ne_10m_admin_2_counties.geojson from the same repository.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import pc from 'polygon-clipping';
 
-const OUT = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src', 'assets', 'regions');
+const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'assets', 'regions');
 let MIN_AREA = 0.004; // deg^2, drop smaller rings (per spec: 'city' scale uses 1e-5)
 let DEC = 1000; // coordinate rounding (city scale: 10000)
 const TOL = 0.04;
@@ -40,7 +41,11 @@ const FRONT_1942 = [
 /** A river's centre line from west to east, lengthened by hand at both ends to beyond the unit it cuts. */
 function riverLine(name, before, after) {
   const parts = rivers.filter((f) => name.test(f.name ?? '') && f.g).flatMap((f) => (f.g.type === 'LineString' ? [f.g.coordinates] : f.g.coordinates));
-  if (!parts.length) throw new Error(`river ${name} not found`);
+  if (!parts.length) {
+    // Building other ids needs no rivers file; the specs are all evaluated nevertheless.
+    if (only.length && !only.includes('mongol-1279')) return [];
+    throw new Error(`river ${name} not found`);
+  }
   const line = parts.sort((a, b) => b.length - a.length)[0];
   return [...before, ...(line[0][0] < line.at(-1)[0] ? line : [...line].reverse()), ...after];
 }
@@ -219,6 +224,29 @@ const specs = () => ({
     countries: [...split('GR MK TR SY LB IL PS JO EG CY IQ IR KW AF TM UZ TJ'), 'Northern Cyprus'],
     units: split('PK-SD PK-PB PK-KP PK-BA PK-IS BG-26 BG-09 BG-21 BG-16 BG-24 BG-02 BG-28 BG-01 AM-AV AM-AR'),
     rules: [{ c: 'LY', clip: [[20, 33.5], [20, 30.6], [20.8, 29.9], [22.2, 29.2], [23.6, 29.8], [25.6, 29], [25.6, 33.5]] }], // Cyrenaica
+  },
+  // Darius I, about 500 BC: of Egypt the Nile valley, delta and Sinai, not the western and eastern deserts.
+  'achaemenid-500bc': {
+    name: 'Achaemenid Empire, about 500 BC',
+    countries: [...split('TR CY SY LB IL PS JO IQ IR AM AZ AF TM TJ'), 'Northern Cyprus'],
+    units: split('PK-SD PK-KP PK-TA PK-BA PK-IS GE-SJ GE-KK GE-TB GE-KA BG-02 BG-28 BG-26 BG-09 BG-21 BG-24 BG-16 GR-A GR-B'),
+    rules: [
+      // The Punjab only up to the Jhelum, Uzbekistan without the Ustyurt plateau.
+      { c: 'PK', only: ['PK-PB'], clip: BOX(60, 20, 73, 40) },
+      { c: 'UZ', clip: BOX(58.5, 36, 75, 46) },
+      { c: 'EG', except: split('EG-MT EG-WAD EG-BA') },
+      { c: 'LY', clip: [[20, 33.5], [20, 30.6], [20.8, 29.9], [22.2, 29.2], [23.6, 29.8], [25.6, 29], [25.6, 33.5]] }, // Cyrenaica
+    ],
+  },
+  // Ashoka, about 250 BC: without the Tamil and Kerala kingdoms of the far south and the hills of the north-east.
+  'maurya-250bc': {
+    name: 'Maurya Empire, about 250 BC',
+    countries: split('PK BD'),
+    units: [
+      ...cc('AF', 'HER FRA NIM HEL KAN ZAB URU GHO BAM GHA PIA PKA KHO NAN KNR NUR LAG KAB PAR KAP LOG WAR'),
+      ...split('NP-LU NP-NA NP-JA IR-13'),
+    ],
+    rules: [{ c: 'IN', except: cc('IN', 'TN KL PY LD AN AR AS NL MN MZ TR ML SK LA') }],
   },
   'russian-empire-1914': {
     name: 'Russian Empire, 1914',

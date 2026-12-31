@@ -14,6 +14,9 @@ describe('MapRegistry', () => {
     // The required presets come first; more regions follow.
     expect(mapRegistry.list().map((p) => p.id).slice(0, REQUIRED.length)).toEqual(REQUIRED);
     expect(mapRegistry.list().length).toBeGreaterThanOrEqual(22);
+    const historic = mapRegistry.list().filter((p) => p.year !== undefined);
+    expect(historic).toHaveLength(23);
+    expect(historic.map((p) => p.id)).toEqual(expect.arrayContaining(['RomanEmpire', 'AlexanderEmpire', 'AchaemenidEmpire', 'MauryaEmpire']));
     for (const pack of mapRegistry.list()) {
       expect(validateMapPack(pack)).toEqual([]);
       const [minLng, minLat, maxLng, maxLat] = pack.bbox;
@@ -148,6 +151,8 @@ describe('custom maps', () => {
     expect(bad({ spawns: [{ name: 'Nirgendwo' }] })).toBe(1);
     expect(bad({ spawns: [{ name: 'X', lngLat: [1, 2], kind: 'emperor' }] })).toBe(1);
     expect(bad({ randomTribes: 1e9 })).toBe(1);
+    for (const year of [1.5, -5000, 3000, '1683']) expect(bad({ year }), `${year}`).toBe(1);
+    expect(bad({ year: -323 })).toBe(0);
     const spawnOf = (strength: number) => ({ spawns: [{ name: 'X', lngLat: [7, 46], kind: 'nation', strength }] });
     for (const strength of [0, 9, NaN]) expect(bad(spawnOf(strength)), `${strength}`).toBe(1);
     expect(bad(spawnOf(3))).toBe(0);

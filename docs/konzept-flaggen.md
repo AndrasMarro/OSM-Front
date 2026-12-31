@@ -1,9 +1,10 @@
 # Konzept: Flaggen lokal mit einem Bildmodell erzeugen
 
-Seit Version 1.4 zeigt das Spiel nur noch Flaggen, die als echtes Bild vorliegen: heutige Staaten aus dem Paket
-`flag-icons`, historische Reiche als Dateien von Wikimedia Commons. Selbst gezeichnete Ersatzflaggen gibt es
-nicht mehr. Nationen ohne Bild bleiben in den Daten erhalten, tauchen im Flaggen-Designer aber erst auf, wenn ihre
-Datei da ist. Dieses Dokument beschreibt, wie du diese Flaggen lokal mit einem Bildmodell erzeugst.
+Seit Version 1.4 zeigt das Spiel nur noch Flaggen, die als Bild vorliegen: heutige Staaten aus dem Paket
+`flag-icons`, historische Reiche als Dateien von Wikimedia Commons oder als von Hand geschriebene SVGs (nur
+exakte geometrische Flaggen und einfache Zeichen). Nationen ohne Bild bleiben in den Daten erhalten, tauchen im
+Flaggen-Designer aber erst auf, wenn ihre Datei da ist. Dieses Dokument nennt die Grundlage der gezeichneten
+Flaggen und beschreibt, wie du die fehlenden lokal mit einem Bildmodell erzeugst.
 
 ## Wie das Spiel eine Flagge findet
 
@@ -65,35 +66,65 @@ magick roh.png -resize 900x600^ -gravity center -extent 900x600 -colors 16 -qual
 `-colors 16` macht aus dem Modellbild flache Farbflächen und entfernt Rauschen. Für gestochen scharfe Kanten kann
 man das Ergebnis zusätzlich vektorisieren (z. B. `vtracer`) und als `.svg` ablegen. Das ist optional.
 
+## Von Hand gezeichnet
+
+Wo es keine Nationalflagge gab oder die Gestalt umstritten ist, steht das in der Spalte "Grundlage".
+
+| Id | Gezeigt | Grundlage |
+| --- | --- | --- |
+| `h-achaemenid` | Goldener Falke mit Scheiben, Dreiecksborte, Purpurrot | Feldzeichen (Xenophon, Darstellungen aus Persepolis), keine Flagge |
+| `h-egypt` | Geflügelte Sonnenscheibe mit zwei Uräen | Symbol, keine Flagge |
+| `h-macedon` | Stern von Vergina | Symbol (Larnax von Vergina), keine Flagge |
+| `h-carthage` | Zeichen der Tanit | Symbol, keine Flagge |
+| `h-maurya` | Rad mit 24 Speichen auf Safran | Symbol (Löwenkapitell Ashokas), keine Flagge |
+| `h-timurid` | Drei Ringe | Timurs Zeichen (Clavijo, Münzen); Farben und Anordnung unsicher |
+| `h-maratha` | Safranfarbener Schwalbenschwanz mit Stange | Bhagwa Dhwaj |
+| `h-hanse` | Weiß über Rot | Flagge Lübecks; die Hanse hatte keine eigene |
+| `h-teutonic` | Schwarzes Kreuz auf Weiß | Ordenskreuz, ohne Hochmeisterwappen |
+| `h-malta-order` | Weißes Kreuz auf Rot | Flagge des Ordens |
+| `h-dutch-republic` | Orange-Weiß-Blau | Prinsenvlag (später auch Rot-Weiß-Blau) |
+| `h-voc` | Rot-Weiß-Blau mit VOC-Monogramm | Kompanieflagge |
+| `h-eic` | Dreizehn Streifen, Union-Obereck | Flagge nach 1801 (Streifenzahl schwankte) |
+| `h-british-raj` | Red Ensign mit Stern von Indien | Ohne Wahlspruch im Band |
+| `h-bavaria` | Weiß-blaue Rauten | Rautenflagge (auch Weiß über Blau war in Gebrauch) |
+| `h-saxony` | Weiß über Grün | Landesfarben |
+| `h-hannover` | Gelb über Weiß | Landesfarben, ohne Wappen |
+| `h-central-america` | Blau-Weiß-Blau mit Dreieck, Vulkanen, Freiheitsmütze | Vereinfachtes Wappen ohne Schrift |
+| `h-transvaal` | Vierkleur | Flagge |
+| `h-orange` | Sieben Streifen, niederländisches Obereck | Flagge |
+| `h-egypt-kingdom` | Halbmond und drei Sterne auf Grün | Flagge 1922-1953 |
+| `h-iraq-kingdom` | Schwarz-Weiß-Grün, rotes Trapez, zwei Sterne | Flagge 1924-1958 |
+| `h-ethiopia-empire` | Grün-Gelb-Rot | Zivilflagge ohne Löwen |
+| `h-china-republic` | Fünf Streifen | Flagge 1912-1928 |
+| `h-manchukuo` | Gelb mit vierfach gestreiftem Obereck | Flagge |
+| `h-zanzibar`, `h-morocco-old` | Einfarbig rot | Flagge |
+| `h-joseon` | Frühe Taegukgi | Ab 1883; die genaue Anordnung der frühen Fassung ist umstritten |
+| `h-vietnam-nguyen` | Gelb mit rotem Balken | Long-tinh-Flagge 1920-1945, erst spät in der Dynastie |
+| `h-kongo` | Goldener Stern auf Blau | Flagge des Kongo-Freistaats |
+
+Aus `flag-icons` übernommen: `h-aragon` (Senyera, wie Katalonien), `h-tunis` (wie Tunesien), `h-georgia-kingdom`
+(wie Georgien; die fünf Kreuze sind nach mittelalterlichen Karten rekonstruiert).
+
 ## Welche Flaggen fehlen
 
 Farben: erst Gebiet (Feld), dann Grenze (Motiv). Die Motive sind Vorschläge nach den bekannten Symbolen. Wo ich mir
 historisch nicht sicher bin, steht „nachsehen“.
 
-### Historische Reiche
+### Historische Reiche und antike Staaten
 
-| Id | Name | Farben | Motiv |
-| --- | --- | --- | --- |
-| `h-macedon` | Makedonien | #1f4fa3 · #ffd700 | Stern von Vergina (16 Strahlen), Gold auf Königsblau |
-| `h-carthage` | Karthago | #5b2a86 · #f5f0e1 | Zeichen der Tanit (Dreieck, Querbalken, Kreis) in Elfenbein auf Purpur; keine Flagge überliefert |
+Ausgelassen, weil ein Wappen nötig wäre, das sich nicht erkennbar zeichnen lässt, oder weil die Gestalt nicht
+belegt ist. Vollständig ist, was in `src/core/nation-presets.ts` in `HISTORIC` und `ANCIENT` steht und weder eine
+Datei noch einen Eintrag in `SAME_FLAG` hat.
 
-### Antike Staaten
+| Grund | Ids |
+| --- | --- |
+| Wappen zu komplex | `h-castile`, `h-pahlavi`, `h-siam` (Elefant), `h-gran-colombia`, `h-lithuania-grand`, `h-cilicia`, `h-latin-empire`, `h-trebizond` |
+| Gestalt nicht belegt oder umstritten | `h-golden-horde`, `h-mamluk`, `h-cossacks`, `h-ilkhanate`, `h-chagatai`, `h-ashanti`, `h-benin`, `h-merina`, `h-sikh`, `h-durrani`, `h-vijayanagara`, `h-mysore`, `h-ezo`, `h-novgorod`, `h-moscow-tsardom`, `h-crimean`, `h-almohad`, `h-algiers`, `h-ryukyu`, `h-tokugawa` |
+| Antike Staaten ohne Bild | `h-assyria`, `h-hittites`, `h-han`, `h-inca`, `h-aztec`, `h-maya`, `h-mali`, `h-aksum` |
 
-| Id | Name | Farben | Motiv |
-| --- | --- | --- | --- |
-| `h-egypt` | Altes Ägypten | #1e4fa0 · #d4af37 | Geflügelte Sonnenscheibe mit zwei Uräus-Schlangen, Gold auf Lapisblau |
-| `h-assyria` | Assyrien | #7a1f2b · #d4af37 | Geflügelte Scheibe des Assur, Gold auf Dunkelrot |
-| `h-hittites` | Hethiterreich | #8c2f1b · #f2c230 | Bronzene Sonnenscheibe von Alaca Höyük (Gitter im Strahlenkranz) |
-| `h-achaemenid` | Achämenidenreich | #1b2f6b · #f2c230 | Goldener Falke (Shahbaz) mit ausgebreiteten Flügeln; überliefert auf Purpurrot, Blau als Spielfarbe |
-| `h-han` | Han-Dynastie | #c4161c · #f2c230 | Zinnobervogel (Zhuque) in Gold auf Rot, schmaler schwarzer Saum |
-| `h-maurya` | Maurya-Reich | #d9731a · #1a237e | Rad des Dharma (24 Speichen) in Indigo auf Safran |
-| `h-inca` | Inkareich | #c0392b · #f2c230 | Sonne Inti mit Gesicht, Gold auf Rot (die Wiphala ist ein modernes Symbol) |
-| `h-aztec` | Aztekenreich | #1f9e9a · #8b2500 | Adler auf dem Kaktus mit Schlange, Türkis und Rotbraun |
-| `h-maya` | Maya | #2e7d32 · #f2c230 | Stufenpyramide unter der Sonne, Gold auf Jadegrün |
-| `h-mali` | Reich von Mali | #d9a400 · #7a3b12 | Lehmmoschee mit Balkenköpfen, Braun auf Gold |
-| `h-aksum` | Aksum | #8b1a1a · #d4af37 | Stele von Aksum, Gold auf Rot |
-| `h-hanse` | Hanse | #d4181f · #ffffff | Weiß über Rot (Lübeck); zwei Streifen, dafür braucht es kein Modell |
-| `h-golden-horde` | Goldene Horde | #d4a017 · #a31515 | Rotes Tamga-Zeichen auf hellem Grund nach der Katalanischen Weltkarte (1375), nachsehen |
+Vorschläge für die antiken Motive (Feld und Motiv in den Farben der Nation): Assur-Scheibe (`h-assyria`), Scheibe
+von Alaca Höyük (`h-hittites`), Zinnobervogel (`h-han`), Sonne Inti (`h-inca`), Adler auf Kaktus (`h-aztec`),
+Stufenpyramide (`h-maya`), Lehmmoschee (`h-mali`), Stele (`h-aksum`).
 
 ### Fantasy-Kolonien (Mars und Mond)
 

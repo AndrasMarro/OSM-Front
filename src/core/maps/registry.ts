@@ -10,6 +10,7 @@ export function validateMapPack(p: MapPackDefinition): string[] {
   const errors: string[] = [];
   const [minLng, minLat, maxLng, maxLat]: number[] = Array.isArray(p.bbox) ? p.bbox : [NaN, NaN, NaN, NaN];
   if (typeof p.id !== 'string' || typeof p.name !== 'string' || !p.id || !p.name || p.id.length > 100 || p.name.length > 60) errors.push('id and name are required (short strings)');
+  if (p.year !== undefined && !(Number.isInteger(p.year) && p.year >= -4000 && p.year <= 2100)) errors.push('year must be an integer from -4000 to 2100');
   if (![minLng, minLat, maxLng, maxLat].every(Number.isFinite)) errors.push('bbox must be four numbers');
   else {
     if (minLng >= maxLng || minLat >= maxLat) errors.push('bbox must be [minLng, minLat, maxLng, maxLat]');

@@ -39,6 +39,8 @@ export type MapTheme = 'earth' | 'mars' | 'moon' | 'plain' | 'atlas';
 export interface MapPackDefinition {
   id: string;
   name: string;
+  /** The year a historic map shows, negative for BC. */
+  year?: number;
   bbox: BBox;
   /** Default 'earth'. Other themes show no basemap and must not list `countries`. */
   theme?: MapTheme;

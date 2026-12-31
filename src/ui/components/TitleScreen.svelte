@@ -4,12 +4,14 @@
   import { GAMES } from '../games';
   import { DOCTRINE_ICON } from '../icons';
   import { actions, boardIdentity, ui, type GameKind } from '../store.svelte';
+  import Avatar from './Avatar.svelte';
   import FlagView from './FlagView.svelte';
   import Icon from './Icon.svelte';
   import RoomPanel from './RoomPanel.svelte';
 
   /** The first screen: the game's name, the player's banner and the big choices. Everything else is one level down. */
   const profile = $derived(ui.profile);
+  const waiting = $derived(ui.social.requests + ui.social.invites.length);
   const me = $derived(boardIdentity());
   const guest = $derived(ui.room !== null && !ui.lobby?.isHost);
   const LESSONS: Record<GameKind, string> = { main: 'Angriff, Wirtschaft, Verteidigung', provinces: 'Setzen, würfeln, verschieben' };
@@ -43,6 +45,10 @@
       /* private mode: the mark returns next time */
     }
   }
+  function openAccount() {
+    if (waiting) ui.accountTab = 'friends';
+    ui.dialog = 'account';
+  }
   // The front line under the wordmark, as on a military map: a wavy line with teeth pointing at the enemy.
   const wave = (x: number) => 14 + 5 * Math.sin(x / 34);
   const line = Array.from({ length: 61 }, (_, i) => `${i ? 'L' : 'M'}${i * 4} ${wave(i * 4).toFixed(1)}`).join('');
@@ -70,8 +76,6 @@
         <Icon name="edit" />
       </button>
 
-      <RoomPanel />
-
       <fieldset class="games">
         <legend>Spiel wählen</legend>
         {#each games as g (g.kind)}
@@ -80,7 +84,7 @@
               <input type="radio" name="game" value={g.kind} checked={ui.game === g.kind} disabled={g.disabled} onchange={() => actions.chooseGame(g.kind)} />
               <img src={g.picture} alt="" width="600" height="440" />
               {#if ui.game === g.kind}<span class="picked"><Icon name="check" /> Gewählt</span>{/if}
-              <span class="text"><strong>{g.name}</strong><small>{g.hint}</small></span>
+              <span class="text"><strong>{g.name}{#if g.beta}{" "}<span class="beta" title="In Entwicklung" aria-label="Beta, in Entwicklung">Beta</span>{/if}</strong><small>{g.hint}</small></span>
             </label>
             <button type="button" class="lesson" aria-label="Tutorial {g.name}" disabled={ui.busy || ui.room !== null} onclick={() => actions.tutorial(g.kind)}>
               <Icon name="school" size="1.5em" />
@@ -96,6 +100,7 @@
       {#if ui.status}
         <p class="status" role="status">{ui.status}</p>
       {/if}
+      <RoomPanel />
     </main>
 
     <footer>
@@ -109,15 +114,18 @@
       </button>
       <div class="meta">
         {#if ui.accounts}
-          <button type="button" class="account" onclick={() => (ui.dialog = 'account')}>
-            {#if profile?.avatar_url}<img src={profile.avatar_url} alt="" width="24" height="24" referrerpolicy="no-referrer" />{:else}<Icon name="account_circle" size="1.5em" />{/if}
+          <button type="button" class="account" onclick={openAccount}>
+            <Avatar picture={profile?.avatar} url={profile?.avatar_url} size={28} />
             <span>{profile ? profile.display_name : 'Anmelden'}</span>
+            {#if profile?.coins !== undefined}<b class="coins" title="Münzen"><Icon name="paid" /> {profile.coins.toLocaleString('de-DE')}</b>{/if}
+            {#if waiting}<b class="badge" title="Anfragen und Einladungen">{waiting}</b>{/if}
           </button>
         {/if}
         <p class="credits">
           Karte: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>
           <a href="https://openmaptiles.org" target="_blank" rel="noopener">© OpenMapTiles</a>
           Daten: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+          <button type="button" class="link" onclick={() => (ui.dialog = 'history')}>Historischer Hinweis</button>
         </p>
       </div>
     </footer>
@@ -363,12 +371,22 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    max-width: 240px;
+    max-width: 300px;
     padding: 5px 12px 5px 6px;
     color: var(--text);
   }
-  .account img {
-    border-radius: 50%;
+  .coins {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 600;
+  }
+  .badge {
+    min-width: 1.5em;
+    border-radius: 1em;
+    background: var(--attack);
+    color: #fff;
+    font-size: 0.85em;
   }
   .account span {
     overflow: hidden;
@@ -380,6 +398,15 @@
     margin: 0;
     color: var(--muted);
     font-size: 12px;
+  }
+  .link {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
   }
   .credits a {
     color: inherit;

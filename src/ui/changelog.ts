@@ -9,7 +9,11 @@ export interface Release { version: string; date: string; title: string; notes: 
 const ICONS: [RegExp, string][] = [
   // Single subjects that a broader row below would catch.
   [/Patch Notes/u, 'campaign'],
-  [/lohnen|^Verkaufen/u, 'paid'],
+  [/^(\d+ )?Erfolge/u, 'trophy'],
+  [/^Shop/u, 'crown'],
+  [/lohnen|^Verkaufen|^Münzen/u, 'paid'],
+  [/Jahreszahl/u, 'history'],
+  [/^Historischer Hinweis/u, 'info'],
   [/Zeitlimit/u, 'timer'],
   [/Hauptstadt|Führungsmächte/u, 'crown'],
   [/gegen jeden/iu, 'swords'],

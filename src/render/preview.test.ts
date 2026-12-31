@@ -1,21 +1,36 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Game } from '../core/game';
 import { Terrain } from '../core/terrain';
-import { previewPixels } from './preview';
-import { printBoard } from './territory';
 
-it('draws a line between provinces and a heavier one between regions', () => {
-  // A strip: province 0 (two cells), province 1 of the same region, province 2 of another.
+// The pure parts only; modes.ts (and what it imports) needs a browser.
+vi.mock('./modes', () => ({}));
+const { cornerCuts, previewPixels, previewScale } = await import('./preview');
+
+it('rounds a corner where one cell of four is another province, towards the three', () => {
+  // 2x2: the north-west cell is sea, the rest one province.
+  const cells = Int32Array.from([-1, 0, 0, 0]);
+  const pixels = Uint32Array.from([0, 7, 8, 9]);
+  const inner = cornerCuts(cells, pixels, 2, 2).filter((c) => c.x === 1 && c.y === 1);
+  expect(inner).toEqual([{ x: 1, y: 1, dx: -1, dy: -1, color: 9 }]);
+  // A straight border and a diagonal are no curves.
+  for (const flat of [[0, 0, 1, 1], [0, 1, 1, 0]]) expect(cornerCuts(Int32Array.from(flat), pixels, 2, 2).filter((c) => c.x === 1 && c.y === 1)).toEqual([]);
+});
+
+it('leaves the sea clear for the drawn shallows', () => {
   const game = {
-    width: 4,
+    width: 2,
     height: 1,
-    terrain: new Uint8Array(4).fill(Terrain.PLAINS),
-    provinces: { cellProvince: Int32Array.from([0, 0, 1, 2]), provinces: [{ region: 0 }, { region: 0 }, { region: 1 }] },
+    terrain: Uint8Array.from([Terrain.PLAINS, Terrain.WATER]),
+    provinces: { cellProvince: Int32Array.from([0, -1]), provinces: [{ region: 0 }] },
   } as unknown as Game;
-  const base = printBoard(game);
-  const light = Array.from(previewPixels(game), (p, i) => (p & 255) / (base[i] & 255));
-  expect(light[0]).toBe(1);
-  expect(light[1]).toBeCloseTo(0.62, 1); // province border
-  expect(light[2]).toBeCloseTo(0.3, 1); // region border, on both sides
-  expect(light[3]).toBeCloseTo(0.3, 1);
+  const [land, sea] = previewPixels(game, game.provinces!.cellProvince);
+  expect(land >>> 24).toBe(255);
+  expect(sea).toBe(0);
+});
+
+it('keeps the canvas within the texture limit', () => {
+  expect(previewScale(0.9, 1, 4096, 1024, 500)).toBe(2);
+  expect(previewScale(1.8, 2, 4096, 1024, 500)).toBe(4);
+  expect(previewScale(9, 2, 4096, 1024, 500)).toBe(4);
+  expect(previewScale(9, 2, 4096, 5000, 500)).toBe(1);
 });

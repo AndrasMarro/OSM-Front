@@ -7,7 +7,8 @@ import { mapRegistry, validateMapPack } from '../core/maps/registry';
 import type { BBox, MapPackDefinition } from '../core/maps/types';
 import { sanitizeNation, type Flag, type NationProfile } from '../core/nation';
 import { applyPreset, NATION_PRESETS } from '../core/nation-presets';
-import type { Profile } from '../net/account';
+import * as account from '../net/account';
+import type { GameRecord, Profile, Reward, Social } from '../net/account';
 
 /**
  * What the Svelte UI shows, shared with the game code in main.ts. main.ts writes it (lobby, offers,
@@ -73,7 +74,8 @@ export interface MapOptions {
   nations: number;
   tribes: number;
 }
-export type DialogName = 'nation' | 'account' | 'notes' | null;
+export type DialogName = 'nation' | 'account' | 'notes' | 'history' | null;
+export type AccountTab = 'profile' | 'achievements' | 'friends' | 'shop' | 'board';
 
 const NATION_KEY = 'osm-front:nation';
 /** Colours for a second player with the same look; the first ones double as the old random starter colours. */
@@ -284,9 +286,34 @@ export const ui = $state({
   tick: 0,
   suggestTutorial: false,
   dialog: null as DialogName,
+  /** The tab of the account dialog. */
+  accountTab: 'profile' as AccountTab,
+  /** Friend requests and invitations that wait for the player. */
+  social: { requests: 0, invites: [] } as Social,
+  /** What the game on the end screen earned; `guest`: signed out, with the game to record after signing in. */
+  reward: null as Reward | 'pending' | { guest: GameRecord } | null,
   /** The end screen, while it is up. */
   end: null as GameEnd | null,
 });
+
+account.watchSocial((social) => {
+  ui.social = social;
+});
+
+let reported = 0;
+/** Records a finished game (null: one that does not count) and shows on the end screen what it earned. */
+export async function reportGame(game: GameRecord | null): Promise<void> {
+  const mine = ++reported;
+  ui.reward = null;
+  if (!game || !account.accountsEnabled) return;
+  if (!account.currentProfile()) {
+    ui.reward = { guest: game };
+    return;
+  }
+  if (account.upgraded()) ui.reward = 'pending';
+  const reward = await account.recordGame(game);
+  if (mine === reported) ui.reward = reward;
+}
 
 /** Only the host of a room picks map, level and opponents; while a map loads, nobody does. */
 export const locked = () => ui.busy || (ui.room !== null && !ui.lobby?.isHost);

@@ -5,7 +5,7 @@ import type { NationProfile } from '../core/nation';
 
 /**
  * The player's account: Google sign-in through Supabase, and what is kept with it - nation, settings,
- * own maps, finished games, friends. Everything here is optional: without the build variables
+ * own maps, finished games, coins, achievements, shop, friends. Everything here is optional: without the build variables
  * VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY, or signed out, the game works as before from localStorage.
  * The tables and their access rules are in supabase/schema.sql.
  */
@@ -19,6 +19,10 @@ export interface Profile {
   settings: Settings;
   room: string | null;
   seen_at: string | null;
+  /** Missing while the database still has the tables from before coins and shop (see `upgraded`). */
+  coins?: number;
+  /** Id of the shop picture worn; null: the Google picture. */
+  avatar?: string | null;
 }
 export interface Settings {
   difficulty?: Difficulty;
@@ -36,6 +40,32 @@ export interface GameRecord {
   seconds: number;
   peak_share: number;
   rank: number | null;
+  mode: 'main' | 'provinces';
+  /** Nations, rulers and players beaten - not the small tribes. */
+  conquered: number;
+  facts: Fact[];
+}
+export type Fact = 'historic' | 'planet' | 'turns' | 'mirv' | 'landing';
+/** A recorded game as the achievements count it. */
+export type GameRow = Omit<GameRecord, 'rank'>;
+/** What a game (or a claim) brought: its coins, the coins of new achievements, the new balance. */
+export interface Reward {
+  coins: number;
+  bonus: number;
+  total: number;
+  achievements: string[];
+}
+export interface Invite {
+  from: string;
+  name: string;
+  avatar_url: string | null;
+  avatar?: string | null;
+  room: string;
+}
+/** What waits for the player: friend requests to answer and invitations into rooms. */
+export interface Social {
+  requests: number;
+  invites: Invite[];
 }
 export interface Standing {
   id: string;
@@ -45,16 +75,17 @@ export interface Standing {
   wins: number;
   best_share: number;
   points: number;
+  avatar?: string | null;
 }
 export interface Friend {
-  profile: Pick<Profile, 'id' | 'display_name' | 'avatar_url' | 'friend_code' | 'room' | 'seen_at'>;
+  profile: Pick<Profile, 'id' | 'display_name' | 'avatar_url' | 'avatar' | 'friend_code' | 'room' | 'seen_at'>;
   accepted: boolean;
   /** True if the other one asked and waits for this player's answer. */
   incoming: boolean;
 }
 
-/** A room a friend was seen in counts this long. */
-const ROOM_FRESH_MS = 3 * 60_000;
+/** A friend (and the room he was seen in) counts as there this long. */
+const FRESH_MS = 3 * 60_000;
 /** A map larger than this stays in the browser only. */
 export const MAX_MAP_BYTES = 1_500_000;
 
@@ -71,11 +102,17 @@ let listener: (profile: Profile | null) => void = () => {};
 let profile: Profile | null = null;
 
 export const currentProfile = () => profile;
+/** True if the signed-in player's database knows coins, achievements, shop and invitations. */
+export const upgraded = () => profile?.coins !== undefined;
+
+let sessionKnown = () => {};
+/** Resolves once it is known whether somebody is signed in. */
+export const ready = new Promise<void>((done) => (sessionKnown = done));
 
 /** Connects to Supabase (loaded only when configured) and reports the signed-in profile, now and on every change. */
 export async function initAccount(onChange: (profile: Profile | null) => void): Promise<void> {
   listener = onChange;
-  if (!accountsEnabled) return;
+  if (!accountsEnabled) return sessionKnown();
   const { createClient } = await import('@supabase/supabase-js');
   // PKCE returns with ?code=..., which leaves the #room=... of an invitation intact.
   client = createClient(url!, key!, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } });
@@ -88,6 +125,7 @@ export async function initAccount(onChange: (profile: Profile | null) => void): 
   const { data } = await client.auth.getSession();
   user = data.session?.user ?? null;
   await reload();
+  sessionKnown();
   // Drop the ?code= of the sign-in from the address bar and go back to the room the player was in.
   if (new URLSearchParams(location.search).has('code')) {
     const hash = sessionStorage.getItem(RETURN_HASH) ?? location.hash;
@@ -105,6 +143,13 @@ async function reload(): Promise<void> {
     profile = (data as Profile | null) ?? null;
   }
   listener(profile);
+  startSocial();
+  // A game finished signed out, whose player then signed in from the end screen.
+  const waiting = profile && sessionStorage.getItem(PENDING_GAME);
+  if (waiting) {
+    sessionStorage.removeItem(PENDING_GAME);
+    await recordGame(JSON.parse(waiting) as GameRecord);
+  }
 }
 
 /**
@@ -114,8 +159,11 @@ async function reload(): Promise<void> {
  */
 export const returnUrl = () => location.origin + location.pathname;
 const RETURN_HASH = 'osm-front:return-hash';
+const PENDING_GAME = 'osm-front:pending-game';
 
-export async function signIn(): Promise<void> {
+/** `game`: a finished one to record once signed in. */
+export async function signIn(game?: GameRecord): Promise<void> {
+  if (game) sessionStorage.setItem(PENDING_GAME, JSON.stringify(game));
   if (location.hash) sessionStorage.setItem(RETURN_HASH, location.hash);
   await client?.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: returnUrl() } });
 }
@@ -139,15 +187,94 @@ export function saveProfile(patch: Partial<Pick<Profile, 'nation' | 'settings' |
   }, 800);
 }
 
-/** The room the player is in (null when they left), with a heartbeat so friends see it is current. */
-let heartbeat = 0;
+/** The room the player is in (null when they left). `pollSocial` keeps it fresh, so friends see it is current. */
+let myRoom: string | null = null;
 export async function announceRoom(room: string | null): Promise<void> {
+  myRoom = room;
   if (!client || !profile) return;
-  const beat = async () => void (await client!.from('profiles').update({ room, seen_at: new Date().toISOString() }).eq('id', profile!.id));
-  clearInterval(heartbeat);
-  if (room) heartbeat = window.setInterval(beat, 60_000);
-  await beat();
+  await client.from('profiles').update({ room, seen_at: new Date().toISOString() }).eq('id', profile.id);
 }
+
+// --- friend requests, invitations, "online" --------------------------------------
+
+const INVITE_MS = 10 * 60_000;
+let social: Social = { requests: 0, invites: [] };
+let watcher: (s: Social) => void = () => {};
+export function watchSocial(onChange: (s: Social) => void): void {
+  watcher = onChange;
+}
+function publish(next: Social): void {
+  if (JSON.stringify(next) === JSON.stringify(social)) return;
+  social = next;
+  watcher(next);
+}
+
+let timer = 0;
+let lastBeat = 0;
+let socialOf: string | null = null;
+function startSocial(): void {
+  if ((profile?.id ?? null) === socialOf) return;
+  socialOf = profile?.id ?? null;
+  clearInterval(timer);
+  publish({ requests: 0, invites: [] });
+  if (!profile) return;
+  // A room left behind by a closed tab must not look current just because this one is open.
+  void announceRoom(myRoom);
+  lastBeat = Date.now();
+  timer = window.setInterval(pollSocial, 20_000);
+  void pollSocial();
+}
+
+/** Every 20 s while the page is visible: requests and invitations; every minute a sign of life. */
+export async function pollSocial(): Promise<void> {
+  if (!client || !profile) return;
+  const hidden = document.hidden;
+  // In a room the sign of life goes on in a background tab: the player is still there.
+  if ((!hidden || myRoom) && Date.now() - lastBeat >= 55_000) {
+    lastBeat = Date.now();
+    void client.from('profiles').update({ seen_at: new Date().toISOString(), ...(myRoom && { room: myRoom }) }).eq('id', profile.id).then();
+  }
+  if (hidden) return;
+  const me = profile.id;
+  const asked = await client.from('friends').select('requester', { count: 'exact', head: true }).eq('addressee', me).eq('accepted', false);
+  let invites: Invite[] = [];
+  if (upgraded()) {
+    const since = new Date(Date.now() - INVITE_MS).toISOString();
+    const { data } = await client.from('invites').select('sender,room').eq('recipient', me).gt('created_at', since);
+    const rows = ((data ?? []) as { sender: string; room: string }[]).filter((r) => isRoom(r.room));
+    if (rows.length) {
+      const { data: people } = await client.from('profiles').select('id,display_name,avatar_url,avatar').in('id', rows.map((r) => r.sender));
+      invites = rows.flatMap((r) => {
+        const p = (people ?? []).find((x) => x.id === r.sender);
+        return p ? [{ from: r.sender, room: r.room, name: String(p.display_name), avatar_url: p.avatar_url as string | null, avatar: p.avatar as string | null }] : [];
+      });
+    }
+  }
+  if (profile?.id === me) publish({ requests: asked.count ?? 0, invites });
+}
+
+/** A room id as main.ts accepts it; what another player wrote is not to be trusted. */
+export const isRoom = (room: unknown): room is string => typeof room === 'string' && /^[\w-]{3,40}$/.test(room);
+
+export async function inviteFriend(id: string, room: string): Promise<boolean> {
+  if (!client || !profile || !upgraded()) return false;
+  const { error } = await client.from('invites').upsert({ sender: profile.id, recipient: id, room }, { onConflict: 'sender,recipient' });
+  if (error) console.warn('invite', error.message);
+  return !error;
+}
+
+/** Takes an invitation away, answered either way. */
+export async function dropInvite(from: string): Promise<void> {
+  publish({ ...social, invites: social.invites.filter((i) => i.from !== from) });
+  if (client && profile) await client.from('invites').delete().eq('sender', from).eq('recipient', profile.id);
+}
+
+/** The friend code of a `#friend=ABC123` link. */
+export function parseFriendHash(hash: string): string | null {
+  const code = new URLSearchParams(hash.replace(/^#/, '')).get('friend')?.trim().toUpperCase();
+  return code && /^[0-9A-Z]{6}$/.test(code) ? code : null;
+}
+export const friendLink = (code: string): string => `${returnUrl()}#friend=${code}`;
 
 export async function loadMaps(): Promise<MapPackDefinition[]> {
   if (!client || !profile) return [];
@@ -168,22 +295,110 @@ export async function deleteMaps(): Promise<void> {
   if (client && profile) await client.from('maps').delete().eq('owner', profile.id);
 }
 
-export async function recordGame(game: GameRecord): Promise<void> {
-  if (!client || !profile) return;
-  const { error } = await client.from('games').insert({ player: profile.id, ...game });
-  if (error) console.warn('record game', error.message);
+function setCoins(coins: number): void {
+  if (!profile || profile.coins === coins) return;
+  profile = { ...profile, coins };
+  listener(profile);
 }
+
+/** Records a finished game. Returns what it earned, or null (signed out, old database, failed). */
+export async function recordGame(game: GameRecord): Promise<Reward | null> {
+  if (!client || !profile) return null;
+  if (!upgraded()) {
+    // The database from before: only the columns it has.
+    const { mode: _, conquered: __, facts: ___, ...old } = game;
+    const { error } = await client.from('games').insert({ player: profile.id, ...old });
+    if (error) console.warn('record game', error.message);
+    return null;
+  }
+  return reward('finish_game', Object.fromEntries(Object.entries(game).map(([k, v]) => [`p_${k}`, v])));
+}
+
+/** Awards what past games and friendships have earned without a new game. */
+export const claimAchievements = (): Promise<Reward | null> => (upgraded() ? reward('claim_achievements') : Promise.resolve(null));
+
+async function reward(fn: string, args?: Record<string, unknown>): Promise<Reward | null> {
+  if (!client || !profile) return null;
+  const { data, error } = await client.rpc(fn, args);
+  if (error || !data) {
+    console.warn(fn, error?.message);
+    return null;
+  }
+  const r = data as Reward;
+  setCoins(r.total);
+  return r;
+}
+
+/** The player's achievements, newest first. */
+export async function earnedAchievements(): Promise<{ id: string; earned_at: string }[]> {
+  if (!client || !upgraded()) return [];
+  const { data, error } = await client.from('achievements').select('id,earned_at').eq('player', profile!.id).order('earned_at', { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+/** The player's games, for the progress bars. ponytail: the server sends at most 1000, plenty for every goal. */
+export async function myGames(): Promise<GameRow[]> {
+  if (!client || !upgraded()) return [];
+  const { data, error } = await client.from('games').select('map,difficulty,won,multiplayer,seconds,peak_share,mode,conquered,facts').eq('player', profile!.id).order('played_at', { ascending: false });
+  if (error) throw error;
+  return data as GameRow[];
+}
+
+export async function purchases(): Promise<string[]> {
+  if (!client || !upgraded()) return [];
+  const { data, error } = await client.from('purchases').select('item').eq('player', profile!.id);
+  if (error) throw error;
+  return data.map((row) => row.item as string);
+}
+
+const SHOP_ERRORS: Record<string, string> = {
+  not_signed_in: 'Bitte zuerst anmelden.',
+  unknown_item: 'Dieses Bild gibt es nicht.',
+  owned: 'Das Bild gehört dir schon.',
+  too_poor: 'Dafür reichen deine Münzen nicht.',
+  not_owned: 'Dieses Bild gehört dir noch nicht.',
+};
+const shopError = (message: string) => SHOP_ERRORS[message] ?? 'Das hat nicht geklappt. Versuch es gleich noch einmal.';
+
+/** Buys a picture. Returns what went wrong, or null. */
+export async function buyItem(item: string): Promise<string | null> {
+  if (!client || !profile) return SHOP_ERRORS.not_signed_in;
+  const { data, error } = await client.rpc('buy_item', { p_item: item });
+  if (error) return shopError(error.message);
+  setCoins(data as number);
+  return null;
+}
+
+/** Wears a picture (null: the Google one). Returns what went wrong, or null. */
+export async function wearAvatar(item: string | null): Promise<string | null> {
+  if (!client || !profile) return SHOP_ERRORS.not_signed_in;
+  const { error } = await client.rpc('wear_avatar', { p_item: item });
+  if (error) return shopError(error.message);
+  profile = { ...profile, avatar: item };
+  listener(profile);
+  return null;
+}
+
+const standingColumns = () => `id,display_name,avatar_url,games,wins,best_share,points${upgraded() ? ',avatar' : ''}`;
 
 export async function leaderboard(limit = 20): Promise<Standing[]> {
   if (!client) return [];
-  const { data } = await client.from('leaderboard').select('id,display_name,avatar_url,games,wins,best_share,points').order('points', { ascending: false }).order('best_share', { ascending: false }).limit(limit);
-  return (data ?? []) as Standing[];
+  const { data } = await client.from('leaderboard').select(standingColumns()).order('points', { ascending: false }).order('best_share', { ascending: false }).limit(limit);
+  return (data ?? []) as unknown as Standing[];
 }
 
 export async function myStanding(): Promise<Standing | null> {
   if (!client || !profile) return null;
-  const { data } = await client.from('leaderboard').select('id,display_name,avatar_url,games,wins,best_share,points').eq('id', profile.id).maybeSingle();
-  return (data as Standing | null) ?? null;
+  const { data } = await client.from('leaderboard').select(standingColumns()).eq('id', profile.id).maybeSingle();
+  return (data as unknown as Standing | null) ?? null;
+}
+
+/** The place of somebody with these points (ties count as the same place). */
+export async function rankOf(points: number): Promise<number | null> {
+  if (!client) return null;
+  const { count, error } = await client.from('leaderboard').select('id', { count: 'exact', head: true }).gt('points', points);
+  return error || count === null ? null : count + 1;
 }
 
 export async function friends(): Promise<Friend[]> {
@@ -193,8 +408,8 @@ export async function friends(): Promise<Friend[]> {
   const rows = (data ?? []) as { requester: string; addressee: string; accepted: boolean }[];
   const others = rows.map((r) => (r.requester === me ? r.addressee : r.requester));
   if (!others.length) return [];
-  const { data: people } = await client.from('profiles').select('id,display_name,avatar_url,friend_code,room,seen_at').in('id', others);
-  const byId = new Map((people ?? []).map((p) => [p.id as string, p as Friend['profile']]));
+  const { data: people } = await client.from('profiles').select(`id,display_name,avatar_url,friend_code,room,seen_at${upgraded() ? ',avatar' : ''}`).in('id', others);
+  const byId = new Map(((people ?? []) as unknown as Friend['profile'][]).map((p) => [p.id, p]));
   return rows.flatMap((r) => {
     const other = byId.get(r.requester === me ? r.addressee : r.requester);
     return other ? [{ profile: other, accepted: r.accepted, incoming: r.addressee === me && !r.accepted }] : [];
@@ -203,7 +418,18 @@ export async function friends(): Promise<Friend[]> {
 
 /** The room a friend is playing in right now, if they were seen there lately. */
 export function friendRoom(f: Friend, now = Date.now()): string | null {
-  return f.accepted && f.profile.room && f.profile.seen_at && now - Date.parse(f.profile.seen_at) < ROOM_FRESH_MS ? f.profile.room : null;
+  return f.accepted && isRoom(f.profile.room) && isOnline(f, now) ? f.profile.room : null;
+}
+export const isOnline = (f: Friend, now = Date.now()): boolean => !!f.profile.seen_at && now - Date.parse(f.profile.seen_at) < FRESH_MS;
+
+/** "Online", "Im Raum abc" or when the friend was last here. */
+export function friendStatus(f: Friend, now = Date.now()): string {
+  const room = friendRoom(f, now);
+  if (room) return `Im Raum ${room}`;
+  if (isOnline(f, now)) return 'Online';
+  if (!f.profile.seen_at) return 'Offline';
+  const min = Math.max(1, Math.floor((now - Date.parse(f.profile.seen_at)) / 60_000));
+  return `Zuletzt vor ${min < 60 ? `${min} Min.` : min < 1440 ? `${Math.floor(min / 60)} Std.` : min < 2880 ? '1 Tag' : `${Math.floor(min / 1440)} Tagen`}`;
 }
 
 /** Sends a friend request to the player with this code. Returns what to tell the player. */
@@ -215,7 +441,7 @@ export async function addFriend(code: string): Promise<string> {
   if (!data) return `Niemand hat den Code ${clean}.`;
   // If they already asked me, adding them back accepts.
   const back = await client.from('friends').update({ accepted: true }).eq('requester', data.id).eq('addressee', profile.id).select();
-  if (back.data?.length) return `${data.display_name} ist jetzt dein Freund.`;
+  if (back.data?.length) return `Du und ${data.display_name} seid jetzt befreundet.`;
   const { error } = await client.from('friends').insert({ requester: profile.id, addressee: data.id });
   return error ? (error.code === '23505' ? `Anfrage an ${data.display_name} läuft schon.` : 'Anfrage fehlgeschlagen.') : `Anfrage an ${data.display_name} gesendet.`;
 }
@@ -228,3 +454,5 @@ export async function removeFriend(id: string): Promise<void> {
   if (!client || !profile) return;
   await client.from('friends').delete().or(`and(requester.eq.${profile.id},addressee.eq.${id}),and(requester.eq.${id},addressee.eq.${profile.id})`);
 }
+
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => void (document.hidden || pollSocial()));

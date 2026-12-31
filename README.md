@@ -55,8 +55,8 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 
 ## Was drin ist
 
-- **66 Karten** von der Welt (gestreckt wie gewohnt oder in echten Größen) über Afrika, die Nil-Region und Mittelamerika bis Italien und Japan, Länder wie die
-  Schweiz und Österreich, 21 historische Reiche (vom Alexanderreich und Rom über das Mongolische Reich, das Heilige
+- **68 Karten** von der Welt (gestreckt wie gewohnt oder in echten Größen) über Afrika, die Nil-Region und Mittelamerika bis Italien und Japan, Länder wie die
+  Schweiz und Österreich, 23 historische Reiche (vom Alexanderreich und Rom über das Mongolische Reich, das Heilige
   Römische Reich und die Kolonialreiche bis Österreich-Ungarn und die Sowjetunion) und zehn Städte mit ihrem Umland
   (Wien, New York, London, Paris, Berlin, Rom, Moskau, Istanbul, Peking, Großraum Tokio), dazu eigene Karten für
   jeden Ausschnitt der Erde.
@@ -75,7 +75,7 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 - **Seehandel:** Häfen schicken Handelsschiffe von selbst; Kriegsschiffe kapern sie und steigen im Gefecht auf.
 - **Echte Grenzen und Städte:** Länderkarten enden an den echten Staatsgrenzen; eine Stadt auf einer echten
   Metropole übernimmt deren Namen und Bonus.
-- **Flaggen-Bibliothek:** über 300 echte Flaggen – alle Staaten der Welt, 61 Regionen und fast 50 historische Reiche.
+- **Flaggen-Bibliothek:** über 350 echte Flaggen – alle Staaten der Welt, 61 Regionen und rund 100 historische Reiche, nach Jahreszahl filterbar.
 - **Tutorials:** je eines für Feldzug und Provinzen, in sechs Schritten, direkt vom Startbildschirm.
 - **Mehrspieler:** „Raum erstellen“, Code oder Link verschicken, losspielen – über den OSM-Front-Server auf
   Cloudflare, mit Peer-to-Peer (WebRTC) als Rückfall.
@@ -87,9 +87,10 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 - **Hausregeln:** Startgold, Einkommen, Bevölkerungswachstum; einzelne Gebäude und Waffen ausschalten.
 - **Drei Raketen:** billige Rakete, Wasserstoffbombe und MIRV mit 24 bis 160 Sprengköpfen über einer ganzen Nation –
   getroffenes Land brennt und muss neu erobert werden. Jede MIRV macht die nächste für alle teurer.
-- **Flaggen-Designer:** Grundmuster, Auflage und Emblem in Ebenen – oder eine der über 300 Vorlagen.
+- **Flaggen-Designer:** Grundmuster, Auflage und Emblem in Ebenen – oder eine der über 350 Vorlagen.
 - **Konto (optional):** Anmeldung mit Google; Nation, Einstellungen und eigene Karten auf jedem Gerät, Statistik,
-  Rangliste und Freunde.
+  Rangliste und Freunde, die du direkt in deinen Raum einlädst.
+- **Erfolge und Shop:** 24 Erfolge, Münzen nach jedem Spiel und 18 Profilbilder in 3D, die man dafür kauft.
 
 ## Steuerung
 
@@ -187,7 +188,9 @@ das Spiel per WebRTC direkt zwischen den Browsern (Vermittlung über Nostr-Relay
 Das Konto ist freiwillig; ohne Anmeldung liegt alles im Browser. Angemeldet spricht der Browser direkt mit Supabase.
 Wer was lesen und schreiben darf, regelt die Datenbank selbst (Row Level Security in `supabase/schema.sql`): jeder
 schreibt nur sein eigenes Profil, seine Karten und Spiele; Rangliste und Namen sind öffentlich, Freundschaften sehen
-nur die beiden Beteiligten.
+nur die beiden Beteiligten. Münzen, Erfolge und Käufe schreibt niemand direkt, sondern nur Funktionen der Datenbank
+(`finish_game`, `buy_item` …). Weil die Partien im Browser laufen, kann der Server ein Ergebnis nicht nachprüfen; er begrenzt
+nur, wie viel sich damit verdienen lässt.
 
 ```mermaid
 sequenceDiagram
@@ -251,7 +254,8 @@ Wiedereinstieg durch Abspielen des Turn-Logs) und prüft den Ausweis der Spieler
 - **Cloudflare Workers + Durable Objects:** rund 100 000 Anfragen pro Tag; eingehende WebSocket-Nachrichten zählen
   20:1. Reicht für einige Dutzend Partie-Stunden am Tag. Danach 5 $/Monat.
 - **Supabase:** zwei aktive Gratis-Projekte je Organisation, 50 000 Login-Nutzer pro Monat, 500 MB Datenbank. Ein
-  Gratis-Projekt pausiert nach rund einer Woche ohne Zugriff (ein Klick weckt es wieder). Danach 25 $/Monat.
+  Gratis-Projekt pausiert nach rund einer Woche ohne Zugriff (ein Klick weckt es wieder). Der Workflow „Keep Supabase
+  awake“ fragt deshalb alle sechs Stunden eine Zeile ab; garantiert wach bleibt nur ein bezahltes Projekt. Danach 25 $/Monat.
 - Supabase *Realtime* ist für die Turns selbst ungeeignet: 10 Nachrichten pro Sekunde und Spieler sprengen das
   Gratis-Kontingent nach wenigen Dutzend Partien im Monat.
 

@@ -10,6 +10,7 @@
   import { silhouette } from '../../osm/countries';
   import { paintGround, themeOf } from '../../render/themes';
   import { optionsFor, playersFor, ui } from '../store.svelte';
+  import { formatYear } from '../years';
   import Icon from './Icon.svelte';
 
   /** Small picture of a planet pack: the generated grid at width 192 in the theme palette, cached per pack. */
@@ -87,6 +88,7 @@
     {/if}
   </div>
   <strong>{pack.name}</strong>
+  {#if pack.year !== undefined}<small>{formatYear(pack.year)}</small>{/if}
   {#if ui.game === 'main'}<small>{opts.nations} Nationen{opts.tribes ? ` · ${opts.tribes} Stämme` : ''}</small>{/if}
   <small><Icon name="groups" /> {playersFor(pack)} Spieler empfohlen</small>
 </button>

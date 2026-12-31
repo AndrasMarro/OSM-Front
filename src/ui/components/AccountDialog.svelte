@@ -1,207 +1,244 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import * as account from '../../net/account';
-  import { ui } from '../store.svelte';
+  import { ui, type AccountTab } from '../store.svelte';
+  import AccountAchievements from './AccountAchievements.svelte';
+  import AccountBoard from './AccountBoard.svelte';
+  import AccountFriends from './AccountFriends.svelte';
+  import AccountProfile from './AccountProfile.svelte';
+  import AccountShop from './AccountShop.svelte';
+  import Avatar from './Avatar.svelte';
   import Dialog from './Dialog.svelte';
+  import Icon from './Icon.svelte';
 
+  const TABS: [AccountTab, string, string][] = [
+    ['profile', 'Profil', 'person'],
+    ['achievements', 'Erfolge', 'trophy'],
+    ['friends', 'Freunde', 'groups'],
+    ['shop', 'Shop', 'paid'],
+    ['board', 'Rangliste', 'military_tech'],
+  ];
   const open = $derived(ui.dialog === 'account');
-  let version = $state(0);
-  let message = $state('');
-  let code = $state('');
-  // Reloaded whenever the dialog opens or something here changed.
-  const data = $derived.by(() => {
-    void version;
-    return open && ui.profile ? Promise.all([account.myStanding(), account.leaderboard(), account.friends()]) : null;
+  const id = $derived(ui.profile?.id);
+  // Once per opening: past games and new friendships count too.
+  const claimed = $derived(open && id ? account.claimAchievements() : null);
+  const waiting = $derived(ui.social.requests + ui.social.invites.length);
+
+  // A `#friend=CODE` link: ask that player, or first explain why to sign in (the hash survives the sign-in).
+  let linked = $state<string | null>(null);
+  let answer = $state('');
+  let known = $state(false);
+  onMount(() => {
+    const read = () => (linked = account.parseFriendHash(location.hash) ?? linked);
+    read();
+    addEventListener('hashchange', read);
+    void account.ready.then(() => (known = true));
+    return () => removeEventListener('hashchange', read);
   });
-  const act = async (work: () => unknown) => {
-    await work();
-    version++;
-  };
-  const addFriend = async (e: SubmitEvent) => {
+  $effect(() => {
+    if (!linked || !known || !ui.accounts) return;
+    ui.dialog = 'account';
+    if (!ui.profile) return;
+    const code = linked;
+    linked = null;
+    history.replaceState(null, '', location.pathname + location.search);
+    ui.accountTab = 'friends';
+    void account.addFriend(code).then((text) => {
+      answer = text;
+      void account.pollSocial();
+    });
+  });
+
+  let tabs = $state<HTMLElement>();
+  function arrows(e: KeyboardEvent) {
+    const at = TABS.findIndex(([key]) => key === ui.accountTab);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (to === undefined) return;
     e.preventDefault();
-    message = await account.addFriend(code);
-    code = '';
-    version++;
-  };
-  const join = (room: string) => {
-    ui.dialog = null;
-    location.hash = `room=${room}`;
-  };
+    const next = (to + TABS.length) % TABS.length;
+    ui.accountTab = TABS[next][0];
+    (tabs!.children[next] as HTMLElement).focus();
+  }
 </script>
 
-<Dialog {open} title="Konto" onclose={() => (ui.dialog = null)}>
+<Dialog {open} title="Konto" tall={!!ui.profile} onclose={() => (ui.dialog = null)}>
   {#if !ui.profile}
+    {#if linked}
+      <p><strong>Jemand möchte mit dir befreundet sein</strong> (Code {linked}). Melde dich an, dann geht deine Anfrage raus.</p>
+    {/if}
     <p class="muted">
       Melde dich an, damit deine Nation, deine Einstellungen und deine eigenen Karten auf jedem Gerät da sind, deine Spiele in die
-      Rangliste kommen und du Freunde einladen kannst. Spielen geht auch ohne Konto.
+      Rangliste kommen, du Münzen und Erfolge sammelst und Freunde einladen kannst. Spielen geht auch ohne Konto.
     </p>
     <button type="button" class="primary google" onclick={() => account.signIn()}>Mit Google anmelden</button>
   {:else}
     {@const p = ui.profile}
-    <div class="who">
-      {#if p.avatar_url}<img src={p.avatar_url} alt="" width="48" height="48" referrerpolicy="no-referrer" />{/if}
-      <div>
-        <strong>{p.display_name}</strong>
-        <small>Dein Freundes-Code: <code>{p.friend_code}</code></small>
+    <div class="account">
+      <div class="who">
+        <Avatar picture={p.avatar} url={p.avatar_url} size={64} />
+        <div>
+          <strong>{p.display_name}</strong>
+          {#if p.coins !== undefined}<span class="coins"><Icon name="paid" /> {p.coins.toLocaleString('de-DE')} Münzen</span>{/if}
+        </div>
+        <button type="button" class="ghost out" title="Abmelden" onclick={() => account.signOut()}><Icon name="logout" /> <span>Abmelden</span></button>
       </div>
-      <button type="button" class="ghost" onclick={() => account.signOut()}>Abmelden</button>
-    </div>
-    {#await data}
-      <p class="muted">Lade …</p>
-    {:then result}
-      {#if result}
-        {@const [mine, board, friends] = result}
-        <h3>Deine Statistik</h3>
-        {#if mine}
-          <div class="stats">
-            <div><strong>{mine.games}</strong><small>Spiele</small></div>
-            <div><strong>{mine.wins}</strong><small>Siege ({Math.round((100 * mine.wins) / mine.games)} %)</small></div>
-            <div><strong>{mine.points}</strong><small>Punkte</small></div>
-            <div><strong>{mine.best_share.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %</strong><small>größtes Reich</small></div>
-          </div>
-        {:else}
-          <p class="muted">Noch keine Spiele – nach deinem ersten Spiel steht hier deine Bilanz.</p>
+      <div class="tabs" role="tablist" aria-label="Konto" tabindex="-1" bind:this={tabs} onkeydown={arrows}>
+        {#each TABS as [key, label, icon] (key)}
+          <button type="button" role="tab" id="account-tab-{key}" aria-selected={ui.accountTab === key} aria-controls="account-panel" tabindex={ui.accountTab === key ? 0 : -1} onclick={() => (ui.accountTab = key)}>
+            <Icon name={icon} />
+            {label}
+            {#if key === 'friends' && waiting}<b class="badge">{waiting}</b>{/if}
+          </button>
+        {/each}
+      </div>
+      <div class="panel-body" id="account-panel" role="tabpanel" aria-labelledby="account-tab-{ui.accountTab}" tabindex="0">
+        {#if open}
+          {#if ui.accountTab === 'friends'}
+            {#key answer}<AccountFriends {answer} />{/key}
+          {:else if ui.accountTab === 'shop'}
+            <AccountShop />
+          {:else if ui.accountTab === 'board'}
+            <AccountBoard />
+          {:else}
+            {#await claimed}
+              <p class="muted">Lade …</p>
+            {:then}
+              {#if ui.accountTab === 'achievements'}<AccountAchievements />{:else}<AccountProfile />{/if}
+            {/await}
+          {/if}
         {/if}
-
-        <h3>Rangliste</h3>
-        <ol class="list board">
-          {#each board as row (row.id)}
-            <li class:me={row.id === p.id}>
-              {#if row.avatar_url}<img src={row.avatar_url} alt="" width="22" height="22" referrerpolicy="no-referrer" />{/if}
-              <span>{row.display_name}</span>
-              <small>{row.points} P · {row.wins}/{row.games} Siege</small>
-            </li>
-          {:else}
-            <li class="muted">Noch niemand. Punkte je Sieg: Leicht 1, Normal 2, Schwer 3, Unmöglich 5.</li>
-          {/each}
-        </ol>
-
-        <h3>Freunde</h3>
-        <form onsubmit={addFriend}>
-          <input bind:value={code} maxlength="6" placeholder="Freundes-Code, z. B. ABC123" autocomplete="off" aria-label="Freundes-Code" required />
-          <button type="submit">Hinzufügen</button>
-        </form>
-        {#if message}<p class="muted" role="status">{message}</p>{/if}
-        <ul class="list">
-          {#each friends as f (f.profile.id)}
-            {@const there = account.friendRoom(f)}
-            <li>
-              {#if f.profile.avatar_url}<img src={f.profile.avatar_url} alt="" width="22" height="22" referrerpolicy="no-referrer" />{/if}
-              <span>{f.profile.display_name}</span>
-              <small>{f.incoming ? 'möchte dein Freund sein' : !f.accepted ? 'Anfrage gesendet' : there ? `spielt (Raum ${there})` : ''}</small>
-              {#if f.incoming}<button type="button" onclick={() => act(() => account.acceptFriend(f.profile.id))}>Annehmen</button>{/if}
-              {#if there && there !== ui.room}<button type="button" class="primary" onclick={() => join(there)}>Beitreten</button>{/if}
-              <button type="button" class="ghost" onclick={() => act(() => account.removeFriend(f.profile.id))}>{f.accepted ? 'Entfernen' : f.incoming ? 'Ablehnen' : 'Zurückziehen'}</button>
-            </li>
-          {:else}
-            <li class="muted">Noch keine Freunde. Gib deinen Code weiter oder trag den eines Freundes ein.</li>
-          {/each}
-        </ul>
-      {/if}
-    {:catch}
-      <p class="muted">Das Konto ist gerade nicht erreichbar.</p>
-    {/await}
+      </div>
+    </div>
   {/if}
 </Dialog>
 
 <style>
-  .muted {
-    color: var(--muted);
-  }
   .google {
     width: 100%;
     padding: 12px;
   }
+  .muted,
+  .account :global(.muted) {
+    color: var(--muted);
+  }
+  .account {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    height: 100%;
+  }
   .who {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 16px;
   }
-  .who div {
+  .who > div {
     display: grid;
     flex: 1;
-  }
-  .who small {
-    color: var(--muted);
-  }
-  img {
-    border-radius: 50%;
-    object-fit: cover;
-  }
-  code {
-    padding: 1px 8px;
-    border-radius: var(--radius);
-    background: var(--bg);
-    font: 600 1.05em ui-monospace, monospace;
-    letter-spacing: 0.08em;
-  }
-  h3 {
-    margin: 18px 0 8px;
-    color: var(--muted);
-    font-size: 0.95em;
-  }
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 6px;
-  }
-  .stats div {
-    display: grid;
-    padding: 10px;
-    border-radius: var(--radius);
-    background: var(--bg);
-    text-align: center;
-  }
-  .stats strong {
-    font-size: 1.3em;
-  }
-  .stats small {
-    color: var(--muted);
-  }
-  .list {
-    display: grid;
+    min-width: 0;
     gap: 4px;
-    max-height: 200px;
-    margin: 0;
-    padding: 0;
-    overflow-y: auto;
-    list-style: none;
-    counter-reset: rank;
   }
-  .list li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 8px;
-    border-radius: var(--radius);
-    background: var(--panel-2);
-  }
-  .board li::before {
-    counter-increment: rank;
-    content: counter(rank) '.';
-    min-width: 2ch;
-    color: var(--muted);
-  }
-  .list li.me {
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-  .list span {
-    flex: 1;
+  .who strong {
     overflow: hidden;
+    font: 700 1.6em/1.1 var(--font-display);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .list small {
+  .coins,
+  .account :global(.coins) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--gold);
+    font-weight: 600;
+  }
+  .out {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     color: var(--muted);
   }
-  .list button {
-    padding: 3px 9px;
-  }
-  form {
+  .tabs {
     display: flex;
-    gap: 8px;
-    margin-bottom: 8px;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
   }
-  form input {
+  .tabs button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+  }
+  .badge {
+    min-width: 1.5em;
+    border-radius: 1em;
+    background: var(--attack);
+    color: #fff;
+    font-size: 0.85em;
+    text-align: center;
+  }
+  /* The only thing that scrolls; its bar keeps clear of the content. */
+  .panel-body {
     flex: 1;
+    min-height: 0;
+    padding: 0 14px 4px 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+  .account :global(h3) {
+    margin: 0 0 12px;
+    font-size: 1.3em;
+  }
+  .account :global(section + section) {
+    margin-top: 24px;
+  }
+  .account :global(.rows) {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .account :global(.rows li) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+    background: var(--panel-2);
+  }
+  .account :global(.rows .name) {
+    display: grid;
+    flex: 1;
+    min-width: 8em;
+    overflow-wrap: anywhere;
+  }
+  .account :global(.rows button) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .account :global(.rows li > button:not(.primary):not(.ghost)) {
+    background: var(--panel);
+  }
+  @media (max-width: 520px) {
+    .who {
+      gap: 10px;
+    }
+    .out span:last-child {
+      display: none;
+    }
+    .tabs button {
+      padding: 7px 9px;
+    }
+    .tabs :global(.icon) {
+      display: none;
+    }
+    .panel-body {
+      padding-right: 12px;
+    }
   }
 </style>
