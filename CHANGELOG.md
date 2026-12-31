@@ -2,6 +2,27 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.14.0] – 2026-12-31 · Provinzen: Herrscher, Züge, echte Namen
+
+- **Klassischer Modus:** Provinzen gibt es jetzt auch Zug um Zug: Truppen setzen, angreifen, einmal verschieben. Eine Leiste
+  zeigt, wer dran ist und was als Nächstes kommt. Auf Wunsch mit Bedenkzeit. Die Echtzeit bleibt.
+- **Provinzen haben echte Namen:** Chur statt „Provinz 10“, Graubünden statt „Region 3“. Das gilt für alle Karten, auch für
+  Mars und Mond.
+- **Du bist Herrscher:** In Provinzen spielst du mit deinem Namen oder als eine von 20 historischen Figuren, von Kleopatra bis
+  Maria Theresia. Auch die Gegner sind Herrscher, jeder mit eigener Farbe und eigenem Wesen.
+- **Auswählen ohne Umweg:** Ein Klick auf eine eigene Provinz wählt sie sofort, ein Klick auf eine feindliche greift an. Nach
+  einer Eroberung geht es von der neuen Provinz aus weiter. Verschieben hat einen eigenen Knopf (`V`).
+- **Genaue Truppenzahl:** Statt Prozent wählst du 1, die Hälfte, alle oder eine genaue Zahl. Am Ziel steht deine Siegchance.
+- **Großregionen auf einen Blick:** Die Liste zeigt für jede Provinz ein Feld in der Farbe ihres Besitzers und wem der Bonus
+  gehört. Auf dem Brett sind die Regionen deutlich getrennt.
+- **Mehr Einstellungen für Provinzen:** Gegner einzeln wählen, ihr Wesen, Takt der Verstärkung, Truppen am Start und Besatzung
+  freier Provinzen.
+- **Neue Startseite:** Der Mehrspieler steht oben, ein offener Raum bleibt dort und in der Vorbereitung sichtbar. Jedes Spiel
+  hat sein Tutorial direkt an der Kachel, die Patch Notes stehen unten.
+- **Behoben:**
+  - In der Pause ließen sich weiter Befehle geben. Jetzt steht das Spiel wirklich still.
+  - Beim Start in Provinzen lag ein Teil des Bretts unter den Anzeigen. Jetzt passt es ganz dazwischen.
+
 ## [1.13.1] – 2026-12-31 · Provinzen läuft flüssig
 
 - **Provinzen läuft flüssiger:** Das Brett zeichnet Küsten und Grenzen nur noch neu, wenn es nötig ist, statt in jedem Bild. Auf

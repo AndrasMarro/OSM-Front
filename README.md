@@ -81,8 +81,9 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
   Cloudflare, mit Peer-to-Peer (WebRTC) als Rückfall.
 - **Gegner nach Maß:** wie viele KI-Nationen und Stämme mitspielen, stellst du je Karte ein.
 - **Spielmodi:** jeder gegen jeden, Teams, Hauptstadt und Zeitlimit, mit einstellbarem Siegziel.
-- **Provinzen:** ein zweites, ruhigeres Spiel auf denselben Karten, als Brettspiel mit 3D-Figuren – Truppen auf Gebiete
-  setzen, mit Würfeln angreifen, Großregionen für Verstärkung halten. Eigene Kachel im Startmenü, allein oder im Raum.
+- **Provinzen:** ein zweites Spiel auf denselben Karten, als Brettspiel mit 3D-Figuren – Truppen auf Provinzen mit echten
+  Namen setzen, mit Würfeln angreifen, Großregionen für Verstärkung halten. In Echtzeit oder klassisch Zug um Zug, als
+  Herrscher gegen Kleopatra, Saladin, Maria Theresia und 17 weitere. Allein oder im Raum.
 - **Hausregeln:** Startgold, Einkommen, Bevölkerungswachstum; einzelne Gebäude und Waffen ausschalten.
 - **Drei Raketen:** billige Rakete, Wasserstoffbombe und MIRV mit 24 bis 160 Sprengköpfen über einer ganzen Nation –
   getroffenes Land brennt und muss neu erobert werden. Jede MIRV macht die nächste für alle teurer.
@@ -308,5 +309,6 @@ veröffentlicht.
 - Flaggen: heutige Staaten aus [flag-icons](https://github.com/lipis/flag-icons) (MIT), Regionen aus Openclipart (gemeinfrei),
   historische aus [Wikimedia Commons](https://commons.wikimedia.org/wiki/Historical_flags) (gemeinfrei bzw. CC BY-SA);
   Einzelnachweise in `docs/flaggen-quellen.md`.
-- Ländergrenzen: [Natural Earth](https://www.naturalearthdata.com/) über `world-atlas`; Städte: [GeoNames](https://www.geonames.org/) (CC BY 4.0).
+- Ländergrenzen: [Natural Earth](https://www.naturalearthdata.com/) über `world-atlas`; Städte und Ortsnamen der Provinzen: [GeoNames](https://www.geonames.org/) (CC BY 4.0).
+- Namen der Großregionen: Verwaltungsgebiete aus [Natural Earth](https://www.naturalearthdata.com/) (gemeinfrei), zusammengestellt mit `scripts/build-places.mjs`.
 - [MapLibre GL JS](https://maplibre.org/), [Trystero](https://github.com/dmotz/trystero).

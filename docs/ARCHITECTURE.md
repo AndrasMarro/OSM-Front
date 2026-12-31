@@ -253,7 +253,8 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
 - **Kamera:** `W`/`A`/`S`/`D` und Pfeiltasten verschieben gleichmäßig (700 px/s, auf jeder Zoomstufe gleich schnell),
   ebenso Links- oder Mitteltaste-Ziehen; erst unter 5 px Bewegung gilt ein Klick. Doppelklick-Zoom ist aus.
 - **Spieltempo:** Leiste oben mittig – `⏸`, 0.5x, 1x, 2x, 4x; Leertaste pausiert, `+`/`.` und `-`/`,` wechseln die
-  Stufe. Pausiert bleiben Karte, Bau-Planung, Diplomatie und Befehle bedienbar. Im Mehrspieler stellt nur der Host
+  Stufe. Pausiert lässt sich nur die Karte bewegen: `Lockstep.apply` lehnt jeden Befehl mit `paused` ab, nur die Startwahl vor dem
+  ersten Tick nicht. Im Mehrspieler stellt nur der Host
   das Tempo (`Lockstep.setSpeed`); die neue Stufe reist mit dem nächsten Turn zu allen.
 - **Rangliste:** oben rechts, einklappbar: Rang, Flagge, Name, Landanteil mit Balken (relativ zum Ersten), Truppen,
   Gold; die eigene Zeile hervorgehoben. Ein Klick fliegt zum Gebiet der Fraktion.
@@ -273,7 +274,9 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
 - **Titelbildschirm (`TitleScreen.svelte`):** Logo, Banner der eigenen Nation (öffnet den Nations-Dialog), zwei gleich große
   Kacheln für die beiden Spiele („Feldzug“, „Provinzen“, Texte und Bilder in `ui/games.ts`) mit gerenderten Dioramen. Die Kacheln
   wählen nur aus (`chooseGame`, native Radios), der Knopf darunter öffnet die Vorbereitung (`openSetup`); deren Kopf (`SetupHeader.svelte`)
-  zeigt dasselbe Bild auf demselben Grund. Darunter Mehrspieler, Tutorial und Patch Notes; Konto unten. Alles Weitere liegt eine Ebene tiefer.
+  zeigt dasselbe Bild auf demselben Grund. Über den Kacheln steht der Mehrspieler (`RoomPanel.svelte`): Raum erstellen, Code eingeben oder,
+  im Raum, Code, Spieler und Status; `compact` zeigt ihn auch im Kopf beider Vorbereitungen. Jede Kachel hat ihr eigenes Tutorial. Patch Notes
+  und Konto stehen unten.
 - **Patch Notes (`PatchNotesDialog.svelte`, `ui/changelog.ts`):** `CHANGELOG.md` ist die einzige Quelle, als Text eingebunden und
   zerlegt (`parseChangelog`). Ein Punkt `- **Kopf:** Text` bekommt eine Überschrift, `- **Behoben:**` wird ein eigener Abschnitt; das
   Symbol folgt aus Stichwörtern. „neu“ steht am Eintrag, bis die neueste Version geöffnet wurde (`osm-front:seen-version`).
@@ -281,8 +284,9 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
   bekommt (`transformStyle`). Die Kamera steht von Anfang an auf der gewählten Karte; sichtbar wird `#map` erst, wenn Grenzen und
   Abdunklung liegen und MapLibre `idle` meldet, spätestens nach 6 s. `mapReady` wartet nur noch auf `style.load`, nicht auf Kacheln.
   Ändert sich im Menü die Fenstergröße, rückt `frameSelected` die gewählte Karte wieder in den freien Bereich.
-- **Provinzen einrichten (`BoardSetup.svelte`):** eine Seite statt vier Schritte: Spielregeln mit Figuren, Spielbrett (Karte), Gegner,
-  Siegziel. Die Kartenauswahl (`MapPicker.svelte`) teilen sich beide Spiele. `body.board` tauscht die Farb-Tokens gegen Holz und
+- **Provinzen einrichten (`BoardSetup.svelte`):** eine Seite statt vier Schritte: Spielart (Echtzeit oder klassisch) mit Takt, eigener
+  Herrscher, Gegner einzeln mit Wesen, Spielbrett (Karte), Regeln. `ui.prov` hält die Regeln des Bretts selbst (`boardRules`), `ui.prov.me`
+  den eigenen Herrscher (`boardIdentity`); im Raum gilt für einen Zug immer ein Limit (`ROOM_TURN` = 90 s). Die Kartenauswahl (`MapPicker.svelte`) teilen sich beide Spiele. `body.board` tauscht die Farb-Tokens gegen Holz und
   Papier, im Setup und im laufenden Provinzen-Spiel (`ui.board`).
 - **3D-Bilder (`src/assets/3d/`):** gerendert aus `scripts/blender/render-assets.py` (Aufruf im Kopf der Datei). Figuren sind
   neutral weiß und werden eingefärbt (`.piece` in `style.css`); `dice.webp` ist ein Bogen: Zeile Angreifer/Verteidiger, sechs
@@ -880,7 +884,7 @@ Bekannte Grenzen nach Version 1.7:
 - [x] **Provinzen** (`src/core/provinces.ts`): Provinzen aus einem gejitterten Saat-Raster (ca. Landzellen/3000, 16–64)
       und einer Flutung über Land; kleine Provinzen werden verschmolzen, kleine Inseln bleiben frei. Seeverbindungen bis
       10 Wasserzellen. Großregionen per Farthest-Point, Bonus = max(1, n/2). Befehle `place`, `strike` (Würfel 3 gegen 2,
-      Gleichstand für den Verteidiger), `shift`; Verstärkung alle `ROUND_TICKS` = 300. Zellbefehle sind in diesem Modus
+      Gleichstand für den Verteidiger), `shift`; Verstärkung alle `Rules.roundSeconds` (üblich 30 s). Zellbefehle sind in diesem Modus
       `disabled`. Darstellung in `src/render/modes.ts` (Grenzen als Path2D, Truppen-Plaketten, Kronen).
 - [x] **Weiche Gebiete** (`src/render/territory-layer.ts`): MapLibre-Custom-Layer (WebGL2). Der Shader wählt je Pixel die
       Farbe mit dem größten bilinearen Gewicht der vier Nachbarzellen, glättet die Kante per `fwidth` und zeichnet einen
@@ -997,6 +1001,33 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       gefallen), Kuba, Kartenränder der Welt, Ranglisten-Klick auf 5 Felder; je Spiel zwei Tabs mit gleichem Spielstand über Bau,
       MIRV, Verkauf, Ende und Neustart, 0 Konsolenfehler. Nicht geprüft: Klang mit dem Ohr, echte Handys, Raster-Ebene ohne WebGL2
       (dort ohne Frontlinien).
+
+### Version 1.14 – Provinzen: Herrscher, Züge, echte Namen (abgeschlossen)
+
+- [x] **Namen** (`core/maps/names.ts` `nameBoard`, `src/assets/places.json` aus `scripts/build-places.mjs`): Eine Provinz heißt nach ihrem
+      größten Ort, sonst nach dem Verwaltungsgebiet, sonst nach einem Nachbarn mit Himmelsrichtung. Eine Großregion heißt nach dem Land
+      (ab 55 % ihrer Fläche), bei mehreren je Land nach dem führenden Teil, über Grenzen hinweg nach `areas` („Skandinavien“). Mars und
+      Mond haben eine eigene Liste von IAU-Namen, erfundene Welten erfundene Namen. Namen sind nur Anzeige: Sie hängen nicht am
+      Zufall des Spiels, stehen nicht im Hash und dürfen nach dem Start eintreffen (`nameProvinces`, `osm/places.ts` lädt bei Bedarf).
+- [x] **Züge** (`Rules.turns`, `turnSeconds`; `provinces.ts` `TurnState`, `stepTurns`, `proceed`): reihum setzen, angreifen, einmal
+      verschieben (durch zusammenhängendes eigenes Land, `reachable`); die Verschiebung beendet den Zug. Die KI handelt alle
+      `AI_STEP_TICKS` = 5 sichtbar, höchstens 40 Aktionen je Zug. Der erste Zug beginnt, sobald ein Mensch auf dem Brett ist.
+- [x] **Genaue Truppenzahl:** `strike` und `shift` tragen `amount` statt `percent`.
+- [x] **Herrscher** (`core/rulers.ts`): 20 historische Personen mit Farbe und Wesen (`TEMPERS`: Angriffslust und verlangte
+      Übermacht). `Rules.rulers` sind die Plätze der KI, ein leerer Platz wird gelost; `seatRulers` verteilt sie weit auseinander und
+      lässt ein Drittel der Provinzen frei. Menschen heißen nach ihrem Herrscher, die Doktrin wirkt hier nicht, und eine KI mit
+      gleichem Namen oder gleicher Farbe macht Platz (`giveWay`).
+- [x] **Bedienung (`ui/board.ts`, ohne DOM):** `boardClick` sagt, was ein Klick bedeutet, `main.ts` führt es aus. Eine eigene Provinz wird
+      immer gewählt, ein zweiter Klick setzt; ein fremdes Ziel wählt notfalls selbst den stärksten Nachbarn, der zweite Klick greift an.
+      `amountOf` rechnet 1/Hälfte/Alle/Zahl um (`osm-front:amount`), `strikeOdds` die Siegchance, `regionStatus` den Stand einer Region.
+- [x] **Großregionen:** ein Feld je Provinz in der Farbe des Besitzers, auf dem Brett ein Farbband innen an der Grenze jeder Region
+      und ihr Name beim Herauszoomen (`modes.ts`, Teil des gespeicherten Drucks).
+- [x] **Regeln des Bretts:** `roundSeconds` (10–120), `startTroops` (3–20), `garrison` (`weak`, `normal`, `strong`).
+- [x] **Hash:** Truppen, Reserven und der laufende Zug zählen in Provinzen mit; vorher fiel dort nur ein falscher Besitzer auf.
+
+- [x] Geprüft: 382 Vitest-Tests; im Browser das Provinzen-Tutorial ganz durch, je ein klassischer Zug auf 1600×900, 1280×800 und 375 px,
+      Pause, Sieg, Namen auf 18 Karten; Feldzug, Echtzeit und klassisch mit zwei Tabs und gleichem Spielstand, 0 Konsolenfehler.
+      Europa bei 4-fach gebremster CPU beim Verschieben und Zoomen 118 Bilder/s. Nicht geprüft: Firefox, echte Handys.
 
 ### Version 1.13.1 – Provinzen läuft flüssig (abgeschlossen)
 
