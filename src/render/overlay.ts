@@ -1,13 +1,14 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { CITY_TIERS, MAX_LEVEL, supplyRadius } from '../core/buildings';
+import { CITY_TIERS, MAX_LEVEL, supplyRadius, type BuildingDefinition } from '../core/buildings';
 import { NEUTRAL, RALLY_RADIUS, type Attack, type Game, type GameEvent } from '../core/game';
 import { landMasses } from '../core/maps/edit';
 import type { GridProjection } from '../core/maps/projection';
 import { Terrain } from '../core/terrain';
 import { etaTicks, type Unit } from '../core/units';
-import { buildingImage, unitImage } from './icons';
-import { formatTroops } from './labels';
-import { factionColor } from './territory';
+import { buildingImage, hasBuildingArt, unitImage } from './icons';
+import { formatTroops, sizeOf, underName } from './labels';
+import { badgeSize, carrierSize, craftSize, DOT_BELOW_CELL_PX } from './sizes';
+import { borderColor, factionColor } from './territory';
 
 /** Game ticks an explosion or interception stays visible. */
 const EFFECT_TICKS = 12;
@@ -46,8 +47,10 @@ export interface Ghost {
   links: number[];
   /** Sea route preview of a ship order: the water cells to sail and the shore cell the troops land on (-1: none). */
   route?: { path: number[] | null; landing: number };
-  /** Faction outlined as a whole: the victim a MIRV is aimed at. */
+  /** Faction marked as a whole (by the territory layer): the victim a MIRV is aimed at. */
   nation?: number;
+  /** No ring or icon at the cursor, only the note. */
+  bare?: boolean;
 }
 
 /**
@@ -58,7 +61,8 @@ const FX_SLOTS = 48;
 const SHOT_MS = 400;
 const SINK_MS = 1000;
 const GOLD_MS = 1200;
-const LIFE_MS = [0, SHOT_MS, SINK_MS, GOLD_MS];
+const PING_MS = 1500;
+const LIFE_MS = [0, SHOT_MS, SINK_MS, GOLD_MS, PING_MS];
 export const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 const fx = Array.from({ length: FX_SLOTS }, () => ({ t: 0, kind: 0, a: -1, b: -1, text: '' }));
 let fxNext = 0;
@@ -85,6 +89,14 @@ export function addGold(cell: number, text: string): void {
   f.kind = 3;
   f.a = cell;
   f.text = text;
+}
+/** A pulse round the land of `cells` cells at `cell`, after `delay` ms: the eye finds even a handful of cells. */
+export function addPing(cell: number, cells: number, delay: number): void {
+  const f = fx[fxNext++ % FX_SLOTS];
+  f.t = performance.now() + delay;
+  f.kind = 4;
+  f.a = cell;
+  f.b = cells;
 }
 /** Hull points a ship can have: its type's, plus what a warship earned with its levels. */
 const maxHp = (u: Unit) => u.def.hp + (u.def.guns ? (u.level - 1) * u.def.guns.hpPerLevel : 0);
@@ -167,9 +179,6 @@ const RAIL_STYLE = [
 const BALLAST = 'rgb(214 208 196 / 60%)';
 const SLEEPER = 'rgb(118 88 58)';
 const LOCO = '#2b3038';
-/** Per-owner colour strings, refreshed about once a second so the hot loop does not allocate. */
-const ownerRgb: string[] = [];
-const ownerRgbAt: number[] = [];
 const MAX_TRAINS = 40;
 
 /** Cheap deterministic hash of two cells to [0,1). */
@@ -192,7 +201,7 @@ function drawSupplyLines(ctx: CanvasRenderingContext2D, game: Game, me: number, 
   const zoom = Math.min(1.6, Math.max(0.8, Math.sqrt(kx) * 0.7));
   const sleeperStep = 6.5;
   // Building badges (see the buildings below) cover the ends of a line: track and trains run between them.
-  const trim = 0.75 * Math.max(20, Math.min(34, kx * 4));
+  const trim = badgeSize(kx) / 2 + 2;
   let trains = 0;
   ctx.save();
   ctx.lineCap = 'butt';
@@ -231,10 +240,6 @@ function drawSupplyLines(ctx: CanvasRenderingContext2D, game: Game, me: number, 
         const ny = ux * half;
         if (pass === 0) {
           any = true;
-          if (ownerRgbAt[b.owner] === undefined || now - ownerRgbAt[b.owner] > 1000) {
-            ownerRgb[b.owner] = rgb(b.owner);
-            ownerRgbAt[b.owner] = now;
-          }
           ctx.globalAlpha = st.alpha * dim;
           ctx.beginPath();
           ctx.moveTo(ax, ay);
@@ -274,7 +279,7 @@ function drawSupplyLines(ctx: CanvasRenderingContext2D, game: Game, me: number, 
         trains++;
         const ts = 3.2 * zoom;
         ctx.globalAlpha = dim;
-        const wagonColour = `rgb(${ownerRgb[b.owner]})`;
+        const wagonColour = `rgb(${rgb(b.owner)})`;
         ctx.strokeStyle = 'rgb(10 12 16 / 90%)';
         ctx.lineWidth = 0.9;
         const wagons = h < 0.5 ? 1 : 2;
@@ -310,11 +315,12 @@ function drawSupplyLines(ctx: CanvasRenderingContext2D, game: Game, me: number, 
   ctx.restore();
 }
 
-/** Below this many pixels per cell the map is seen from so far away that buildings shrink to dots. */
-const DOT_BELOW_CELL_PX = 1.6;
 /** Badges are drawn once, at this multiple of their size, and then only copied: sharp on dense screens, and fast. */
 const SPRITE_SCALE = 2;
-const badges = new Map<string, HTMLCanvasElement>();
+/** Below this size a badge is a plain disc: a symbol would only be a smudge. */
+const SYMBOL_FROM = 16;
+/** Per building type: owner, size and level packed into one number, so that no key string is built per badge. */
+let badges = new WeakMap<BuildingDefinition, Map<number, HTMLCanvasElement>>();
 
 /** Ring colours by level: the owner's colour, then bronze, silver, gold. */
 const LEVEL_RING = ['', '', '#c98a4b', '#d9dee6', '#ffd45e'];
@@ -322,59 +328,64 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 const hexOf = (rgbText: string) => `#${rgbText.split(' ').map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
 
 /**
- * A building's badge: its art on a dark plate inside a ring. The ring shows the level - the owner's
+ * A building's badge, `size` px across: its art on a dark plate inside a ring. The ring shows the level - the owner's
  * colour at level 1, bronze, silver and gold above, doubled and glowing at the top - and from level 2
  * a small shield carries the level in Roman numerals.
  */
-function badge(id: string, icon: string, color: string, size: number, level: number): HTMLCanvasElement {
-  const key = `${id}|${color}|${size}|${level}`;
-  let sprite = badges.get(key);
-  if (sprite) return sprite;
-  const art = buildingImage(id, hexOf(color));
-  const r = size * 0.72;
-  const pad = level >= MAX_LEVEL ? 6 : 3;
-  const side = Math.ceil((r + pad) * 2 * SPRITE_SCALE);
-  sprite = Object.assign(document.createElement('canvas'), { width: side, height: side });
+function badge(def: BuildingDefinition, owner: number, color: string, size: number, level: number): HTMLCanvasElement {
+  let cache = badges.get(def);
+  if (!cache) badges.set(def, (cache = new Map()));
+  const key = (owner * 100 + size) * 10 + level;
+  const known = cache.get(key);
+  if (known) return known;
+  const symbol = size >= SYMBOL_FROM;
+  const art = symbol ? buildingImage(def.id, hexOf(color)) : null;
+  // A small disc has no room for the second ring; its gold tells the level.
+  const top = symbol && level >= MAX_LEVEL;
+  const r = size / 2 - (top ? 3 : 1);
+  const side = Math.ceil((size + (top ? 8 : 4)) * SPRITE_SCALE);
+  const sprite = Object.assign(document.createElement('canvas'), { width: side, height: side });
   const c = sprite.getContext('2d')!;
   c.scale(SPRITE_SCALE, SPRITE_SCALE);
   const mid = side / (2 * SPRITE_SCALE);
   c.beginPath();
   c.arc(mid, mid, r, 0, Math.PI * 2);
   c.fillStyle = 'rgb(16 20 26 / 92%)';
-  if (level >= MAX_LEVEL) {
+  if (top) {
     c.shadowColor = '#ffd45e';
     c.shadowBlur = 6;
   }
   c.fill();
   c.shadowBlur = 0;
-  c.lineWidth = level > 1 ? 2.5 : 2;
+  c.lineWidth = !symbol ? 1.5 : level > 1 ? 2.5 : 2;
   c.strokeStyle = level > 1 ? LEVEL_RING[level] : `rgb(${color})`;
   c.stroke();
-  if (level >= MAX_LEVEL) {
+  if (top) {
     c.beginPath();
     c.arc(mid, mid, r + 2.5, 0, Math.PI * 2);
     c.lineWidth = 1.2;
     c.stroke();
   }
   if (art) c.drawImage(art, mid - r * 0.72, mid - r * 0.72, r * 1.44, r * 1.44);
-  else {
+  else if (symbol) {
     c.fillStyle = '#fff';
-    c.font = `${size}px Barlow, sans-serif`;
+    c.font = `${Math.round(size * 0.6)}px Barlow, sans-serif`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(icon, mid, mid + 1);
+    c.fillText(def.icon, mid, mid + 1);
   }
-  if (level > 1) {
+  if (level > 1 && symbol) {
     // The level shield, bottom right.
-    const sx = mid + r * 0.62;
-    const sy = mid + r * 0.62;
+    c.translate(mid + r * 0.62, mid + r * 0.62);
+    const k = Math.min(1, size / 28);
+    c.scale(k, k);
     const sw = 5 + 2.6 * ROMAN[level].length;
     c.beginPath();
-    c.moveTo(sx - sw / 2, sy - 5);
-    c.lineTo(sx + sw / 2, sy - 5);
-    c.lineTo(sx + sw / 2, sy + 2);
-    c.lineTo(sx, sy + 5.5);
-    c.lineTo(sx - sw / 2, sy + 2);
+    c.moveTo(-sw / 2, -5);
+    c.lineTo(sw / 2, -5);
+    c.lineTo(sw / 2, 2);
+    c.lineTo(0, 5.5);
+    c.lineTo(-sw / 2, 2);
     c.closePath();
     c.fillStyle = LEVEL_RING[level];
     c.fill();
@@ -385,18 +396,22 @@ function badge(id: string, icon: string, color: string, size: number, level: num
     c.font = '700 6.5px Barlow, sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(ROMAN[level], sx, sy - 0.8);
+    c.fillText(ROMAN[level], 0, -0.8);
   }
   // Only a finished picture is kept; until the art has loaded, the badge is drawn afresh.
-  if (art) badges.set(key, sprite);
+  if (art || !symbol || !hasBuildingArt(def.id)) cache.set(key, sprite);
   return sprite;
 }
 
-/** Front cells of one attack drawn at most; longer fronts are thinned out. */
+/** Front cells of one attack looked at to find its middle; longer fronts are thinned out. */
 const FRONT_SAMPLES = 500;
+const centres = new WeakMap<Attack, { tick: number; centre: number }>();
 
-/** The cells an attack is about to take (thinned out), and the cell at their centre (-1 if there are none). */
-export function frontOf(game: Game, atk: Attack): { cells: number[]; centre: number } {
+/** The cell at the middle of an attack's front, -1 if there is none. Found at most once per tick. */
+export function frontOf(game: Game, atk: Attack): { centre: number } {
+  const known = centres.get(atk);
+  if (known?.tick === game.tick) return known;
+  const w = game.width;
   const stride = Math.max(1, Math.ceil(atk.pending / FRONT_SAMPLES));
   const cells: number[] = [];
   let sx = 0;
@@ -406,58 +421,55 @@ export function frontOf(game: Game, atk: Attack): { cells: number[]; centre: num
     for (const cell of bucket) {
       if (i++ % stride || game.owner[cell] !== atk.target) continue;
       cells.push(cell);
-      sx += cell % game.width;
-      sy += Math.floor(cell / game.width);
+      sx += cell % w;
+      sy += Math.floor(cell / w);
     }
   }
-  if (cells.length === 0) return { cells, centre: -1 };
   // The front cell nearest to the mean: a point that really is on the front.
   const mx = sx / cells.length;
   const my = sy / cells.length;
-  let centre = cells[0];
+  let centre = -1;
   let best = Infinity;
   for (const cell of cells) {
-    const d = ((cell % game.width) - mx) ** 2 + (Math.floor(cell / game.width) - my) ** 2;
+    const d = ((cell % w) - mx) ** 2 + (Math.floor(cell / w) - my) ** 2;
     if (d < best) {
       best = d;
       centre = cell;
     }
   }
-  return { cells, centre };
+  const found = { tick: game.tick, centre };
+  centres.set(atk, found);
+  return found;
 }
 
-/** The highlighted nation as a picture of the grid, one pixel per cell; repainted about once a second. */
-let nationCanvas: HTMLCanvasElement | null = null;
-let nationPixels: ImageData | null = null;
-let nationKey = '';
-let nationGame: Game | null = null;
-function nationMask(game: Game, id: number): HTMLCanvasElement {
-  const { width: w, height: h, owner } = game;
-  const canvas = (nationCanvas ??= document.createElement('canvas'));
-  const key = `${id}:${Math.floor(game.tick / 10)}`;
-  if (key === nationKey && game === nationGame) return canvas;
-  nationKey = key;
-  nationGame = game;
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
-    nationPixels = null;
-  }
-  const g = canvas.getContext('2d')!;
-  nationPixels ??= g.createImageData(w, h);
-  const px = new Uint32Array(nationPixels.data.buffer);
-  for (let c = 0; c < px.length; c++) {
-    if (owner[c] !== id) {
-      px[c] = 0;
-      continue;
-    }
-    const x = c % w;
-    const edge = x === 0 || x === w - 1 || owner[c - 1] !== id || owner[c + 1] !== id || owner[c - w] !== id || owner[c + w] !== id;
-    // Little-endian ABGR: a solid red outline around a light red field.
-    px[c] = edge ? 0xff3c50ff : 0x663c50ff;
-  }
-  g.putImageData(nationPixels, 0, 0);
-  return canvas;
+/** The forces at a front, as a small dark pill: attackers, an arrow, defenders. */
+function drawPill(ctx: CanvasRenderingContext2D, x: number, y: number, attack: string, defence: string, color: string): void {
+  ctx.font = '600 13px Barlow, sans-serif';
+  const left = ctx.measureText(attack).width;
+  const width = left + ctx.measureText(defence).width + 38;
+  const start = x - width / 2;
+  ctx.beginPath();
+  ctx.roundRect(start, y - 10, width, 20, 10);
+  ctx.fillStyle = 'rgb(11 15 21 / 92%)';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = color;
+  ctx.fillText(attack, start + 9, y + 1);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(defence, start + left + 29, y + 1);
+  ctx.textAlign = 'center';
+  const a = start + left + 13;
+  ctx.beginPath();
+  ctx.moveTo(a, y);
+  ctx.lineTo(a + 12, y);
+  ctx.moveTo(a + 8, y - 4);
+  ctx.lineTo(a + 12, y);
+  ctx.lineTo(a + 8, y + 4);
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
 }
 
 /** The last cell a unit's straight flight is drawn from, towards where it is now: a streak `length` pixels long at most. */
@@ -469,9 +481,11 @@ function tailOf(from: { x: number; y: number }, to: { x: number; y: number }, le
 }
 
 /** A MIRV carrier: a long smoke trail back towards the silo, a flickering flame and the big missile itself. */
-function drawCarrier(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null, from: { x: number; y: number }, p: { x: number; y: number }, ahead: { x: number; y: number }, now: number): void {
+function drawCarrier(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null, from: { x: number; y: number }, p: { x: number; y: number }, ahead: { x: number; y: number }, now: number, size: number): void {
   const heading = Math.atan2(ahead.y - p.y, ahead.x - p.x);
-  const tail = tailOf(from, p, 280);
+  // Everything is designed for a 72 px missile and shrunk with it.
+  const s = size / 72;
+  const tail = tailOf(from, p, 360 * s);
   const smoke = ctx.createLinearGradient(tail.x, tail.y, p.x, p.y);
   smoke.addColorStop(0, 'rgb(110 118 130 / 0%)');
   smoke.addColorStop(1, 'rgb(120 128 140 / 80%)');
@@ -481,23 +495,24 @@ function drawCarrier(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null
   ctx.beginPath();
   ctx.moveTo(tail.x, tail.y);
   ctx.lineTo(p.x, p.y);
-  ctx.lineWidth = 9;
+  ctx.lineWidth = 9 * s;
   ctx.stroke();
   ctx.strokeStyle = 'rgb(240 243 246 / 55%)';
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = Math.max(0.8, 2.5 * s);
   ctx.stroke();
   // Puffs that swell and thin out the older they are; they stand still while the missile moves on.
   const length = Math.hypot(p.x - tail.x, p.y - tail.y);
   const travelled = Math.hypot(p.x - from.x, p.y - from.y);
-  for (let d = 26 + (travelled % 18); d < length; d += 18) {
+  for (let d = 26 * s + (travelled % (18 * s)); d < length; d += 18 * s) {
     const k = d / length;
     ctx.fillStyle = `rgb(150 157 168 / ${0.6 * (1 - k)})`;
     ctx.beginPath();
-    ctx.arc(p.x + ((tail.x - p.x) * d) / length, p.y + ((tail.y - p.y) * d) / length, 4 + 8 * k, 0, Math.PI * 2);
+    ctx.arc(p.x + ((tail.x - p.x) * d) / length, p.y + ((tail.y - p.y) * d) / length, (4 + 8 * k) * s, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.translate(p.x, p.y);
   ctx.rotate(heading);
+  ctx.scale(s, s);
   const flame = 18 + 6 * Math.sin(now / 40) + 3 * Math.sin(now / 17);
   for (const [color, size] of [['rgb(255 122 40 / 90%)', 1], ['rgb(255 236 170)', 0.55]] as const) {
     ctx.fillStyle = color;
@@ -511,10 +526,10 @@ function drawCarrier(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null
   ctx.restore();
 }
 
-/** One warhead on re-entry: a thin bright streak and a glowing head. Plain strokes, so two dozen cost next to nothing. */
+/** One warhead on re-entry: a short thin streak. Two plain strokes, so 160 cost next to nothing. */
 function drawWarhead(ctx: CanvasRenderingContext2D, from: { x: number; y: number }, p: { x: number; y: number }): void {
   ctx.lineCap = 'round';
-  for (const [length, width, color] of [[70, 4, 'rgb(255 120 40 / 25%)'], [44, 2.2, 'rgb(255 180 90 / 70%)'], [18, 1.6, 'rgb(255 244 214)']] as const) {
+  for (const [length, width, color] of [[18, 2.5, 'rgb(255 130 40 / 55%)'], [6, 1.5, 'rgb(255 244 214)']] as const) {
     const tail = tailOf(from, p, length);
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
@@ -523,13 +538,10 @@ function drawWarhead(ctx: CanvasRenderingContext2D, from: { x: number; y: number
     ctx.lineTo(p.x, p.y);
     ctx.stroke();
   }
-  for (const [radius, color] of [[6.5, 'rgb(255 90 30 / 40%)'], [3.4, 'rgb(255 178 70)'], [1.6, '#fff']] as const) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
 }
+
+/** A unit's blast: its own if it has one, else its type's. */
+const blastOf = (u: Unit) => (u as { blast?: { radius: number } }).blast ?? u.def.blast;
 
 /** Land masses smaller than this get a ring when a cell is too small to see them. */
 const SMALL_ISLAND = 12;
@@ -538,16 +550,22 @@ interface Isle {
   x: number;
   y: number;
   cell: number;
+  /** The coast it follows (see core/islands), -1 for a remote one. */
+  anchor: number;
   radius: number;
 }
 /** The small islands of a game, found once from the static terrain. */
 const isles = new WeakMap<Game, Isle[]>();
-let strokeGame: Game | null = null;
+/** Per owner id the fill ("r g b") and border colour, and the isle rings' colour; emptied for a new game. */
+let coloursOf: Game | null = null;
+const fills: string[] = [];
+const borders: string[] = [];
 const ownerStroke: string[] = [];
 const FREE_STROKE = 'rgb(255 255 255 / 40%)';
 function islesOf(game: Game): Isle[] {
   let list = isles.get(game);
   if (!list) {
+    const anchors = new Map(game.islands.islets.flatMap((i) => i.cells.map((c) => [c, i.anchor] as const)));
     list = landMasses(game.terrain, game.width, game.height)
       .filter((m) => m.length < SMALL_ISLAND)
       .map((m) => {
@@ -557,7 +575,7 @@ function islesOf(game: Game): Isle[] {
           sx += c % game.width;
           sy += Math.floor(c / game.width);
         }
-        return { x: sx / m.length, y: sy / m.length, cell: m[0], radius: Math.sqrt(m.length) / 2 };
+        return { x: sx / m.length, y: sy / m.length, cell: m[0], anchor: anchors.get(m[0]) ?? -1, radius: Math.sqrt(m.length) / 2 };
       });
     isles.set(game, list);
   }
@@ -566,15 +584,16 @@ function islesOf(game: Game): Isle[] {
 
 /**
  * Draws everything that moves or stands on the map: building icons, ships,
- * aircraft and missiles with the route ahead of them, contested fronts,
- * danger zones, explosions and interceptions, the rally point, the selected
- * cell and the build preview. Call after `drawLabels`, which clears the
- * canvas and sets its scale.
+ * aircraft and missiles with the route ahead of them, danger zones,
+ * explosions and interceptions and the rally point. Call after `clearLabels`
+ * and before `drawLabels`, so that names lie on top of it; then call what it
+ * returns, which draws what stays above the names: the forces at the player's
+ * fronts, warnings, the tutorial's hint, the selected cell and the build preview.
  */
-export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, game: Game, proj: GridProjection, view: View, now: number): void {
+export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, game: Game, proj: GridProjection, view: View, now: number): () => void {
   const { me, selected, ghost } = view;
   const w = game.width;
-  const { clientWidth, clientHeight } = ctx.canvas;
+  const { w: clientWidth, h: clientHeight } = sizeOf(ctx.canvas);
   // The grid is linear in Web Mercator and the map is never rotated or tilted, so two projected
   // corners give every other position by plain arithmetic - hundreds of times per frame.
   const corner = map.project(proj.lngLat(0, 0));
@@ -585,7 +604,12 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
   const ofCell = (cell: number) => at(cell % w, Math.floor(cell / w));
   const visible = (p: { x: number; y: number }, margin = 40) => p.x > -margin && p.y > -margin && p.x < clientWidth + margin && p.y < clientHeight + margin;
   const cellPx = kx;
-  const rgb = (id: number) => factionColor(game.factions[id]).join(' ');
+  if (coloursOf !== game) {
+    coloursOf = game;
+    fills.length = borders.length = ownerStroke.length = 0;
+    badges = new WeakMap();
+  }
+  const rgb = (id: number) => (fills[id] ??= factionColor(game.factions[id]).join(' '));
   const pulse = 0.5 + 0.5 * Math.sin(now / 160);
   const ring = (p: { x: number; y: number }, r: number) => {
     ctx.beginPath();
@@ -599,19 +623,22 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     ctx.fillStyle = color;
     ctx.fillText(text, x, y);
   };
+  /** Warnings about what is coming at the player, drawn above the names. */
+  const warnings: [text: string, x: number, y: number][] = [];
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
 
   // Islands under a dozen cells vanish when zoomed out: a ring keeps them findable (owner's colour, faint white if free).
+  // Not those that simply go with the coast next to them.
   if (cellPx < RING_BELOW_CELL_PX && !game.provinces) {
-    if (strokeGame !== game) {
-      strokeGame = game;
-      ownerStroke.length = 0;
-    }
     ctx.lineWidth = 1.5;
     for (const isle of islesOf(game)) {
       const px = corner.x + (isle.x + 0.5) * kx;
       const py = corner.y + (isle.y + 0.5) * ky;
       if (px < -20 || py < -20 || px > clientWidth + 20 || py > clientHeight + 20) continue;
       const o = game.owner[isle.cell];
+      if (isle.anchor >= 0 && (o === NEUTRAL || o === game.owner[isle.anchor])) continue;
       ctx.strokeStyle = o === NEUTRAL ? FREE_STROKE : (ownerStroke[o] ??= `rgb(${rgb(o)} / 95%)`);
       ctx.beginPath();
       ctx.arc(px, py, Math.max(4, isle.radius * cellPx + 3), 0, Math.PI * 2);
@@ -619,59 +646,26 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     }
   }
 
-  // Contested fronts the player is part of: the cells about to fall glow, with the forces at their centre.
-  if (me >= 0) {
-    for (const atk of game.attacks) {
-      if (atk.target === NEUTRAL || (atk.attacker !== me && atk.target !== me)) continue;
-      const front = frontOf(game, atk);
-      if (front.centre < 0) continue;
-      const size = Math.max(3, cellPx * 1.5);
-      ctx.beginPath();
-      for (const cell of front.cells) {
-        const p = ofCell(cell);
-        if (visible(p, 10)) ctx.rect(p.x - size / 2, p.y - size / 2, size, size);
-      }
-      ctx.save();
-      ctx.shadowColor = 'rgb(255 80 20)';
-      ctx.shadowBlur = 6 + 10 * pulse;
-      ctx.fillStyle = `rgb(255 ${110 + Math.round(70 * pulse)} 30 / ${0.55 + 0.4 * pulse})`;
-      ctx.fill();
-      ctx.restore();
-      const p = ofCell(front.centre);
-      if (visible(p)) caption(`${formatTroops(atk.troops)} vs ${formatTroops(game.factions[atk.target].troops)}`, p.x, p.y - 14, atk.target === me ? '#ffb199' : '#ffe0a3', 13);
-    }
-  }
-
-  if (ghost?.nation !== undefined) {
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = 0.75 + 0.25 * pulse;
-    ctx.drawImage(nationMask(game, ghost.nation), corner.x, corner.y, w * kx, game.height * ky);
-    ctx.restore();
-    // A circle round the whole nation, big enough that a tiny one is not lost under the cursor.
-    const f = game.factions[ghost.nation];
-    ring(at((f.minX + f.maxX) / 2, (f.minY + f.maxY) / 2), Math.max(34, (Math.hypot((f.maxX - f.minX) * kx, (f.maxY - f.minY) * ky) / 2) + 8));
-    ctx.setLineDash([8, 6]);
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = 'rgb(255 80 60)';
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  // Where a bomb or missile will come down: a blinking danger zone from the moment it is under way.
+  // Where a bomb or missile will come down: a blinking danger zone from the moment it is under way. Warheads come
+  // by the hundred: a thin mark each, all in one path.
+  ctx.beginPath();
   for (const u of game.units) {
-    if (!u.def.blast || u.path) continue;
+    const blast = u.def.id === 'Warhead' && !u.path ? blastOf(u) : undefined;
+    if (!blast) continue;
     const p = ofCell(u.to);
-    // Two dozen warheads: a small mark each, not two dozen blinking zones.
-    if (u.def.id === 'Warhead') {
-      if (!visible(p)) continue;
-      ring(p, Math.max(3, u.def.blast.radius * cellPx));
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = `rgb(255 80 60 / ${0.35 + 0.35 * pulse})`;
-      ctx.stroke();
-      continue;
-    }
-    const r = Math.max(8, u.def.blast.radius * cellPx);
+    const r = Math.max(3, blast.radius * cellPx);
+    if (!visible(p, r)) continue;
+    ctx.moveTo(p.x + r, p.y);
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  }
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = `rgb(255 80 60 / ${0.3 + 0.3 * pulse})`;
+  ctx.stroke();
+  for (const u of game.units) {
+    const blast = u.path || u.def.id === 'Warhead' ? undefined : blastOf(u);
+    if (!blast) continue;
+    const p = ofCell(u.to);
+    const r = Math.max(8, blast.radius * cellPx);
     if (!visible(p, r)) continue;
     ring(p, r);
     ctx.fillStyle = `rgb(255 30 30 / ${0.1 + 0.25 * pulse})`;
@@ -707,9 +701,6 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ctx.fill();
     }
   }
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
   // Supply lines: each factory to the buildings it serves, flowing from the factory.
   if (cellPx >= DOT_BELOW_CELL_PX && view.supply !== 'off') {
     const focusCell = view.selected >= 0 ? view.selected : (view.hover ?? -1);
@@ -717,51 +708,47 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
   }
 
   // Buildings: a badge in the owner's colour - or, seen from far away where badges would only
-  // pile up, a dot.
-  if (cellPx < DOT_BELOW_CELL_PX) {
-    for (const b of game.buildings) {
-      const p = ofCell(b.cell);
-      if (!visible(p, 4)) continue;
-      ctx.fillStyle = 'rgb(16 20 26)';
-      ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
-      ctx.fillStyle = `rgb(${rgb(b.owner)})`;
-      ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+  // pile up, a dot in their border colour.
+  const size = badgeSize(cellPx);
+  for (const b of game.buildings) {
+    const x = corner.x + ((b.cell % w) + 0.5) * kx;
+    const y = corner.y + (Math.floor(b.cell / w) + 0.5) * ky;
+    if (x < -40 || y < -40 || x > clientWidth + 40 || y > clientHeight + 40) continue;
+    if (!size) {
+      // Silos and air defence a little larger: they decide where a strike is worth it.
+      const dot = b.def.intercept || b.def.id === 'MissileSilo' ? 5 : 3;
+      ctx.fillStyle = borders[b.owner] ??= `rgb(${borderColor(game.factions[b.owner]).join(' ')})`;
+      ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot);
+      continue;
     }
-  } else {
-    // Fewer, bigger sites: a badge covers about four cells (the spacing between buildings).
-    const size = Math.round(Math.max(20, Math.min(34, cellPx * 4)));
-    for (const b of game.buildings) {
-      const p = ofCell(b.cell);
-      if (!visible(p)) continue;
-      const sprite = badge(b.def.id, b.def.icon, rgb(b.owner), size, b.level);
-      ctx.drawImage(sprite, p.x - sprite.width / (2 * SPRITE_SCALE), p.y - sprite.height / (2 * SPRITE_SCALE), sprite.width / SPRITE_SCALE, sprite.height / SPRITE_SCALE);
-      const half = sprite.width / (2 * SPRITE_SCALE);
-      // Still being set up (a SAM battery): an arc that closes as it gets ready.
-      if (b.def.arming && b.armedAt > game.tick) {
-        const left = (b.armedAt - game.tick) / b.def.arming;
-        {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, half + 2, -Math.PI / 2, -Math.PI / 2 + (1 - left) * Math.PI * 2);
-          ctx.lineWidth = 3;
-          ctx.strokeStyle = '#7db4ff';
-          ctx.stroke();
-          if (b.owner === me) caption(`aktiv in ${Math.ceil((b.armedAt - game.tick) / 10)} s`, p.x, p.y - half - 8, '#7db4ff', 10);
-        }
-      }
-      // A magazine: shots ready, out of how many.
-      if (b.def.magazine && b.owner === me) caption(b.charges > 0 ? `${'▮'.repeat(b.charges)}${'▯'.repeat(b.level - b.charges)}` : `lädt ${Math.ceil((b.readyAt - game.tick) / 10)} s`, p.x, p.y - half - 8, b.charges > 0 ? '#ffd45e' : '#ff8a7a', 10);
-      // A factory's reach, for the player's own.
-      if (b.def.supply && b.owner === me && cellPx >= 3) {
-        ring(p, supplyRadius(b) * cellPx);
-        ctx.setLineDash([2, 6]);
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = 'rgb(255 212 94 / 35%)';
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      // A city that has merged with a real one carries its name.
-      if (b.city && cellPx >= 3) caption(`${b.city.name} (${CITY_TIERS[b.city.tier].label})`, p.x, p.y + size + 4, '#fff', 11);
+    const p = { x, y };
+    const sprite = badge(b.def, b.owner, rgb(b.owner), size, b.level);
+    const side = sprite.width / SPRITE_SCALE;
+    ctx.drawImage(sprite, x - side / 2, y - side / 2, side, side);
+    const half = size / 2;
+    // Still being set up (a SAM battery): an arc that closes as it gets ready.
+    if (b.def.arming && b.armedAt > game.tick) {
+      const left = (b.armedAt - game.tick) / b.def.arming;
+      ctx.beginPath();
+      ctx.arc(x, y, half + 2, -Math.PI / 2, -Math.PI / 2 + (1 - left) * Math.PI * 2);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#7db4ff';
+      ctx.stroke();
+      if (b.owner === me) caption(`aktiv in ${Math.ceil((b.armedAt - game.tick) / 10)} s`, x, y - half - 8, '#7db4ff', 10);
     }
+    // A magazine: shots ready, out of how many.
+    if (b.def.magazine && b.owner === me) caption(b.charges > 0 ? `${'▮'.repeat(b.charges)}${'▯'.repeat(b.level - b.charges)}` : `lädt ${Math.ceil((b.readyAt - game.tick) / 10)} s`, x, y - half - 8, b.charges > 0 ? '#ffd45e' : '#ff8a7a', 10);
+    // A factory's reach, for the player's own.
+    if (b.def.supply && b.owner === me && cellPx >= 3) {
+      ring(p, supplyRadius(b) * cellPx);
+      ctx.setLineDash([2, 6]);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgb(255 212 94 / 35%)';
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // A city that has merged with a real one carries its name.
+    if (b.city && cellPx >= 3 && !underName(x, y + half + 10, 60, 8)) caption(`${b.city.name} (${CITY_TIERS[b.city.tier].label})`, x, y + half + 10, '#fff', 11);
   }
 
   // Real cities still free, while the player is placing a city.
@@ -824,6 +811,8 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
   const alpha = Math.min(1, Math.max(0, view.alpha ?? 1));
   /** Where warheads have just separated from their carrier: one flash for all of them. */
   let flashFrom = -1;
+  /** The whole map in view: ships are marks, without ranks and without the numbers of others. */
+  const afar = cellPx < DOT_BELOW_CELL_PX;
   for (const u of game.units) {
     const g = glide(game, u, alpha);
     const p = at(g.x, g.y);
@@ -834,14 +823,15 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       const from = ofCell(u.from);
       drawWarhead(ctx, from, p);
       const age = (u.progress + alpha) / 9;
+      const k = carrierSize(cellPx) / 30;
       if (age < 1 && u.from !== flashFrom) {
         flashFrom = u.from;
         ctx.fillStyle = `rgb(255 250 225 / ${0.9 * (1 - age)})`;
-        ring(from, 8 + 34 * age);
+        ring(from, (8 + 34 * age) * k);
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.strokeStyle = `rgb(255 190 90 / ${1 - age})`;
-        ring(from, 14 + 60 * age);
+        ring(from, (14 + 60 * age) * k);
         ctx.stroke();
       }
       continue;
@@ -908,8 +898,9 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ctx.stroke();
     }
     if (u.def.mirv) {
-      drawCarrier(ctx, unitImage(u.def.id, hexOf(color)), ofCell(u.from), p, ahead, now);
-      if (incoming) caption(`MIRV · ${Math.ceil(etaTicks(u) / 10)} s`, p.x, p.y - 30, '#ff8a7a', 13);
+      const long = carrierSize(cellPx);
+      drawCarrier(ctx, unitImage(u.def.id, hexOf(color)), ofCell(u.from), p, ahead, now, long);
+      if (incoming) warnings.push([`MIRV · ${Math.ceil(etaTicks(u) / 10)} s`, p.x, p.y - long / 2 - 16]);
       continue;
     }
     ctx.save();
@@ -918,12 +909,14 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     // Trade ships are small; a warship grows with every level it has earned.
     const scale = quiet ? 0.65 : 1 + (u.level - 1) * 0.22;
     ctx.scale(scale, scale);
-    if (u.level > 1) {
+    if (u.level > 1 && !afar) {
       ctx.shadowColor = u.level >= 4 ? '#ffd45e' : '#fff';
       ctx.shadowBlur = 4 + 3 * u.level;
     }
     const art = unitImage(u.def.id, hexOf(color));
-    if (art) ctx.drawImage(art, -22, -22, 44, 44);
+    // Missiles are small things in flight; ships and aircraft keep their size.
+    const half = u.def.domain === 'missile' ? Math.max(11, Math.min(18, cellPx * 3)) : craftSize(cellPx) / 2;
+    if (art) ctx.drawImage(art, -half, -half, half * 2, half * 2);
     else {
       const shape = SHAPES[u.def.domain];
       ctx.beginPath();
@@ -949,10 +942,11 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       }
     }
     const lift = hurt ? 6 : 0;
-    if (u.level > 1) caption('^'.repeat(u.level - 1), p.x, p.y - 12 - u.level * 2 - lift, u.level >= 4 ? '#ffd45e' : '#fff', 12);
+    if (u.level > 1 && !afar) caption('^'.repeat(u.level - 1), p.x, p.y - 12 - u.level * 2 - lift, u.level >= 4 ? '#ffd45e' : '#fff', 12);
     // Troops on board, and for anything coming at the player the time left.
-    const label = [u.troops > 0 ? `${formatTroops(u.troops)} Mann` : '', incoming ? `${Math.ceil(etaTicks(u) / 10)} s` : ''].filter(Boolean).join(' · ');
-    if (label) caption(label, p.x, p.y - 20 - lift, incoming ? '#ff8a7a' : '#fff', incoming ? 13 : 11);
+    const label = [u.troops > 0 && (!afar || u.owner === me || incoming) ? `${formatTroops(u.troops)} Mann` : '', incoming ? `${Math.ceil(etaTicks(u) / 10)} s` : ''].filter(Boolean).join(' · ');
+    if (incoming && label) warnings.push([label, p.x, p.y - 20 - lift]);
+    else if (label) caption(label, p.x, p.y - 20 - lift, '#fff', 11);
   }
   if (tracks.size > game.units.length) for (const [id, t] of tracks) if (t.seen !== trackFrame) tracks.delete(id);
 
@@ -962,7 +956,8 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     const p = ofCell(e.cell);
     // Hundreds of tribes fall in a game: only the player's own conquests flash.
     if (age > 1 || !visible(p, 100) || (e.type === 'conquest' && e.owner !== me)) continue;
-    const r = Math.max(14, e.radius * cellPx) * (0.35 + 0.65 * age);
+    // Impacts scale with what they hit, so that a country under 160 warheads does not turn into one white sheet.
+    const r = Math.max(e.type === 'explosion' ? 7 : 14, e.radius * cellPx) * (0.35 + 0.65 * age);
     const color = EFFECT_COLOR[e.type];
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
@@ -989,13 +984,23 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
 
   // Shell trails, sinking ships and loot (see addShot / addSink / addGold).
   for (const f of fx) {
-    if (!f.kind) continue;
+    if (!f.kind || now < f.t) continue; // a ping may still be waiting for the camera
     const age = Math.max(0, now - f.t);
     if (age > LIFE_MS[f.kind]) {
       f.kind = 0;
       continue;
     }
-    if (f.kind === 1) {
+    if (f.kind === 4) {
+      const p = ofCell(f.a);
+      const k = stillness.matches ? 0.4 : (age / 500) % 1;
+      const r = Math.max(14, (Math.sqrt(f.b) / 2) * cellPx + 8);
+      for (const [width, color] of [[5, `rgb(11 15 21 / ${0.7 * (1 - k)})`], [2.5, `rgb(255 212 94 / ${1 - k})`]] as const) {
+        ring(p, r + 22 * k);
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+    } else if (f.kind === 1) {
       const a = ofCell(f.a);
       const b = ofCell(f.b);
       if (!visible(a, 300) && !visible(b, 300)) continue;
@@ -1054,6 +1059,24 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ctx.restore();
     }
   }
+
+  return () => {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  // The forces at the fronts the player is part of. Two at the same spot, attack and counter-attack, stand one below the other.
+  const pills: { x: number; y: number }[] = [];
+  for (const atk of me >= 0 ? game.attacks : []) {
+    if (atk.target === NEUTRAL || (atk.attacker !== me && atk.target !== me)) continue;
+    const { centre } = frontOf(game, atk);
+    if (centre < 0) continue;
+    const p = ofCell(centre);
+    if (!visible(p)) continue;
+    let y = p.y - 16;
+    for (const q of pills) if (Math.abs(q.x - p.x) < 100 && Math.abs(q.y - y) < 23) y = q.y + 23;
+    pills.push({ x: p.x, y });
+    drawPill(ctx, p.x, y, formatTroops(atk.troops), formatTroops(game.factions[atk.target].troops), atk.target === me ? '#ffb199' : '#ffe0a3');
+  }
+  for (const [text, x, y] of warnings) caption(text, x, y, '#ff8a7a', 13);
 
   if (view.hint) {
     const p = ofCell(view.hint.cell);
@@ -1141,15 +1164,30 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       // The caption sits on the ring, or at the top of the screen if the ring leaves it.
       caption(label, p.x, Math.max(14, p.y - r - 9), `rgb(${tone})`, 11);
     }
-    ring(p, 15);
-    ctx.fillStyle = `rgb(${tone} / 35%)`;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = `rgb(${tone})`;
-    ctx.stroke();
-    ctx.globalAlpha = 0.75;
-    caption(ghost.icon, p.x, p.y + 1, '#fff', 18);
-    ctx.globalAlpha = 1;
-    if (ghost.hint) caption(ghost.hint, p.x, p.y + 30, `rgb(${tone})`, 13);
+    if (!ghost.bare) {
+      ring(p, 15);
+      ctx.fillStyle = `rgb(${tone} / 35%)`;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgb(${tone})`;
+      ctx.stroke();
+      ctx.globalAlpha = 0.75;
+      caption(ghost.icon, p.x, p.y + 1, '#fff', 18);
+      ctx.globalAlpha = 1;
+    }
+    if (ghost.hint && ghost.bare) {
+      // Over a whole nation, where its name and the forces at the front stand too: on a ground of its own.
+      ctx.font = '600 13px Barlow, sans-serif';
+      const width = ctx.measureText(ghost.hint).width + 20;
+      ctx.beginPath();
+      ctx.roundRect(p.x - width / 2, p.y - 47, width, 24, 12);
+      ctx.fillStyle = 'rgb(11 15 21 / 92%)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = ctx.fillStyle = `rgb(${tone})`;
+      ctx.stroke();
+      ctx.fillText(ghost.hint, p.x, p.y - 34);
+    } else if (ghost.hint) caption(ghost.hint, p.x, p.y + 30, `rgb(${tone})`, 13);
   }
+  };
 }

@@ -3,6 +3,7 @@ import type { Game } from '../core/game';
 import type { Province } from '../core/provinces';
 import type { GridProjection } from '../core/maps/projection';
 import { stillness } from './overlay';
+import { sizeOf } from './labels';
 import { pieceFor, pieceSprite } from './pieces';
 import { factionColor } from './territory';
 
@@ -166,7 +167,7 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
   const mode = game.rules.mode;
   if (mode !== 'capitals' && !game.provinces) return;
   const w = game.width;
-  const { clientWidth, clientHeight } = ctx.canvas;
+  const { w: clientWidth, h: clientHeight } = sizeOf(ctx.canvas);
   const corner = map.project(proj.lngLat(0, 0));
   const far = map.project(proj.lngLat(w, game.height));
   const kx = (far.x - corner.x) / w;

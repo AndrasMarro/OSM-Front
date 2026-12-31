@@ -15,6 +15,9 @@ void main() {
  * (equal colours pool their weight), the winner is drawn and anti-aliased against the runner-up. That rounds the
  * stair steps of the grid. Where two different owners meet, a thin darker line is drawn on both sides.
  *
+ * Where an attack runs between the two owners (`u_war`), a bright front line replaces the dark one. The land of the
+ * faction `u_aim` is hatched in red.
+ *
  * A cell that changed hands votes with its old and its new colour, shifting from one to the other over `u_glide`, so
  * the boundary glides through it instead of jumping. For `u_glow` ms the newly taken side also carries a warm light.
  */
@@ -33,19 +36,43 @@ uniform float u_glide;
 uniform float u_glow;
 uniform ivec2 u_size;
 uniform float u_opacity;
+uniform highp usampler2D u_war;
+uniform uint u_aim;
+uniform float u_dpr;
+uniform float u_run; // 0 = reduced motion: nothing moves
 in vec2 v_cell;
 out vec4 outColor;
 
-vec4 look(vec4 c, uint o, uint other, float px, float glow) {
-  float line = (o != 0u && o != other) ? 1.0 - smoothstep(1.0, 2.0, px) : 0.0;
+// dry: both sides of the boundary are land, so free land has a front there and the sea has none.
+vec4 look(vec4 c, uint o, uint other, float px, float glow, bool dry) {
+  uint war = o != other && dry ? texelFetch(u_war, ivec2(int(o), int(other)), 0).r : 0u;
+  float line = (o != 0u && o != other && war == 0u) ? 1.0 - smoothstep(1.0, 2.0, px) : 0.0;
   // The nation's own border colour when it has one (alpha 255 in the palette), else the fill darkened.
   vec4 pal = texelFetch(u_outline, ivec2(int(o & 255u), int(o >> 8)), 0);
   vec4 edge = pal.a > 0.5 ? vec4(pal.rgb, 1.0) : vec4(c.rgb * 0.45, 1.0);
   vec4 col = mix(c, edge, line);
   // Strongest where another owner begins, faint inside.
-  float front = o != other ? 1.0 - smoothstep(0.0, 5.0, px) : 0.0;
-  col.rgb = mix(col.rgb, vec3(1.0, 0.86, 0.55), glow * mix(0.18, 0.6, front));
-  return vec4(col.rgb * col.a, col.a);
+  float rim = o != other ? 1.0 - smoothstep(0.0, 5.0, px) : 0.0;
+  col.rgb = mix(col.rgb, vec3(1.0, 0.86, 0.55), glow * mix(0.18, 0.6, rim));
+  vec4 res = vec4(col.rgb * col.a, col.a);
+  if (u_aim != 0u && o == u_aim) {
+    float pulse = 0.5 + 0.5 * sin(u_now / 260.0) * u_run;
+    float hatch = step(0.6, fract((gl_FragCoord.x + gl_FragCoord.y) / (16.0 * u_dpr) - u_now / 1600.0 * u_run));
+    float a = 0.3 + 0.2 * pulse + 0.28 * hatch;
+    res = vec4(1.0, 0.13, 0.1, 1.0) * a + res * (1.0 - a);
+  }
+  if (war != 0u) {
+    float d = px / u_dpr; // CSS pixels from the boundary, on this side of it
+    bool mine = war > 1u;
+    float core = mine ? 1.0 - smoothstep(0.7, 1.6, d) : (1.0 - smoothstep(0.4, 1.2, d)) * 0.6;
+    float halo = mine ? (1.0 - smoothstep(0.5, 3.5, d)) * 0.35 : 0.0;
+    // A light running along the line: a slow wave across the screen.
+    float run = mine ? u_run * pow(0.5 + 0.5 * sin((gl_FragCoord.x * 0.8 + gl_FragCoord.y * 0.6) / (9.0 * u_dpr) - u_now / 180.0), 4.0) : 0.0;
+    vec3 tint = war == 2u ? vec3(1.0, 0.86, 0.5) : war == 3u ? vec3(1.0, 0.25, 0.2) : vec3(0.92, 0.9, 0.84);
+    float a = max(core, halo * (1.0 + run));
+    res = vec4(mix(tint, vec3(1.0, 0.98, 0.92), run * 0.75), 1.0) * a + res * (1.0 - a);
+  }
+  return res;
 }
 
 // Entries 0..3 are the four cells' current colours, 4..7 what they showed before.
@@ -85,7 +112,7 @@ void main() {
     if (a < 1.0 || age < u_glow) settled = false;
   }
   // Fast path: most fragments sit inside one flat, settled region.
-  if (settled && c[0] == c[1] && c[0] == c[2] && c[0] == c[3]) { outColor = look(c[0], o[0], o[0], 99.0, 0.0) * u_opacity; return; }
+  if (settled && c[0] == c[1] && c[0] == c[2] && c[0] == c[3]) { outColor = look(c[0], o[0], o[0], 99.0, 0.0, false) * u_opacity; return; }
   float s[8];
   for (int j = 0; j < 8; j++) {
     s[j] = 0.0;
@@ -98,7 +125,7 @@ void main() {
   int r = b;
   float rs = -1.0;
   for (int j = 0; j < 8; j++) if (v[j] > 0.0 && c[j] != c[b] && s[j] > rs) { rs = s[j]; r = j; }
-  if (r == b) { outColor = look(c[b], o[b], o[b], 99.0, glowOf(b)) * u_opacity; return; }
+  if (r == b) { outColor = look(c[b], o[b], o[b], 99.0, glowOf(b), false) * u_opacity; return; }
   float d = s[b] - rs;
   // d is bilinear in f (q: each cell's share for the winner minus that for the runner-up), so its slope is exact.
   float q[4];
@@ -106,7 +133,8 @@ void main() {
   vec2 g = vec2(mix(q[1] - q[0], q[3] - q[2], f.y), mix(q[2] - q[0], q[3] - q[1], f.x));
   float px = d / max(abs(dot(g, dx)) + abs(dot(g, dy)), 1e-6);
   float t = clamp(0.5 + px / 1.5, 0.0, 1.0);
-  outColor = mix(look(c[r], o[r], o[b], px, glowOf(r)), look(c[b], o[b], o[r], px, glowOf(b)), t) * u_opacity;
+  bool dry = c[r].a > 0.0 && c[b].a > 0.0;
+  outColor = mix(look(c[r], o[r], o[b], px, glowOf(r), dry), look(c[b], o[b], o[r], px, glowOf(b), dry), t) * u_opacity;
 }`;
 
 type Args = { defaultProjectionData?: { mainMatrix: ArrayLike<number> }; modelViewProjectionMatrix?: ArrayLike<number> };
@@ -135,6 +163,8 @@ export class TerritoryLayer implements CustomLayerInterface {
   private prevOwnerTex: WebGLTexture | null = null;
   private bornTex: WebGLTexture | null = null;
   private outlineSeen = -1;
+  private warTex: WebGLTexture | null = null;
+  private warSeen = -1;
   private owners: Uint16Array | null = null;
   private loc: Record<string, WebGLUniformLocation | null> = {};
   private origin: [number, number, number, number];
@@ -177,7 +207,7 @@ export class TerritoryLayer implements CustomLayerInterface {
       console.warn('territory shader failed, using raster fallback', e);
       return this.fail();
     }
-    for (const n of ['u_matrix', 'u_color', 'u_owner', 'u_outline', 'u_prevColor', 'u_prevOwner', 'u_born', 'u_size', 'u_opacity', 'u_now', 'u_glide', 'u_glow']) this.loc[n] = gl.getUniformLocation(this.program, n);
+    for (const n of ['u_matrix', 'u_color', 'u_owner', 'u_outline', 'u_prevColor', 'u_prevOwner', 'u_born', 'u_size', 'u_opacity', 'u_now', 'u_glide', 'u_glow', 'u_war', 'u_aim', 'u_dpr', 'u_run']) this.loc[n] = gl.getUniformLocation(this.program, n);
     const { w, h } = this;
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
@@ -203,7 +233,25 @@ export class TerritoryLayer implements CustomLayerInterface {
     this.prevOwnerTex = tex(gl.R16UI);
     this.bornTex = tex(gl.R32F);
     this.uploadOutline();
+    this.uploadWar();
     this.upload(0, 0, w, h);
+  }
+
+  /** The owner x owner table of running attacks. */
+  private uploadWar(): void {
+    const gl = this.gl!;
+    const p = this.painter;
+    this.warSeen = p.warVersion;
+    if (this.warTex) gl.deleteTexture(this.warTex);
+    this.warTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, this.warTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, p.warSize, p.warSize, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, p.war);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   /** The per-owner outline palette: 256 owners per row, one row per 256 ids. */
@@ -265,8 +313,9 @@ export class TerritoryLayer implements CustomLayerInterface {
     const dirty = this.painter.takeDirty();
     // The first paint brings the owner array: upload everything again.
     if (this.painter.owners !== this.owners) this.upload(0, 0, this.w, this.h);
-    else if (dirty) this.upload(dirty.x, dirty.y, dirty.w, dirty.h);
+    else for (const b of dirty ?? []) this.upload(b.x, b.y, b.w, b.h);
     if (this.painter.outlineVersion !== this.outlineSeen) this.uploadOutline();
+    if (this.painter.warVersion !== this.warSeen) this.uploadWar();
     const a = args as Args;
     const m = a.defaultProjectionData?.mainMatrix ?? a.modelViewProjectionMatrix ?? (args as ArrayLike<number>);
     const [ox, oy, sx, sy] = this.origin;
@@ -290,6 +339,12 @@ export class TerritoryLayer implements CustomLayerInterface {
     gl.uniform1f(this.loc.u_glow, this.painter.glowMs);
     gl.uniform2i(this.loc.u_size, this.w, this.h);
     gl.uniform1f(this.loc.u_opacity, this.opacity);
+    gl.uniform1i(this.loc.u_war, 6);
+    gl.uniform1ui(this.loc.u_aim, this.painter.aim);
+    gl.uniform1f(this.loc.u_dpr, window.devicePixelRatio || 1);
+    gl.uniform1f(this.loc.u_run, this.painter.glideMs ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, this.warTex);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.colorTex);
     gl.activeTexture(gl.TEXTURE1);
@@ -321,6 +376,7 @@ export class TerritoryLayer implements CustomLayerInterface {
     if (this.colorTex) g.deleteTexture(this.colorTex);
     if (this.ownerTex) g.deleteTexture(this.ownerTex);
     if (this.outlineTex) g.deleteTexture(this.outlineTex);
+    if (this.warTex) g.deleteTexture(this.warTex);
     if (this.prevColorTex) g.deleteTexture(this.prevColorTex);
     if (this.prevOwnerTex) g.deleteTexture(this.prevOwnerTex);
     if (this.bornTex) g.deleteTexture(this.bornTex);

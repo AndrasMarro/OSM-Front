@@ -32,6 +32,37 @@ export const regionColor = (region: number): RGB => hsl((region * 137.508 + 35) 
 const PARCHMENT: RGB = [240, 226, 194];
 const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
+/** A faction's border colour, as the map draws it. */
+export function borderColor(f: Faction): RGB {
+  if (f.nation) return hex(f.nation.secondary);
+  if (f.type === 'HUMAN_NATION') return [255, 255, 255];
+  const [r, g, b] = factionColor(f);
+  return [r * 0.4, g * 0.4, b * 0.4];
+}
+
+/**
+ * Which pairs of owners have an attack running between them, as an n x n table (symmetric):
+ * 0 none, 1 between others, 2 `me` attacks, 3 `me` is attacked. The higher value wins.
+ */
+export function warTable(n: number, attacks: readonly { attacker: number; target: number }[], me: number): Uint8Array {
+  const war = new Uint8Array(n * n);
+  for (const { attacker, target } of attacks) {
+    const kind = target === me ? 3 : attacker === me ? 2 : 1;
+    const i = attacker * n + target;
+    if (kind > war[i]) war[i] = war[target * n + attacker] = kind;
+  }
+  return war;
+}
+
+/** Changed cells are collected per tile, so that changes far apart do not upload everything between them. */
+const TILE_BITS = 5;
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** Canvas pixels are little-endian ABGR when written through a Uint32Array. */
 const pack = (r: number, g: number, b: number, a: number) => ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
 const shade = ([r, g, b]: RGB, k: number, a: number) => pack(Math.min(255, r * k), Math.min(255, g * k), Math.min(255, b * k), a);
@@ -46,7 +77,7 @@ const INK_MS = 350;
 const NO_PROVINCE = pack(206, 188, 150, 255);
 
 /** What the board shows where nobody rules: the regions' colours on land, the shallows around it. */
-function printBoard(game: Game): Uint32Array {
+export function printBoard(game: Game): Uint32Array {
   const { width: w, height: h, terrain } = game;
   const { cellProvince: cp, provinces } = game.provinces!;
   const out = new Uint32Array(cp.length);
@@ -77,7 +108,8 @@ const OWNED_SHADE = [1, 1, 1.15, 0.82, 0.66, 1.3, 0.55, 1.4, 1];
  * stays transparent too: the map dims it along the real country outlines (`dimLand()`), beyond the grid as well.
  */
 // Order: urban warm grey, forest olive, mountain brown, highways a quiet red-brown, rail dark grey, ice.
-const FREE_TINT = [0, 0, pack(134, 120, 106, 115), pack(108, 116, 56, 105), pack(132, 98, 62, 125), pack(150, 78, 56, 105), pack(62, 60, 58, 140), pack(246, 244, 236, 150), 0];
+// Free plains look like water (nothing), but carry an invisible alpha of 1: the shader tells land from sea by it.
+const FREE_TINT = [0, pack(0, 0, 0, 1), pack(134, 120, 106, 115), pack(108, 116, 56, 105), pack(132, 98, 62, 125), pack(150, 78, 56, 105), pack(62, 60, 58, 140), pack(246, 244, 236, 150), 0];
 /** The whole grid is repainted at least this often, which is what lets expired fallout fade. */
 const FULL_REPAINT_TICKS = 100;
 /** Irradiated no-man's-land after a nuclear strike. */
@@ -105,8 +137,11 @@ export class TerritoryPainter {
   private mirror = true;
   /** Smooth renderer draws owner outlines itself, so cells carry no border colour. */
   private edges = true;
-  private dirty = { x: 0, y: 0, w: 0, h: 0 };
-  private dirtyAny = false;
+  private readonly tilesX: number;
+  /** Per tile the changed box x0, y0, x1, y1 (inclusive); x1 < 0 = unchanged. */
+  private readonly tileBox: Int16Array;
+  private readonly dirtyTiles: number[] = [];
+  private readonly boxes: Box[] = [];
   private fill = new Uint32Array(0);
   /** Province game only: the printed board under the players' colours. */
   private board: Uint32Array | null = null;
@@ -117,6 +152,20 @@ export class TerritoryPainter {
   outlineRows = 1;
   /** Bumped whenever `outline` changes, so the layer uploads it again. */
   outlineVersion = 0;
+  /** `warTable` of the running attacks for the WebGL layer, `warSize` owners wide. */
+  war: Uint8Array = new Uint8Array(1);
+  warSize = 1;
+  warVersion = 0;
+  private warKey = '';
+  /** An attack of or on the player is running: its front line shimmers. */
+  private lit = false;
+  /** Faction marked as a MIRV's target, 0 = none. */
+  aim = 0;
+  private aimChanged = false;
+  private animatedAt = 0;
+  /** The palette or renderer changed: the next paint recolours every cell. */
+  private repaintAll = true;
+  private paintedTick = 0;
   /** Tick of the last repaint of the whole grid. */
   private fullAt = -Infinity;
   /** The owners as shown on screen; lags `game.owner` by the cells still queued in `pending`. */
@@ -155,6 +204,8 @@ export class TerritoryPainter {
     this.prevBytes = new Uint8Array(this.prevPixelData.buffer);
     this.prevOwnerData = new Uint16Array(width * height);
     this.bornData = new Float32Array(width * height).fill(SETTLED);
+    this.tilesX = ((width - 1) >> TILE_BITS) + 1;
+    this.tileBox = new Int16Array(this.tilesX * (((height - 1) >> TILE_BITS) + 1) * 4).fill(-1);
   }
 
   /** The owners as shown on screen (what the pixels were painted from). */
@@ -189,30 +240,71 @@ export class TerritoryPainter {
     this.mirror = on;
     this.edges = on;
     this.fullAt = -Infinity; // next paint repaints everything with the right style
+    this.repaintAll = true;
     if (on) this.ctx.putImageData(this.image, 0, 0);
   }
 
-  /** Box changed since the last call (cell units), or null. The returned object is reused. */
-  takeDirty(): { x: number; y: number; w: number; h: number } | null {
-    if (!this.dirtyAny) return null;
-    this.dirtyAny = false;
-    return this.dirty;
+  /** Boxes changed since the last call (cell units), or null. The returned list and its boxes are reused. */
+  takeDirty(): readonly Box[] | null {
+    const { dirtyTiles, tileBox, boxes, tilesX } = this;
+    if (dirtyTiles.length === 0) return null;
+    dirtyTiles.sort((a, b) => a - b);
+    let n = 0;
+    let last = -2;
+    for (const t of dirtyTiles) {
+      const i = t * 4;
+      const x0 = tileBox[i], y0 = tileBox[i + 1], x1 = tileBox[i + 2], y1 = tileBox[i + 3];
+      tileBox[i + 2] = -1;
+      // Neighbours in a row become one box: fewer uploads for a long front.
+      if (t === last + 1 && t % tilesX) {
+        const box = boxes[n - 1];
+        const bottom = Math.max(box.y + box.h, y1 + 1);
+        box.y = Math.min(box.y, y0);
+        box.h = bottom - box.y;
+        box.w = x1 + 1 - box.x;
+      } else {
+        const box = (boxes[n++] ??= { x: 0, y: 0, w: 0, h: 0 });
+        box.x = x0;
+        box.y = y0;
+        box.w = x1 - x0 + 1;
+        box.h = y1 - y0 + 1;
+      }
+      last = t;
+    }
+    dirtyTiles.length = 0;
+    boxes.length = n;
+    return boxes;
   }
 
-  /** Records a changed box and copies it into the canvas when mirroring. */
-  private flush(x0: number, y0: number, w: number, h: number): void {
-    const d = this.dirty;
-    if (this.dirtyAny) {
-      const x1 = Math.max(d.x + d.w, x0 + w), y1 = Math.max(d.y + d.h, y0 + h);
-      d.x = Math.min(d.x, x0);
-      d.y = Math.min(d.y, y0);
-      d.w = x1 - d.x;
-      d.h = y1 - d.y;
-    } else {
-      d.x = x0; d.y = y0; d.w = w; d.h = h;
-      this.dirtyAny = true;
+  /** Records a changed box of cells (inclusive). */
+  private mark(x0: number, y0: number, x1: number, y1: number): void {
+    const box = this.tileBox;
+    for (let ty = y0 >> TILE_BITS; ty <= y1 >> TILE_BITS; ty++) {
+      for (let tx = x0 >> TILE_BITS; tx <= x1 >> TILE_BITS; tx++) {
+        const t = ty * this.tilesX + tx;
+        const i = t * 4;
+        const left = Math.max(x0, tx << TILE_BITS), top = Math.max(y0, ty << TILE_BITS);
+        const right = Math.min(x1, ((tx + 1) << TILE_BITS) - 1), bottom = Math.min(y1, ((ty + 1) << TILE_BITS) - 1);
+        if (box[i + 2] < 0) {
+          this.dirtyTiles.push(t);
+          box[i] = left;
+          box[i + 1] = top;
+          box[i + 2] = right;
+          box[i + 3] = bottom;
+        } else {
+          if (left < box[i]) box[i] = left;
+          if (top < box[i + 1]) box[i + 1] = top;
+          if (right > box[i + 2]) box[i + 2] = right;
+          if (bottom > box[i + 3]) box[i + 3] = bottom;
+        }
+      }
     }
-    if (this.mirror) this.ctx.putImageData(this.image, 0, 0, x0, y0, w, h);
+  }
+
+  /** Copies the changed boxes into the canvas when mirroring; otherwise they wait for the layer. */
+  private flush(): void {
+    if (!this.mirror) return;
+    for (const b of this.takeDirty() ?? []) this.ctx.putImageData(this.image, 0, 0, b.x, b.y, b.w, b.h);
   }
 
   private buildPalette(factions: Faction[]): void {
@@ -255,15 +347,48 @@ export class TerritoryPainter {
       }
       if (game.provinces) this.board ??= printBoard(game);
       this.buildPalette(factions);
-      full = true;
+      this.repaintAll = full = true;
     }
     if (!full && !box) return false;
     if (full) this.fullAt = tick;
     if (box) this.queue(game, box);
-    // Fallout and the like in the box show at once; owner flips come in over the next frames.
-    if (full) this.drawRect(game, 0, 0, w - 1, h - 1);
-    else this.drawRect(game, Math.max(0, box![0] - 1), Math.max(0, box![1] - 1), Math.min(w - 1, box![2] + 1), Math.min(h - 1, box![3] + 1));
+    // Owned land changes only with its owner, which `reveal` paints. What else changes (ash, fallout) lies on free
+    // land: under a blast at once, and fallout running out with the full repaint.
+    if (this.repaintAll) {
+      this.repaintAll = false;
+      this.drawRect(game, 0, 0, w - 1, h - 1);
+    } else if (full) this.drawFree(game, 0, 0, w - 1, h - 1);
+    else {
+      for (const e of game.events) {
+        if (e.tick < this.paintedTick || (e.type !== 'explosion' && e.type !== 'nuke')) continue;
+        const x = e.cell % w, y = (e.cell - x) / w, r = Math.ceil(e.radius);
+        this.drawFree(game, Math.max(0, x - r), Math.max(0, y - r), Math.min(w - 1, x + r), Math.min(h - 1, y + r));
+      }
+    }
+    this.paintedTick = tick;
+    this.flush();
     return true;
+  }
+
+  /** Takes over the running attacks and the player's id; true if the front lines look different now. Once per tick. */
+  setFronts(game: Game, me: number): boolean {
+    const n = game.factions.length;
+    let key = `${n}:${me}`;
+    for (const a of game.attacks) key += `,${a.attacker}>${a.target}`;
+    if (key === this.warKey) return false;
+    this.warKey = key;
+    this.warSize = n;
+    this.war = warTable(n, game.attacks, me);
+    this.lit = game.attacks.some((a) => a.attacker === me || a.target === me);
+    this.warVersion++;
+    return true;
+  }
+
+  /** Marks a faction's whole land (0 = none); takes effect with the next `advance`. */
+  setAim(id: number): void {
+    if (id === this.aim) return;
+    this.aim = id;
+    this.aimChanged = true;
   }
 
   /** Puts the cells of the box that differ from what is shown into the queue. */
@@ -278,9 +403,14 @@ export class TerritoryPainter {
       this.pendingAt = 0;
     }
     const first = this.pendingLen;
+    // Most of the box is unchanged: compare two cells at a time and look closer only where a word differs.
+    const words = owner.length >> 1;
+    const now32 = new Uint32Array(owner.buffer, owner.byteOffset, words);
+    const was32 = new Uint32Array(shown.buffer, shown.byteOffset, words);
     for (let y = box[1]; y <= box[3]; y++) {
-      for (let x = box[0], i = y * w + x; x <= box[2]; x++, i++) {
-        if (shown[i] === owner[i] || queued[i]) continue;
+      for (let i = y * w + box[0], end = y * w + box[2]; i <= end; i++) {
+        if (!(i & 1)) while (i < end && now32[i >> 1] === was32[i >> 1]) i += 2;
+        if (i > end || shown[i] === owner[i] || queued[i]) continue;
         if (this.pendingLen === this.pending.length) {
           const bigger = new Int32Array(Math.max(1024, this.pending.length * 2));
           bigger.set(this.pending);
@@ -329,7 +459,15 @@ export class TerritoryPainter {
         changed = true;
       }
     }
-    if (this.mirror || !this.glowing) return changed;
+    if (this.mirror) return changed;
+    if (this.aimChanged) changed = true;
+    this.aimChanged = false;
+    // Shimmering front lines and the target's hatching need no more than 30 pictures a second.
+    if ((this.lit || this.aim) && !this.calm.matches && this.clock - this.animatedAt >= 33) {
+      this.animatedAt = this.clock;
+      changed = true;
+    }
+    if (!this.glowing) return changed;
     // One frame past the end, so the last one drawn is the settled picture.
     this.glowing = this.clock - this.flippedAt < this.glowMs;
     return true;
@@ -339,7 +477,6 @@ export class TerritoryPainter {
     if (count <= 0) return;
     const { owner, width: w, height: h } = game;
     const end = Math.min(this.pendingLen, this.pendingAt + count);
-    let x0 = w, y0 = h, x1 = -1, y1 = -1;
     const now = this.clock;
     this.flippedAt = now;
     this.glowing = this.glowMs > 0;
@@ -353,13 +490,8 @@ export class TerritoryPainter {
       }
       this.shown[i] = owner[i];
       this.queued[i] = 0;
-      const x = i % w, y = (i - x) / w;
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (y < y0) y0 = y;
-      if (y > y1) y1 = y;
     }
-    // The cells are scattered over the box: repaint each with its four neighbours (their borders), then copy the box once.
+    // Repaint each cell with its four neighbours (their borders).
     for (let k = this.pendingAt; k < end; k++) {
       const i = this.pending[k];
       const x = i % w, y = (i - x) / w;
@@ -368,11 +500,10 @@ export class TerritoryPainter {
       if (x < w - 1) this.drawCell(game, i + 1, x + 1, y);
       if (y > 0) this.drawCell(game, i - w, x, y - 1);
       if (y < h - 1) this.drawCell(game, i + w, x, y + 1);
+      this.mark(Math.max(0, x - 1), Math.max(0, y - 1), Math.min(w - 1, x + 1), Math.min(h - 1, y + 1));
     }
     this.pendingAt = end;
-    x0 = Math.max(0, x0 - 1);
-    y0 = Math.max(0, y0 - 1);
-    this.flush(x0, y0, Math.min(w - 1, x1 + 1) - x0 + 1, Math.min(h - 1, y1 + 1) - y0 + 1);
+    this.flush();
   }
 
   private drawCell(game: Game, i: number, x: number, y: number): void {
@@ -389,6 +520,20 @@ export class TerritoryPainter {
   private drawRect(game: Game, x0: number, y0: number, x1: number, y1: number): void {
     const w = game.width;
     for (let y = y0; y <= y1; y++) for (let x = x0, i = y * w + x0; x <= x1; x++, i++) this.drawCell(game, i, x, y);
-    this.flush(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    this.mark(x0, y0, x1, y1);
+  }
+
+  /** Recolours the unowned cells of a box, and passes on only those that really changed. */
+  private drawFree(game: Game, x0: number, y0: number, x1: number, y1: number): void {
+    const { width: w } = game;
+    const { shown, pixels } = this;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0, i = y * w + x0; x <= x1; x++, i++) {
+        if (shown[i] !== 0) continue;
+        const before = pixels[i];
+        this.drawCell(game, i, x, y);
+        if (pixels[i] !== before) this.mark(x, y, x, y);
+      }
+    }
   }
 }

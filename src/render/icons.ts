@@ -61,17 +61,18 @@ export const hasUnitArt = (id: string) => id in UNITS;
 export const buildingIconUrl = (id: string, color = '#f3efe2') => (BUILDINGS[id] ? svg(paint(BUILDINGS[id], color), '0 0 32 32') : '');
 
 const images = new Map<string, HTMLImageElement>();
-function image(key: string, url: string): HTMLImageElement | null {
+/** `url` is only built the first time: recolouring the art for every icon in every frame was measurable. */
+function image(key: string, url: () => string): HTMLImageElement | null {
   let img = images.get(key);
-  if (!img) images.set(key, (img = Object.assign(new Image(), { src: url })));
+  if (!img) images.set(key, (img = Object.assign(new Image(), { src: url() })));
   return img.complete && img.naturalWidth > 0 ? img : null;
 }
 
 /** A building's art for the map canvas; null until it has loaded (or if there is none). */
-export const buildingImage = (id: string, color: string) => (BUILDINGS[id] ? image(`b|${id}|${color}`, buildingIconUrl(id, color)) : null);
+export const buildingImage = (id: string, color: string) => (BUILDINGS[id] ? image(`b|${id}|${color}`, () => buildingIconUrl(id, color)) : null);
 
 /** A unit's art for the map canvas, centred and pointing right; null until it has loaded. */
-export const unitImage = (id: string, color: string) => (UNITS[id] ? image(`u|${id}|${color}`, svg(paint(UNITS[id], color), '-16 -16 32 32')) : null);
+export const unitImage = (id: string, color: string) => (UNITS[id] ? image(`u|${id}|${color}`, () => unitIconUrl(id, color)) : null);
 
 /** A unit's art as an image URL, for alarms and menus. */
 export const unitIconUrl = (id: string, color = '#f3efe2') => (UNITS[id] ? svg(paint(UNITS[id], color), '-16 -16 32 32') : '');
