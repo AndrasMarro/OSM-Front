@@ -58,37 +58,37 @@ const PROVINCE_STEPS: TutorialStep[] = [
   {
     id: 'spawn',
     title: 'Erste Provinz wählen',
-    text: 'Klicke mit **Links** auf eine freie Provinz. Dort beginnst du mit 5 Truppen und 3 in Reserve.',
+    text: 'Du bist Herrscher und suchst dir deinen Platz auf dem Brett: Klicke mit **Links** auf eine freie Provinz. Dort beginnst du mit 5 Truppen und 3 in Reserve.',
     done: (cmd, ok) => ok && cmd.type === 'spawn',
   },
   {
     id: 'place',
     title: 'Truppen setzen',
-    text: 'Klicke auf deine Provinz. Das wählt sie aus und setzt den unten eingestellten Anteil (`Q`/`E`) deiner Reserve darauf. Alle 30 Sekunden kommt Nachschub.',
+    text: 'Klicke auf deine Provinz, um sie zu **wählen**, und dann **noch einmal** darauf: Das setzt Truppen aus deiner Reserve. Wie viele, stellst du unten ein: 1, Hälfte, Alle oder eine genaue Zahl (`Q`/`E`). Alle 30 Sekunden kommt Nachschub.',
     done: (cmd, ok) => ok && cmd.type === 'place',
   },
   {
     id: 'strike',
     title: 'Angreifen',
-    text: 'Ist deine Provinz gewählt, klicke auf eine **rot** umrandete Nachbarprovinz. Der Angreifer würfelt mit bis zu 3, der Verteidiger mit bis zu 2 Würfeln; die höchsten treten gegeneinander an, bei **Gleichstand gewinnt der Verteidiger**. Gewürfelt wird, bis eine Seite fällt. Eine Truppe bleibt immer zurück.',
+    text: 'Klicke auf eine **rot** umrandete Nachbarprovinz. Unter der Maus steht deine **Siegchance**. Der Angreifer würfelt mit bis zu 3, der Verteidiger mit bis zu 2 Würfeln; die höchsten treten gegeneinander an, bei **Gleichstand gewinnt der Verteidiger**. Gewürfelt wird, bis eine Seite fällt. Eine Truppe bleibt immer zurück.',
     done: (cmd, ok) => ok && cmd.type === 'strike',
   },
   {
     id: 'regions',
     title: 'Großregionen',
-    text: 'Die Farben zeigen Großregionen. Wer **alle** Provinzen einer Region hält, bekommt jede Runde Zusatztruppen. Gestrichelte Linien sind Seewege, über die du auch angreifen kannst. Greife noch einmal an.',
+    text: 'Die Liste **Großregionen** zeigt für jede Provinz ein Feld in der Farbe ihres Herrschers. Wer **alle** Provinzen einer Region hält, bekommt jede Runde ihren Bonus. Gestrichelte Linien sind Seewege, über die du auch angreifen kannst. Greife noch einmal an, am besten in derselben Region.',
     done: (cmd, ok) => ok && cmd.type === 'strike',
   },
   {
     id: 'shift',
     title: 'An die Grenze verlegen',
-    text: 'Truppen im Hinterland nützen wenig. Wähle eine eigene Provinz und klicke auf eine **grün** umrandete eigene Nachbarprovinz: Der eingestellte Anteil zieht um. `Esc` hebt die Auswahl auf. Dafür brauchst du zwei benachbarte Provinzen.',
+    text: 'Truppen im Hinterland nützen wenig. Wähle eine eigene Provinz mit mindestens 2 Truppen, drücke unten **Verschieben** (`V`) und klicke auf eine **grün** markierte Provinz. Dafür brauchst du zwei benachbarte Provinzen.',
     done: (cmd, ok) => ok && cmd.type === 'shift',
   },
   {
     id: 'done',
     title: 'Geschafft!',
-    text: 'Ziel: Erobere so viele Provinzen, wie das Siegziel verlangt, oder bleibe als Letzter übrig. `H` zeigt alle Regeln.',
+    text: 'Ziel: Erobere so viele Provinzen, wie das Siegziel verlangt, oder bleibe als Letzter übrig. Lieber Zug um Zug? Den **klassischen Modus** und deine Gegner wählst du in der Vorbereitung. `H` zeigt alle Regeln.',
     done: () => false,
   },
 ];

@@ -69,8 +69,8 @@ describe('tutorial state machine', () => {
 
 describe('province tutorial', () => {
   const place: PlayerCommand = { type: 'place', province: 1, amount: 3 };
-  const strike: PlayerCommand = { type: 'strike', from: 1, to: 2, percent: 40 };
-  const shift: PlayerCommand = { type: 'shift', from: 1, to: 2, percent: 40 };
+  const strike: PlayerCommand = { type: 'strike', from: 1, to: 2, amount: 4 };
+  const shift: PlayerCommand = { type: 'shift', from: 1, to: 2, amount: 4 };
 
   it('walks from the first province to the goal', () => {
     const t = new Tutorial('provinces');
