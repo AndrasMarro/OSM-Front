@@ -1,6 +1,7 @@
 import type { Treaty } from '../core/diplomacy';
 import { DEFAULT_RULES, DIFFICULTY, normalizeRules, type Difficulty, type Rules } from '../core/game';
 import type { Throw } from '../core/provinces';
+import { rulerRegistry } from '../core/rulers';
 import { GridProjection } from '../core/maps/projection';
 import { mapRegistry, validateMapPack } from '../core/maps/registry';
 import type { BBox, MapPackDefinition } from '../core/maps/types';
@@ -72,7 +73,7 @@ export interface MapOptions {
   nations: number;
   tribes: number;
 }
-export type DialogName = 'nation' | 'lobby' | 'account' | 'notes' | null;
+export type DialogName = 'nation' | 'account' | 'notes' | null;
 
 const NATION_KEY = 'osm-front:nation';
 /** Colours for a second player with the same look; the first ones double as the old random starter colours. */
@@ -132,8 +133,15 @@ export function checkedSettings(raw: { rules?: unknown; opponents?: unknown }): 
 /** The rule fields that travel (storage, account, room, game): the old four plus the mode ones, each clamped by `normalizeRules`. */
 export function ruleFields(r: Rules): Rules {
   const n = normalizeRules(r);
-  return { startGold: r.startGold, incomePct: r.incomePct, growthPct: r.growthPct, disabled: [...r.disabled], mode: n.mode, teams: n.teams, victoryPct: n.victoryPct, minutes: n.minutes };
+  const common = { startGold: r.startGold, incomePct: r.incomePct, growthPct: r.growthPct, disabled: [...r.disabled], mode: n.mode, teams: n.teams, victoryPct: n.victoryPct, minutes: n.minutes };
+  return n.mode === 'provinces' ? { ...common, ...boardRules(r) } : common;
 }
+/** What only the province game knows, each field clamped. */
+export function boardRules(r: Rules): BoardRules {
+  const { victoryPct, rulers, turns, turnSeconds, roundSeconds, startTroops, garrison } = normalizeRules(r);
+  return { victoryPct, rulers, turns, turnSeconds, roundSeconds, startTroops, garrison };
+}
+type BoardRules = Pick<Required<Rules>, 'victoryPct' | 'rulers' | 'turns' | 'turnSeconds' | 'roundSeconds' | 'startTroops' | 'garrison'>;
 
 /** The main game has no province mode any more: the province game is a game of its own. */
 export const mainRules = (r: Rules): Rules => (r.mode === 'provinces' ? { ...r, mode: 'ffa' } : r);
@@ -141,18 +149,17 @@ export const mainRules = (r: Rules): Rules => (r.mode === 'provinces' ? { ...r, 
 /** Which of the two games is being set up or played. */
 export type GameKind = 'main' | 'provinces';
 /** The province game's own settings, stored apart from the main game's. */
-export interface ProvinceSettings {
+export interface ProvinceSettings extends BoardRules {
   map: string;
   difficulty: Difficulty;
-  victoryPct: number;
-  /** AI nations picked per map. */
-  nations: Record<string, number>;
+  /** Whom one plays: a ruler of the registry, or '' for the name and colour of the own profile. */
+  me: string;
 }
 const PROVINCE_KEY = 'osm-front:provinces';
 /** Europe has a readable board with several large regions. */
-export const defaultProvinces = (): ProvinceSettings => ({ map: 'Europe', difficulty: 'normal', victoryPct: 70, nations: {} });
-/** The board has a few dozen provinces at most: more nations than this would leave no room. */
-const PROVINCE_NATIONS = { most: 16, standard: 5 };
+export const defaultProvinces = (): ProvinceSettings => ({ map: 'Europe', difficulty: 'normal', me: '', ...boardRules({ ...DEFAULT_RULES, victoryPct: 70 }) });
+/** Time limit of a turn in a room that set none: somebody who has left must not hold up the others for ever. */
+const ROOM_TURN = 90;
 
 /** Stored or account settings of the province game: untrusted, every field checked. */
 export function checkedProvinces(raw: unknown): ProvinceSettings {
@@ -161,10 +168,8 @@ export function checkedProvinces(raw: unknown): ProvinceSettings {
   const r = raw as Record<string, unknown>;
   if (typeof r.map === 'string' && r.map.length <= 100) out.map = r.map;
   if (typeof r.difficulty === 'string' && Object.hasOwn(DIFFICULTY, r.difficulty)) out.difficulty = r.difficulty as Difficulty;
-  if (Number.isInteger(r.victoryPct) && (r.victoryPct as number) >= 50 && (r.victoryPct as number) <= 100) out.victoryPct = r.victoryPct as number;
-  if (typeof r.nations === 'object' && r.nations !== null)
-    for (const [id, n] of Object.entries(r.nations)) if (id.length <= 100 && Number.isInteger(n) && n >= 1 && n <= PROVINCE_NATIONS.most) out.nations[id] = n;
-  return out;
+  if (typeof r.me === 'string' && rulerRegistry.get(r.me)) out.me = r.me;
+  return { ...out, ...boardRules({ ...DEFAULT_RULES, ...out, ...r }) };
 }
 function loadProvinces(): ProvinceSettings {
   try {
@@ -330,16 +335,23 @@ const spawnsOf = (pack: MapPackDefinition) => ({
 /** Map, level and rules of the game being set up: each game keeps its own. */
 export const currentMapId = (): string => (ui.game === 'provinces' ? ui.prov.map : ui.mapId);
 export const currentDifficulty = (): Difficulty => (ui.game === 'provinces' ? ui.prov.difficulty : ui.difficulty);
-export const currentRules = (): Rules => (ui.game === 'provinces' ? { ...defaultRules(), mode: 'provinces', victoryPct: ui.prov.victoryPct } : ui.rules);
+export const currentRules = (): Rules => (ui.game === 'provinces' ? { ...defaultRules(), mode: 'provinces', ...boardRules({ ...DEFAULT_RULES, ...ui.prov, turnSeconds: ui.prov.turnSeconds || (ui.room === null ? 0 : ROOM_TURN) }) } : ui.rules);
 
-/** Opponents for a map: the player's choice, or the map's own numbers. The province game has nations only. */
+/** Who sits at the board: the chosen ruler, or the player's own name and colour. */
+export function boardIdentity(): { name: string; color: string } {
+  const r = rulerRegistry.get(ui.prov.me);
+  if (r) return { name: r.name, color: r.color };
+  // "Du" is how the profile starts out; on a board with others that is nobody's name.
+  return { name: ui.nation.ruler === 'Du' ? (ui.profile?.display_name ?? 'Spieler') : ui.nation.ruler, color: ui.nation.primary };
+}
+
+/** Opponents for a map: the player's choice, or the map's own numbers. The province game has its rulers instead. */
 export function optionsFor(pack: MapPackDefinition): MapOptions {
-  if (ui.game === 'provinces') return { nations: ui.prov.nations[pack.id] ?? Math.min(PROVINCE_NATIONS.standard, spawnsOf(pack).nations), tribes: 0 };
+  if (ui.game === 'provinces') return { nations: ui.prov.rulers.length, tribes: 0 };
   return ui.options[pack.id] ?? spawnsOf(pack);
 }
 export const maxOptions = (pack: MapPackDefinition): MapOptions => {
   const own = spawnsOf(pack);
-  if (ui.game === 'provinces') return { nations: Math.min(PROVINCE_NATIONS.most, own.nations), tribes: 0 };
   return { nations: own.nations, tribes: Math.min(500, Math.max(own.tribes * 2, 20)) };
 };
 
@@ -348,7 +360,7 @@ export function withOptions(pack: MapPackDefinition, o: MapOptions): MapPackDefi
   const r = currentRules();
   return {
     ...pack,
-    ...(ui.game === 'provinces' || ui.options[pack.id] ? { opponents: { nations: o.nations, tribes: o.tribes } } : {}),
+    ...(ui.game === 'main' && ui.options[pack.id] ? { opponents: { nations: o.nations, tribes: o.tribes } } : {}),
     ...(customRules(r) ? { rules: ruleFields(r) } : {}),
   };
 }

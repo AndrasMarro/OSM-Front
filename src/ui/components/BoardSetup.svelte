@@ -3,14 +3,15 @@
   import dice from '../../assets/3d/dice.webp';
   import infantry from '../../assets/3d/infantry.webp';
   import type { Difficulty } from '../../core/game';
-  import { actions, currentMapId, defaultProvinces, locked, maxOptions, optionsFor, playersFor, storeProvinces, ui } from '../store.svelte';
+  import { MAX_SEATS, rulerRegistry, type Temper } from '../../core/rulers';
+  import { actions, boardIdentity, boardRules, currentMapId, currentRules, defaultProvinces, locked, playersFor, storeProvinces, ui } from '../store.svelte';
   import Icon from './Icon.svelte';
   import MapPicker from './MapPicker.svelte';
   import SetupHeader from './SetupHeader.svelte';
 
   /**
-   * Setting up the province game: one page like the lid of a board game's box - how to play, the board, the players,
-   * the goal. In a room only the host decides; everybody else sees the choices as they stand.
+   * Setting up the province game: one page like the lid of a board game's box - how it is played, who plays, the board,
+   * the rules. In a room only the host decides; everybody else sees the choices as they stand and picks a ruler.
    */
   const LEVELS: [Difficulty, string][] = [
     ['easy', 'Leicht'],
@@ -18,11 +19,20 @@
     ['hard', 'Schwer'],
     ['impossible', 'Unmöglich'],
   ];
+  const TEMPERS: [Temper, string][] = [
+    ['calm', 'Ruhig'],
+    ['balanced', 'Ausgewogen'],
+    ['fierce', 'Angriffslustig'],
+  ];
+  const temperName = (t: Temper) => TEMPERS.find(([id]) => id === t)![1];
+  const rulers = rulerRegistry.list().toSorted((a, b) => a.name.localeCompare(b.name, 'de'));
+
   const pack = $derived(ui.maps.find((p) => p.id === currentMapId()));
-  const nations = $derived(pack ? optionsFor(pack).nations : 0);
-  const most = $derived(pack ? maxOptions(pack).nations : 1);
   const isLocked = $derived(locked());
   const guest = $derived(ui.room !== null && !ui.lobby?.isHost);
+  // As it will be played: in a room a turn always has a limit.
+  const rules = $derived(boardRules(currentRules()));
+  const me = $derived(boardIdentity());
   const playLabel = $derived(ui.room === null ? 'Provinzen starten' : ui.lobby?.isHost ? 'Provinzen für alle starten' : 'Warte auf den Host');
   let choosing = $state(false);
 
@@ -30,44 +40,97 @@
     storeProvinces($state.snapshot(ui.prov));
     actions.settingsChanged();
   };
-  const setNations = (n: number) => {
-    if (!pack) return;
-    ui.prov.nations[pack.id] = n;
+  const set = (patch: Partial<typeof ui.prov>) => {
+    Object.assign(ui.prov, patch);
     save();
   };
-  const setVictory = (pct: number) => {
-    ui.prov.victoryPct = pct;
+  /** A ruler sits at the board once: whoever is picked twice leaves the other seat to chance. */
+  const seat = (i: number, ruler: string) => {
+    for (const s of ui.prov.rulers) if (s.ruler === ruler) s.ruler = '';
+    ui.prov.rulers[i].ruler = ruler;
     save();
   };
-  const standard = $derived(ui.prov.victoryPct === defaultProvinces().victoryPct && (!pack || ui.prov.nations[pack.id] === undefined));
-  const reset = () => {
-    if (pack) delete ui.prov.nations[pack.id];
-    setVictory(defaultProvinces().victoryPct);
+  const setTemper = (i: number, temper: string) => {
+    if (temper) ui.prov.rulers[i].temper = temper as Temper;
+    else delete ui.prov.rulers[i].temper;
+    save();
   };
+  const play = (id: string) => {
+    for (const s of ui.prov.rulers) if (id && s.ruler === id) s.ruler = '';
+    set({ me: id });
+  };
+  const { map: _map, difficulty: _difficulty, me: _me, ...standardRules } = defaultProvinces();
+  const isStandard = $derived(Object.entries(standardRules).every(([k, v]) => JSON.stringify(ui.prov[k as keyof typeof standardRules]) === JSON.stringify(v)));
 </script>
+
+{#snippet choice(label: string, options: [value: string | number, text: string][], value: string | number, pick: (v: never) => void)}
+  <div class="segmented" role="radiogroup" aria-label={label}>
+    {#each options as [v, text] (v)}
+      <button type="button" role="radio" aria-checked={value === v} disabled={isLocked} onclick={() => pick(v as never)}>{text}</button>
+    {/each}
+  </div>
+{/snippet}
 
 <div class="setup">
   <aside class="panel">
     <SetupHeader />
 
     <div class="content">
-      {#if guest}<p class="note"><Icon name="info" /> Vom Host festgelegt: Karte, Gegner und Siegziel.</p>{/if}
+      {#if guest}<p class="note"><Icon name="info" /> Spielart, Gegner, Brett und Regeln legt der Host fest. Deinen Herrscher wählst du selbst.</p>{/if}
 
-      <h2>So wird gespielt</h2>
+      <h2>Spielart</h2>
+      <div class="styles" role="radiogroup" aria-label="Spielart">
+        <button type="button" role="radio" aria-checked={!rules.turns} disabled={isLocked} onclick={() => set({ turns: false })}>
+          <strong><Icon name="bolt" /> Echtzeit</strong><small>Alle spielen gleichzeitig, Verstärkung kommt nach der Uhr.</small>
+        </button>
+        <button type="button" role="radio" aria-checked={rules.turns} disabled={isLocked} onclick={() => set({ turns: true })}>
+          <strong><Icon name="casino" /> Klassisch</strong><small>Zug um Zug wie am Tisch: setzen, angreifen, verschieben.</small>
+        </button>
+      </div>
+      {#if rules.turns}
+        <h3>Bedenkzeit je Zug</h3>
+        {@render choice('Bedenkzeit je Zug', [...(ui.room === null ? [[0, 'Ohne'] as [number, string]] : []), [60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']], rules.turnSeconds, (v) => set({ turnSeconds: v }))}
+      {:else}
+        <h3>Verstärkung alle</h3>
+        {@render choice('Verstärkung alle', [[15, '15 s'], [30, '30 s'], [45, '45 s'], [60, '60 s'], [90, '90 s']], rules.roundSeconds, (v) => set({ roundSeconds: v }))}
+      {/if}
       <ol class="how">
-        <li>
-          <span class="piece" style:--art="url({infantry})"></span>
-          <p><strong>Setzen</strong> Klicke auf eine eigene Provinz. Alle 30 Sekunden kommt Verstärkung.</p>
-        </li>
-        <li>
-          <span class="die" style:background-image="url({dice})"></span>
-          <p><strong>Würfeln</strong> Eigene Provinz wählen, dann die Nachbarprovinz angreifen.</p>
-        </li>
-        <li>
-          <span class="piece" style:--art="url({cavalry})" style:--tint="#2f6fc4"></span>
-          <p><strong>Halten</strong> Wer eine ganze Großregion hält, bekommt Bonustruppen.</p>
-        </li>
+        <li><span class="piece" style:--art="url({infantry})"></span><p><strong>Setzen</strong> {rules.turns ? 'Jeder Zug beginnt mit Verstärkung.' : `Alle ${rules.roundSeconds} Sekunden kommt Verstärkung.`}</p></li>
+        <li><span class="die" style:background-image="url({dice})"></span><p><strong>Würfeln</strong> Eigene Provinz wählen, Nachbarn angreifen.</p></li>
+        <li><span class="piece" style:--art="url({cavalry})" style:--tint="#2f6fc4"></span><p><strong>Halten</strong> Eine ganze Großregion bringt Bonustruppen.</p></li>
       </ol>
+
+      <h2>Du spielst als</h2>
+      <div class="seat">
+        <i class="token" style:background={me.color} aria-hidden="true"></i>
+        <select aria-label="Dein Herrscher" value={ui.prov.me} disabled={ui.busy} onchange={(e) => play(e.currentTarget.value)}>
+          <option value="">{ui.prov.me ? 'Eigener Name' : `${me.name} (eigener Name)`}</option>
+          {#each rulers as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
+        </select>
+        <button type="button" disabled={ui.busy} onclick={() => ((ui.prov.me = ''), storeProvinces($state.snapshot(ui.prov)), (ui.dialog = 'nation'))}><Icon name="edit" /> Name und Farbe</button>
+      </div>
+
+      <h2>Gegner <output>{rules.rulers.length}</output></h2>
+      <ul class="seats">
+        {#each rules.rulers as s, i (i)}
+          {@const r = rulerRegistry.get(s.ruler)}
+          <li class="seat">
+            <i class="token" class:random={!r} style:background={r?.color} aria-hidden="true">{r ? '' : '?'}</i>
+            <select aria-label="Gegner {i + 1}" value={s.ruler} disabled={isLocked} onchange={(e) => seat(i, e.currentTarget.value)}>
+              <option value="">Zufälliger Herrscher</option>
+              {#each rulers.filter((o) => o.id !== ui.prov.me) as o (o.id)}<option value={o.id}>{o.name}</option>{/each}
+            </select>
+            <select aria-label="Wesen von Gegner {i + 1}" value={s.temper ?? ''} disabled={isLocked} onchange={(e) => setTemper(i, e.currentTarget.value)}>
+              <option value="">{r ? `${temperName(r.temper)} (typisch)` : 'Typisches Wesen'}</option>
+              {#each TEMPERS as [id, text] (id)}<option value={id}>{text}</option>{/each}
+            </select>
+            <button type="button" class="ghost icon" aria-label="Gegner {i + 1} entfernen" title="Entfernen" disabled={isLocked || (ui.room === null && rules.rulers.length < 2)} onclick={() => set({ rulers: ui.prov.rulers.filter((_, k) => k !== i) })}><Icon name="close" /></button>
+          </li>
+        {/each}
+      </ul>
+      <button type="button" class="add" disabled={isLocked || rules.rulers.length >= MAX_SEATS} onclick={() => set({ rulers: [...ui.prov.rulers, { ruler: '' }] })}><Icon name="add" /> Gegner hinzufügen</button>
+      <h3>Schwierigkeit</h3>
+      {@render choice('Schwierigkeit', LEVELS, ui.prov.difficulty, (v) => actions.setDifficulty(v))}
 
       <h2>Spielbrett</h2>
       <button type="button" class="chosen" aria-expanded={choosing} onclick={() => (choosing = !choosing)}>
@@ -77,25 +140,14 @@
       </button>
       {#if choosing}<div class="maps"><MapPicker cities={false} onpick={() => (choosing = false)} /></div>{/if}
 
-      <h2>Gegner</h2>
-      <label class="slider">
-        <span>Computer-Nationen <output>{nations}</output></span>
-        <input type="range" min="1" max={most} value={nations} disabled={isLocked} oninput={(e) => setNations(+e.currentTarget.value)} />
-      </label>
-      <div class="segmented" role="radiogroup" aria-label="Schwierigkeit">
-        {#each LEVELS as [l, label] (l)}
-          <button type="button" role="radio" aria-checked={ui.prov.difficulty === l} disabled={isLocked} onclick={() => actions.setDifficulty(l)}>{label}</button>
-        {/each}
-      </div>
-
-      <h2>Siegziel</h2>
-      <div class="segmented" role="radiogroup" aria-label="Siegziel">
-        {#each [50, 60, 70, 80, 90, 100] as v (v)}
-          <button type="button" role="radio" aria-checked={ui.prov.victoryPct === v} disabled={isLocked} onclick={() => setVictory(v)}>{v} %</button>
-        {/each}
-      </div>
-      <p class="muted">Wer zuerst so viele Provinzen hält, gewinnt.</p>
-      <button type="button" class="reset" disabled={isLocked || standard} onclick={reset}><Icon name="restart_alt" /> Standard wiederherstellen</button>
+      <h2>Regeln</h2>
+      <h3>Siegziel: Anteil aller Provinzen</h3>
+      {@render choice('Siegziel', [50, 60, 70, 80, 90, 100].map((v): [number, string] => [v, `${v} %`]), rules.victoryPct, (v) => set({ victoryPct: v }))}
+      <h3>Truppen am Start</h3>
+      {@render choice('Truppen am Start', [3, 5, 8, 12, 20].map((v): [number, string] => [v, `${v}`]), rules.startTroops, (v) => set({ startTroops: v }))}
+      <h3>Besatzung freier Provinzen</h3>
+      {@render choice('Besatzung freier Provinzen', [['weak', 'Schwach (1)'], ['normal', 'Normal (1–3)'], ['strong', 'Stark (2–5)']], rules.garrison, (v) => set({ garrison: v }))}
+      <button type="button" class="reset" disabled={isLocked || isStandard} onclick={() => set(standardRules)}><Icon name="restart_alt" /> Standard wiederherstellen</button>
     </div>
 
     <footer>
@@ -144,7 +196,7 @@
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 14px;
-    margin: 0;
+    margin: 16px 0 0;
     padding: 0;
     list-style: none;
   }
@@ -193,19 +245,81 @@
   .maps {
     margin-top: 10px;
   }
-  .slider {
+  h3 {
+    margin: 14px 0 6px;
+    color: var(--muted);
+    font: inherit;
+  }
+  .styles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .styles button {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    padding: 10px 12px;
+    text-align: left;
+  }
+  .styles strong {
+    font: 700 1.35em/1.2 var(--font-display);
+  }
+  .styles small {
+    line-height: 1.35;
+  }
+  .styles button:not([aria-checked='true']) small {
+    color: var(--muted);
+  }
+  .seats {
     display: grid;
     gap: 6px;
-    margin: 0 0 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
-  .slider span {
+  .seat {
     display: flex;
     align-items: center;
+    gap: 8px;
   }
-  .slider output {
-    margin-left: auto;
-    font: 700 1.3em var(--font-display);
-    font-variant-numeric: tabular-nums;
+  .seat select {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+  }
+  .token {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    box-sizing: border-box;
+    border: 2px solid var(--paper);
+    border-radius: 50%;
+    font-style: normal;
+    font-weight: 700;
+  }
+  .token.random {
+    border-style: dashed;
+    border-color: var(--muted);
+    color: var(--muted);
+  }
+  .add {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  h2 output {
+    color: var(--muted);
   }
   .segmented {
     display: flex;
@@ -229,7 +343,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: 6px 0 12px;
+    margin: 14px 0 12px;
   }
   footer {
     padding-top: 12px;
@@ -251,6 +365,9 @@
     .how {
       grid-template-columns: 1fr;
       gap: 10px;
+    }
+    .seat {
+      flex-wrap: wrap;
     }
     .how li {
       display: grid;
