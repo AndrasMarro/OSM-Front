@@ -1,7 +1,7 @@
 /**
  * The flag library: pictures for the ids in `src/core/nation-presets.ts`.
- * Today's states come from the `flag-icons` package (MIT); historic empires from Wikimedia Commons
- * (`src/assets/flags/`, public domain or CC BY-SA). Nothing is drawn in code: an id without a file has no picture
+ * Today's states come from the `flag-icons` package (MIT); historic empires from
+ * `src/assets/flags/` (Wikimedia Commons, public domain or CC BY-SA, or SVGs drawn by hand). Nothing is drawn in code: an id without a file has no picture
  * (`flagUrl` is undefined); drop `<id>.svg|png|webp` there and the nation appears.
  */
 // Every file there is a 3:2 flag: the SVGs from Commons are fitted into 900 x 600 once, when they are added
@@ -18,6 +18,8 @@ const modern = import.meta.glob<string>(
 export const SAME_FLAG: Record<string, string> = {
   'h-british-empire': 'gb', 'h-england': 'gb-eng', 'h-genoa': 'gb-eng', 'h-scotland': 'gb-sct', 'h-wales': 'gb-wls',
   'h-catalonia': 'es-ct', 'h-basque': 'es-pv', 'h-galicia': 'es-ga', 'h-france-empire': 'fr',
+  // The senyera of the Crown of Aragon, the Beylik's flag (Tunisia kept it) and the five crosses Georgia restored in 2004.
+  'h-aragon': 'es-ct', 'h-tunis': 'tn', 'h-georgia-kingdom': 'ge',
 };
 
 /** Where the picture of a library flag is, or undefined for an id without a real picture. */

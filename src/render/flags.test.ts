@@ -22,7 +22,8 @@ describe('flag files', () => {
       else expect(flagUrl(p.id), p.id).toBeUndefined();
     }
     expect(flagUrl('f-tharsis')).toBeUndefined();
-    expect(flagUrl('h-macedon')).toBeUndefined();
+    expect(flagUrl('h-macedon')).toBeTruthy();
+    expect(flagUrl('h-assyria')).toBeUndefined();
   });
 
   it('are 3:2 SVGs, not error pages of a refused download', () => {
