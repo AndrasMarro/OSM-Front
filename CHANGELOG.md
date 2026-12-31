@@ -2,6 +2,31 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.15.0] – 2026-12-31 · Erfolge, Münzen und Shop
+
+- **24 Erfolge:** Vom ersten Sieg bis zu 250 besiegten Gegnern. Im Konto siehst du, was du hast und wie weit der Rest ist. Jeder
+  Erfolg bringt Münzen.
+- **Münzen nach jedem Spiel:** Angemeldet bekommst du nach jeder Partie ab einer Minute Münzen, für Siege, hohe Schwierigkeit
+  und Mehrspieler mehr. Der Siegesbildschirm zeigt, was dazugekommen ist.
+- **Shop mit Profilbildern:** 18 Bilder in 3D, von der Spielfigur bis zur Krone. Drei gibt es geschenkt.
+- **Konto mit Reitern:** Profil, Erfolge, Freunde, Shop und Rangliste haben je eine eigene Seite mit Platz.
+- **Freunde einladen:** Ein Klick lädt in deinen Raum ein, die Einladung erscheint bei deinen Freunden kurz darauf im Spiel.
+  Über deinen Einladungslink kommt eine Freundschaftsanfrage ohne Code zustande.
+- **Historische Karten der Antike:** Achämenidenreich (um 500 v. Chr.) und Maurya-Reich (um 250 v. Chr.) sind neu, dazu kommen das
+  Makedonische und das Römische Reich.
+- **Über 50 neue historische Flaggen:** Darunter Persien, Karthago, Polen-Litauen, das Kaiserreich Brasilien, der Kirchenstaat und
+  die Wikinger.
+- **Nach Jahreszahl filtern:** Historische Karten und Flaggen lassen sich nach Zeitraum eingrenzen, per Regler oder mit einem
+  Klick auf Antike, Mittelalter, Neuzeit oder 20. Jahrhundert.
+- **Historischer Hinweis:** Das Deutsche Reich 1933–1945 trägt seine historische Flagge. Ein Hinweis erklärt, dass sie nur der
+  geschichtlichen Darstellung dient, und distanziert sich vom Nationalsozialismus.
+- **Startseite:** Der Mehrspieler steht jetzt unter den Spielen, und Provinzen ist als Beta gekennzeichnet.
+- **Behoben:**
+  - Der Wechsel zwischen Feldzug und Provinzen ruckelte und sprang. Jetzt blendet die Karte sauber über.
+  - Die Provinzen in der Vorschau hatten stufige Ränder. Jetzt sind die Grenzen glatt wie im Spiel.
+  - Die Bildlaufleiste klebte an den Feldern der Vorbereitung.
+  - Auf Karten vor 1700 trugen Nationen wie Ägypten ihre heutige Flagge.
+
 ## [1.14.0] – 2026-12-31 · Provinzen: Herrscher, Züge, echte Namen
 
 - **Klassischer Modus:** Provinzen gibt es jetzt auch Zug um Zug: Truppen setzen, angreifen, einmal verschieben. Eine Leiste

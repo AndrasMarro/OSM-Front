@@ -274,9 +274,9 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
 - **Titelbildschirm (`TitleScreen.svelte`):** Logo, Banner der eigenen Nation (öffnet den Nations-Dialog), zwei gleich große
   Kacheln für die beiden Spiele („Feldzug“, „Provinzen“, Texte und Bilder in `ui/games.ts`) mit gerenderten Dioramen. Die Kacheln
   wählen nur aus (`chooseGame`, native Radios), der Knopf darunter öffnet die Vorbereitung (`openSetup`); deren Kopf (`SetupHeader.svelte`)
-  zeigt dasselbe Bild auf demselben Grund. Über den Kacheln steht der Mehrspieler (`RoomPanel.svelte`): Raum erstellen, Code eingeben oder,
-  im Raum, Code, Spieler und Status; `compact` zeigt ihn auch im Kopf beider Vorbereitungen. Jede Kachel hat ihr eigenes Tutorial. Patch Notes
-  und Konto stehen unten.
+  zeigt dasselbe Bild auf demselben Grund. Darunter steht der Mehrspieler (`RoomPanel.svelte`): Raum erstellen, Code eingeben, Freunde
+  einladen oder, im Raum, Code, Spieler und Status; `compact` zeigt ihn auch im Kopf beider Vorbereitungen. Jede Kachel hat ihr eigenes
+  Tutorial, `beta` in `ui/games.ts` kennzeichnet ein Spiel. Patch Notes, Konto und der historische Hinweis stehen unten.
 - **Patch Notes (`PatchNotesDialog.svelte`, `ui/changelog.ts`):** `CHANGELOG.md` ist die einzige Quelle, als Text eingebunden und
   zerlegt (`parseChangelog`). Ein Punkt `- **Kopf:** Text` bekommt eine Überschrift, `- **Behoben:**` wird ein eigener Abschnitt; das
   Symbol folgt aus Stichwörtern. „neu“ steht am Eintrag, bis die neueste Version geöffnet wurde (`osm-front:seen-version`).
@@ -393,10 +393,21 @@ läuft alles wie bisher aus dem `localStorage`.
   hat; was nur der Browser kennt (Nation, eigene Karten), wird hochgeladen.
 - *Eigene Karten* (`maps`): angelegte und importierte Karten bis 1,5 MB; „Eigene Karten löschen“ löscht auch dort.
 - *Spiele* (`games`): eine Zeile je Spielende (Karte, Schwierigkeit, Sieg, Mehrspieler, Dauer, größter Anteil, Rang),
-  das Tutorial zählt nicht. Die Sicht `leaderboard` vergibt je Sieg Punkte: Leicht 1, Normal 2, Schwer 3, Unmöglich 5.
+  das Tutorial zählt nicht. Geschrieben wird nur über `finish_game`. Die Sicht `leaderboard` vergibt je Sieg Punkte: Leicht 1, Normal 2, Schwer 3, Unmöglich 5.
 - *Freunde* (`friends`): Anfrage per Freundes-Code, annehmen/ablehnen/entfernen; wer in den letzten 3 Minuten in einem
-  Raum gesehen wurde, hat in der Freundesliste „Beitreten“.
-- Zugriffsregeln (Row Level Security): Profile und Spiele sind lesbar (Rangliste), schreiben darf nur der Besitzer;
+  Raum gesehen wurde, hat in der Freundesliste „Beitreten“. `#friend=CODE` ist der Einladungslink für neue Freunde.
+- *Einladungen* (`invites`): eine Zeile je Paar, nur zwischen Freunden, gültig 10 Minuten; `pollSocial` fragt alle 20 s, `InviteToast.svelte`
+  zeigt sie auch im Spiel.
+- *Münzen* (`profiles.coins`): `finish_game` zahlt 10 + 1 je Minute (höchstens 20), für einen Sieg 25/50/100/200 nach Schwierigkeit, im
+  Mehrspieler 50 dazu; Partien unter 60 s und mehr als eine in 45 s bringen nichts, am Tag höchstens 1000.
+- *Erfolge* (`achievements`, Texte in `ui/achievements.ts`, Bedingungen in `award`): 24 Stück, aus den gespeicherten Spielen berechnet, je
+  einmal bezahlt. `facts` eines Spiels (`historic`, `planet`, `turns`, `mirv`, `landing`) meldet der Client.
+- *Shop* (`shop_items`, `purchases`; `ui/shop.ts`): 18 Profilbilder aus `scripts/blender/render-assets.py` (`avatar-…`). Preise stehen nur in
+  der Datenbank gültig, `buy_item` und `wear_avatar` prüfen Guthaben und Besitz. Ein neues Bild: Modell, Zeile in `shop.ts` und in `shop_items`.
+- *Alte Datenbank:* Kennt das Profil keine Spalte `coins` (`upgraded()`), läuft das Konto wie vor 1.15; Erfolge und Shop sagen das in einem Satz.
+- *Grenze:* Partien laufen im Browser, der Server kann Ergebnisse nicht prüfen. Er begrenzt nur, was sich damit verdienen lässt.
+- *Wach halten* (`.github/workflows/keep-supabase-awake.yml`): alle sechs Stunden zwei Abfragen; der Lauf wird rot, wenn das Projekt pausiert.
+- Zugriffsregeln (Row Level Security): Profile, Spiele und Erfolge sind lesbar (Rangliste); sein Profil ändert nur der Besitzer, Münzen und Bild nur die Funktionen;
   Karten sieht nur der Besitzer; Freundschaften nur die beiden Beteiligten. Größen sind in der Datenbank begrenzt.
 - Der Relay-Server prüft Konten (noch) nicht: Namen in der Lobby kommen weiterhin aus dem `hello` der Spieler.
 
@@ -1001,6 +1012,22 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       gefallen), Kuba, Kartenränder der Welt, Ranglisten-Klick auf 5 Felder; je Spiel zwei Tabs mit gleichem Spielstand über Bau,
       MIRV, Verkauf, Ende und Neustart, 0 Konsolenfehler. Nicht geprüft: Klang mit dem Ohr, echte Handys, Raster-Ebene ohne WebGL2
       (dort ohne Frontlinien).
+
+### Version 1.15 – Erfolge, Münzen, Shop und Geschichte (abgeschlossen)
+
+- [x] **Konto** in Reitern (`AccountDialog`, `AccountProfile`, `AccountAchievements`, `AccountFriends`, `AccountShop`, `AccountBoard`), Münzen,
+      Erfolge, Shop und Einladungen wie oben unter „Konten“ beschrieben; `reportGame` (`store.svelte.ts`) meldet das Spielende.
+- [x] **Spielwechsel** (`main.ts` `flyToSelected`): gleiche Karte → Kamera bleibt; andere Karte → ausblenden (`body.map-cut`), umziehen, einblenden.
+- [x] **Vorschau der Provinzen** (`preview.ts`, `modes.ts` `inkBoard`): größere Fläche (bis 4096 px), gerundete Ecken und die Linien des Bretts.
+- [x] **Karten** `AchaemenidEmpire` und `MauryaEmpire`; `MapPackDefinition.year`, `YEARS` in `nation-presets.ts`, Filter in `ui/years.ts` und
+      `YearFilter.svelte`. `flagFor(name, year)` gibt vor 1700 keine heutige Flagge.
+- [x] **54 Flaggen** (31 gezeichnet, 20 von Commons, 3 aus `flag-icons`); fünf große SVG-Dateien sind jetzt WebP (1,2 MB → 0,1 MB).
+- [x] **Historischer Hinweis** (`HistoricNotice.svelte`): an der Flagge des Deutschen Reichs, an der Karte 1942 und auf der Startseite.
+
+- [x] Geprüft: 395 Vitest-Tests; Datenbank-Skript zweimal auf einer leeren und einer bestehenden Postgres-14-Datenbank; im Browser Konto,
+      Shop, Einladung, Siegesbildschirm und die Datenbank von vorher gegen eine nachgestellte API, 1440 px und 375 px; Achämeniden-Karte und
+      Provinzen mit zwei Tabs und gleichem Spielstand, 0 Konsolenfehler. Nicht geprüft: das echte Supabase-Projekt mit dem neuen Skript,
+      Firefox, echte Handys.
 
 ### Version 1.14 – Provinzen: Herrscher, Züge, echte Namen (abgeschlossen)
 
