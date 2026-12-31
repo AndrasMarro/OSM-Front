@@ -6,6 +6,8 @@
   import BoardSetup from './components/BoardSetup.svelte';
   import InviteToast from './components/InviteToast.svelte';
   import MapEditor from './components/MapEditor.svelte';
+  import Dialog from './components/Dialog.svelte';
+  import HistoricNotice from './components/HistoricNotice.svelte';
   import Icon from './components/Icon.svelte';
   import Offers from './components/Offers.svelte';
   import PatchNotesDialog from './components/PatchNotesDialog.svelte';
@@ -40,6 +42,7 @@
 <NationDialog />
 <AccountDialog />
 <PatchNotesDialog />
+<Dialog open={ui.dialog === 'history'} title="Historischer Hinweis" onclose={() => (ui.dialog = null)}><HistoricNotice /></Dialog>
 <InviteToast />
 <!-- A later result is a new screen, not the old one with other words. -->
 {#if ui.end}{#key ui.end}<EndScreen end={ui.end} />{/key}{/if}

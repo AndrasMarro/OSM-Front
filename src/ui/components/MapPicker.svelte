@@ -3,6 +3,7 @@
   import { actions, currentMapId, locked, ui } from '../store.svelte';
   import type { Span } from '../years';
   import CustomMaps from './CustomMaps.svelte';
+  import HistoricNotice from './HistoricNotice.svelte';
   import Icon from './Icon.svelte';
   import MapTile from './MapTile.svelte';
   import YearFilter from './YearFilter.svelte';
@@ -49,6 +50,7 @@
   {/each}
 </div>
 {#if dated}<div class="filter"><YearFilter years={inCategory.map((p) => p.year!)} bind:range /></div>{/if}
+{#if pack?.id === 'GermanReich'}<div class="filter"><HistoricNotice /></div>{/if}
 <div class="grid">
   {#each shown as p (p.id)}
     <MapTile pack={p} selected={p.id === currentMapId()} disabled={isLocked} onselect={() => pick(p.id)} />

@@ -125,6 +125,7 @@
           Karte: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>
           <a href="https://openmaptiles.org" target="_blank" rel="noopener">© OpenMapTiles</a>
           Daten: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+          <button type="button" class="link" onclick={() => (ui.dialog = 'history')}>Historischer Hinweis</button>
         </p>
       </div>
     </footer>
@@ -397,6 +398,15 @@
     margin: 0;
     color: var(--muted);
     font-size: 12px;
+  }
+  .link {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
   }
   .credits a {
     color: inherit;

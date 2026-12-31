@@ -5,6 +5,7 @@
   import { formatSpan, overlaps, type Span } from '../years';
   import ColorPicker from './ColorPicker.svelte';
   import FlagView from './FlagView.svelte';
+  import HistoricNotice from './HistoricNotice.svelte';
   import Icon from './Icon.svelte';
   import YearFilter from './YearFilter.svelte';
 
@@ -79,6 +80,7 @@
       </div>
       {#if years.length}<YearFilter {years} bind:range />{/if}
     {/if}
+    {#if flag.preset === 'h-german-reich'}<HistoricNotice />{/if}
     <div class="scroll">
       {#each groups as [label, list] (label)}
         {#if list.length}

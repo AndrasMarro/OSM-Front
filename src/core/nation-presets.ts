@@ -83,6 +83,7 @@ const HISTORIC: Row[] = [
   ['h-austria-hungary', 'Österreich-Ungarn', '#b8860b', '#c8102e', 'fortress'],
   ['h-byzantium', 'Byzantinisches Reich', '#6a0dad', '#ffd700', 'fortress'],
   ['h-german-empire', 'Deutsches Kaiserreich', '#2b2b2b', '#dd0000', 'industry'],
+  ['h-german-reich', 'Deutsches Reich', '#8f1a1a', '#1a1a1a', 'industry'],
   ['h-prussia', 'Preußen', '#1c2a44', '#ffffff', 'fortress'],
   ['h-ottoman', 'Osmanisches Reich', '#a01020', '#ffffff', 'expansion'],
   ['h-ussr', 'Sowjetunion', '#cc0000', '#ffd700', 'missile'],
@@ -307,7 +308,7 @@ const FANTASY: Row[] = [
 /** When each historic and ancient state existed (negative: BC), by common dating; for the year filter. */
 // prettier-ignore
 const YEARS: Record<string, [number, number]> = {
-  'h-austria-hungary': [1867, 1918], 'h-rome': [-27, 476], 'h-byzantium': [395, 1453], 'h-german-empire': [1871, 1918], 'h-prussia': [1701, 1947], 'h-ottoman': [1299, 1922],
+  'h-austria-hungary': [1867, 1918], 'h-rome': [-27, 476], 'h-byzantium': [395, 1453], 'h-german-empire': [1871, 1918], 'h-german-reich': [1933, 1945], 'h-prussia': [1701, 1947], 'h-ottoman': [1299, 1922],
   'h-ussr': [1922, 1991], 'h-british-empire': [1583, 1997], 'h-hre': [962, 1806], 'h-macedon': [-808, -168], 'h-carthage': [-814, -146], 'h-mongol': [1206, 1368],
   'h-yugoslavia': [1918, 1992], 'h-kalmar': [1397, 1523], 'h-habsburg': [1526, 1804], 'h-russia-empire': [1721, 1917], 'h-italy-kingdom': [1861, 1946], 'h-japan-empire': [1868, 1947],
   'h-korea-empire': [1897, 1910], 'h-qing': [1644, 1912], 'h-qajar': [1789, 1925], 'h-jerusalem': [1099, 1291], 'h-goryeo': [918, 1392], 'h-german-colonies': [1884, 1920],
