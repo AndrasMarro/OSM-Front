@@ -1015,6 +1015,8 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
 
 ### Version 1.15 – Erfolge, Münzen, Shop und Geschichte (abgeschlossen)
 
+- [x] **Startfehler** (1.15.2, Skript in `index.html`, läuft vor dem Spiel): jeder Fehler vor dem Menü zeigt `#start-error`, bei fehlendem WebGL 2
+      mit Anleitung. Gesperrter `localStorage`/`sessionStorage` wird für den Besuch ersetzt. Geprüft in Firefox 162 (`start.test.ts` prüft die Logik).
 - [x] **Konto** in Reitern (`AccountDialog`, `AccountProfile`, `AccountAchievements`, `AccountFriends`, `AccountShop`, `AccountBoard`), Münzen,
       Erfolge, Shop und Einladungen wie oben unter „Konten“ beschrieben; `reportGame` (`store.svelte.ts`) meldet das Spielende.
 - [x] **Spielwechsel** (`main.ts` `flyToSelected`): gleiche Karte → Kamera bleibt; andere Karte → seit 1.15.1 bleibt ihr letztes Bild

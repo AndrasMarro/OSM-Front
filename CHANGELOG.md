@@ -2,6 +2,13 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.15.2] – 2026-12-31 · Klare Meldung statt endlosem Laden
+
+- **Hilfe, wenn das Spiel nicht startet:** Stellt der Browser keine 3D-Grafik bereit, etwa nach einem Absturz des Grafiktreibers,
+  stand dort für immer „Karte wird geladen …“. Jetzt sagt die Seite, was los ist und was hilft.
+- **Start ohne Cookies:** Blockiert der Browser den Speicher der Seite, läuft das Spiel trotzdem. Einstellungen gelten dann nur
+  für diesen Besuch.
+
 ## [1.15.1] – 2026-12-31 · Weicher Kartenwechsel
 
 - **Karten blenden weich über:** Beim Wechsel zwischen Feldzug und Provinzen wurde die Karte kurz dunkel. Jetzt bleibt das alte
