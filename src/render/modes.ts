@@ -110,6 +110,13 @@ const provinceAt = (game: Game, cp: Int32Array) => {
   return (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : cp[y * w + x]);
 };
 
+/** The board's lines and areas, built once per game. */
+export function geometryOf(game: Game): Geometry {
+  let geo = geometries.get(game);
+  if (!geo) geometries.set(game, (geo = buildGeometry(game)));
+  return geo;
+}
+
 function buildGeometry(game: Game): Geometry {
   const { provinces } = game.provinces!;
   const cells = withoutPonds(game);
@@ -278,10 +285,17 @@ function renderPrint(canvas: HTMLCanvasElement, width: number, height: number, g
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(dpr, 0, 0, dpr, MARGIN * dpr, MARGIN * dpr);
-  ctx.lineJoin = 'round';
-  ctx.save();
   ctx.translate(at.x, at.y);
   ctx.scale(kx, ky);
+  inkBoard(ctx, game, geo, kx);
+}
+
+/**
+ * The board's bands and lines, drawn in grid space; `kx` is the size of a cell in CSS px. The running game and the
+ * setup's preview (preview.ts) share it.
+ */
+export function inkBoard(ctx: CanvasRenderingContext2D, game: Game, geo: Geometry, kx: number): void {
+  ctx.lineJoin = 'round';
   const ink = (path: Path2D, px: number, alpha: number) => {
     ctx.lineWidth = px / kx;
     ctx.strokeStyle = `rgb(${INK} / ${alpha}%)`;
@@ -300,16 +314,15 @@ function renderPrint(canvas: HTMLCanvasElement, width: number, height: number, g
   ink(geo.lines[MINOR], Math.max(0.7, Math.min(1.3, kx * 0.1)), 50);
   ink(geo.lines[COAST], Math.max(1, Math.min(2, kx * 0.14)), 75);
   ink(geo.lines[MAJOR], Math.max(2.4, Math.min(4.5, kx * 0.32)), 95);
-  ctx.restore();
 
   const w = game.width;
   const dashed = (pairs: [number, number][], dash: number[], px: number) => {
-    ctx.setLineDash(dash);
-    ctx.lineWidth = px;
+    ctx.setLineDash(dash.map((d) => d / kx));
+    ctx.lineWidth = px / kx;
     ctx.strokeStyle = `rgb(${INK} / 45%)`;
     ctx.beginPath();
     for (const pair of pairs) {
-      pair.forEach((c, i) => ctx[i ? 'lineTo' : 'moveTo'](at.x + ((c % w) + 0.5) * kx, at.y + (Math.floor(c / w) + 0.5) * ky));
+      pair.forEach((c, i) => ctx[i ? 'lineTo' : 'moveTo']((c % w) + 0.5, Math.floor(c / w) + 0.5));
     }
     ctx.stroke();
   };
@@ -318,6 +331,7 @@ function renderPrint(canvas: HTMLCanvasElement, width: number, height: number, g
   // Sea links: faint dashed lines between the label cells.
   const { provinces } = game.provinces!;
   dashed(provinces.flatMap((p) => p.sea.filter((n) => n > p.id).map((n): [number, number] => [p.label, provinces[n].label])), [5, 5], 1.5);
+  ctx.setLineDash([]);
 }
 
 /** Widths of the troop numbers at 100 px: measuring each piece's text in every frame was slow. */
@@ -450,8 +464,7 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
 
   const pm = game.provinces;
   if (pm) {
-    let geo = geometries.get(game);
-    if (!geo) geometries.set(game, (geo = buildGeometry(game)));
+    const geo = geometryOf(game);
     const cellPx = kx;
     drawPrint(ctx, game, geo, corner, far, clientWidth, clientHeight);
     ctx.save();

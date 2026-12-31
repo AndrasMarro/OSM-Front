@@ -7,6 +7,7 @@
   color-scheme: dark;
   --bg: #0e2027;
   --panel: #15292f;
+  --panel-title: #15292f;
   --panel-2: #1e383f;
   --line: #34525a;
   --text: #f3efe2;
@@ -102,6 +103,69 @@ body {
 }
 body:not(.map-shown) #map {
   opacity: 0;
+}
+/* Another map in the menu: a short cut under cover (main.ts `flyToSelected`). */
+body.map-cut #map {
+  opacity: 0;
+  transition: opacity 0.15s linear;
+}
+/*
+ * The step into a setup: the title's panel colour lies over the new panel and clears, so the change of table (and of
+ * content) is a short cross-fade.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .setup .panel {
+    position: relative;
+  }
+  .setup .panel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    background: var(--panel-title);
+    animation: unveil 0.22s var(--ease) both;
+  }
+}
+@keyframes unveil {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+/*
+ * The setup's scroll area: its bar stands near the panel's edge (24 px of padding there), with a gutter to the content.
+ * -20 + 8 (bar) + 12 keeps the content in line with the header and the start button.
+ */
+.setup .panel > .content {
+  margin-right: -20px;
+  padding: 0 12px 0 4px;
+  margin-left: -4px;
+  scrollbar-gutter: stable;
+  scrollbar-color: auto;
+}
+.setup .content::-webkit-scrollbar {
+  width: 8px;
+}
+.setup .content::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--line);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .setup .panel > .content {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+}
+.beta {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: var(--radius);
+  background: var(--gold);
+  color: #1f130b;
+  font: 700 13px/1.4 var(--font-body);
+  letter-spacing: 0.02em;
+  vertical-align: middle;
 }
 /* Only a slow start gets a word: it appears after a second, centred in what the menu leaves free. */
 #map-loading {

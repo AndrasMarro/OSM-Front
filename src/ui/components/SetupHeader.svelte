@@ -16,7 +16,7 @@
   <div class="band {ui.game}">
     <img src={game.picture} alt="" width="600" height="440" />
     <div>
-      <h1>{game.name}</h1>
+      <h1>{game.name}{#if game.beta}{" "}<span class="beta" title="In Entwicklung" aria-label="Beta, in Entwicklung">Beta</span>{/if}</h1>
       <p>{game.tagline}</p>
     </div>
   </div>

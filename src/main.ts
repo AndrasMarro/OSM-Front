@@ -31,8 +31,8 @@ import { buildingIconUrl, unitIconUrl } from './render/icons';
 import { fadeRegionLabels, paintLabels, PAPER_SEA, staffMap } from './render/basemap';
 import { clearLabels, decimal, drawLabels, factionIcon, formatTroops, landShare } from './render/labels';
 import { largestPiece } from './render/largest-piece';
-import { addGold, addPing, addShot, addSink, drawOverlay, frontOf, type Ghost } from './render/overlay';
-import { addFlash, clearFlashes, drawModes, NEUTRAL_COLOR, regionInk, type ModeView } from './render/modes';
+import { addGold, addPing, addShot, addSink, drawOverlay, frontOf, stillness, type Ghost } from './render/overlay';
+import { addFlash, clearFlashes, drawModes, geometryOf, NEUTRAL_COLOR, regionInk, type ModeView } from './render/modes';
 import { factionColor, TerritoryPainter } from './render/territory';
 import { TerritoryLayer } from './render/territory-layer';
 import { previewCanvas } from './render/preview';
@@ -240,7 +240,7 @@ const map = new MapLibreMap({
 });
 map.on('resize', () => {
   // In the menu the selected map stays framed beside the panel - unless the player frames or draws a map of their own.
-  if (ui.menu && !ui.picking && ui.editor === null) return frameSelected(0);
+  if (ui.menu && !ui.picking && ui.editor === null) return frameSelected();
   if (ui.menu) menuLeft = menuWidth();
   zoomFor();
 });
@@ -701,6 +701,9 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   if (map.getLayer(LAYER)) map.removeLayer(LAYER);
   if (map.getSource(LAYER)) map.removeSource(LAYER);
   session = s;
+  // The camera is the game's from here on: a cut still on its way is dropped, and the menu frames anew.
+  framed = null;
+  endCut();
   painter.paint(game);
   clearFlashes();
   fillHelpMode(game);
@@ -811,7 +814,7 @@ function showPreview(chosen: MapPackDefinition | null): void {
   previewTimer = window.setTimeout(async () => {
     try {
       // Between the heavy steps the browser gets to paint and to handle input.
-      const breathe = () => new Promise((r) => setTimeout(r));
+      const breathe = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
       const terrain = await terrainFor(pack);
       await breathe();
       if (key !== previewKey) return; // another map, or no setup any more
@@ -820,15 +823,23 @@ function showPreview(chosen: MapPackDefinition | null): void {
       void loadPlaces(); // the board's names, ready by the time the game starts
       await breathe();
       if (key !== previewKey) return;
+      geometryOf(board); // the lines, in a piece of their own
+      await breathe();
+      if (key !== previewKey) return;
       const [west, south, east, north] = pack.bbox;
-      map.addSource(PREVIEW, { type: 'canvas', canvas: previewCanvas(board), animate: false, coordinates: [[west, north], [east, north], [east, south], [west, south]] });
+      // Drawn for the size the map has on screen now.
+      const cellPx = (map.project([east, north]).x - map.project([west, north]).x) / proj.width;
+      const limit = Math.min(4096, map.getCanvas().getContext('webgl2')?.getParameter(WebGL2RenderingContext.MAX_TEXTURE_SIZE) ?? 4096);
+      map.addSource(PREVIEW, { type: 'canvas', canvas: previewCanvas(board, cellPx, window.devicePixelRatio || 1, limit), animate: false, coordinates: [[west, north], [east, north], [east, south], [west, south]] });
       // Below the place names and the nations' start marks.
-      map.addLayer({ id: PREVIEW, type: 'raster', source: PREVIEW, paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0, 'raster-opacity': 0.85 } }, map.getStyle().layers.find((l) => l.type === 'symbol' || l.id.startsWith('start-'))?.id);
+      map.addLayer({ id: PREVIEW, type: 'raster', source: PREVIEW, paint: { 'raster-fade-duration': 0, 'raster-opacity': 0, 'raster-opacity-transition': { duration: stillness.matches ? 0 : 350 } } }, map.getStyle().layers.find((l) => l.type === 'symbol' || l.id.startsWith('start-'))?.id);
+      // It fades in once MapLibre has taken the layer up.
+      map.once('render', () => key === previewKey && map.getLayer(PREVIEW) && map.setPaintProperty(PREVIEW, 'raster-opacity', 0.85));
     } catch (err) {
       console.warn('province preview unavailable', err);
       if (key === previewKey) previewKey = '';
     }
-  }, 250);
+  }, 350); // after the panel's cross-fade (style.css `unveil`)
 }
 
 /** Loads a map's terrain and starts the game - for everybody in the room, if there is one. */
@@ -867,36 +878,72 @@ const PRESET_IDS = new Set(mapRegistry.list().map((p) => p.id));
 const selectedPack = () => mapRegistry.get(currentMapId());
 
 /** Puts the selected map into the part of the screen the menu panel leaves free. */
-function frameSelected(duration: number): void {
+function frameSelected(): void {
   const pack = selectedPack();
   if (!pack || !ui.menu) return zoomFor();
   const [w, s, e, n] = pack.bbox;
   flushSync(); // the panel must be in the document to be measured
   menuLeft = menuWidth();
   limitZoom(pack, 22, false);
-  map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left: menuLeft + 40 }, duration });
+  map.fitBounds([w, s, e, n], { padding: { top: 40, bottom: 40, right: 40, left: menuLeft + 40 }, duration: 0 });
 }
 
-/** The background map travels to the selected map while the menu is open. */
+/** The map the menu shows (null: none, the camera was elsewhere). */
+let framed: string | null = null;
+/** The fade-out, then the longest the map stays covered. */
+let cutTimers: number[] = [];
+/** Counts the cuts: what an earlier one still waits for is ignored. */
+let cuts = 0;
+const CUT_OUT_MS = 150;
+const CUT_MAX_MS = 1200;
+function endCut(): void {
+  cuts++;
+  cutTimers.forEach(clearTimeout);
+  document.body.classList.remove('map-cut');
+}
+/** Calls back once the map's picture of this pack is complete. */
+function whenDrawn(pack: MapPackDefinition, done: () => void): void {
+  void Promise.all([applyTheme(pack), showBorders(pack, false)]).then(() => {
+    map.once('idle', done);
+    map.triggerRepaint(); // `idle` only follows a frame
+  });
+}
+
+/**
+ * Shows the selected map behind the menu. The same map stays as it is; another one is a short cut: the map fades out,
+ * jumps while covered and fades in complete. No flight: the new map's zoom limits would tear the old view apart.
+ */
 function flyToSelected(): void {
   const pack = selectedPack();
   if (!pack || !ui.menu) return;
-  frameSelected(mapShown ? 1500 : 0);
-  const dressed = Promise.all([applyTheme(pack), showBorders(pack, false)]);
-  if (mapShown) return;
-  void dressed.then(() => {
-    map.once('idle', showMap);
-    map.triggerRepaint(); // `idle` only follows a frame
-  });
+  const key = `${pack.id}:${pack.theme}:${terrainKey(pack)}`;
+  if (key === framed) return;
+  framed = key;
+  if (!mapShown) {
+    frameSelected();
+    return whenDrawn(pack, showMap);
+  }
+  endCut();
+  const cut = cuts;
+  document.body.classList.add('map-cut');
+  cutTimers = [
+    window.setTimeout(() => {
+      if (!ui.menu) return endCut();
+      frameSelected();
+      const reveal = () => cut === cuts && endCut();
+      cutTimers.push(window.setTimeout(reveal, CUT_MAX_MS));
+      whenDrawn(pack, reveal);
+    }, stillness.matches ? 0 : CUT_OUT_MS),
+  ];
 }
 
 /** In the setup: where the nations of the selected map start (`count` of them, 0 clears the marks), and its capitals. */
 async function markStarts(count: number): Promise<void> {
   const pack = selectedPack();
-  const own = pack && count ? await ownLand(pack) : () => false;
+  // The province game's setup shows its board and no start marks: its seats are drawn when the game begins.
+  const own = pack && count && ui.game !== 'provinces' ? await ownLand(pack) : () => false;
   await mapReady;
   if (!ui.menu || pack !== selectedPack()) return; // a game started, or another map was picked meanwhile
-  // The province game's setup shows its board and no start marks: its seats are drawn when the game begins.
   const board = ui.game === 'provinces';
   showPreview(board && ui.screen === 'setup' && !ui.picking && pack ? pack : null);
   if (board || !pack || !count) return showStarts(map, []);

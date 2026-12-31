@@ -257,7 +257,6 @@
   .content {
     flex: 1;
     min-height: 0;
-    padding-right: 4px;
     overflow-y: auto;
   }
   h2 {
