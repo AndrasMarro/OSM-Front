@@ -370,8 +370,8 @@ begin
   on conflict (id) do nothing;
   return new;
 end $$;
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created after insert on auth.users for each row execute function public.new_profile();
+-- Replaced, not dropped: auth.users belongs to Supabase's sign-in service, and only an owner may drop its triggers.
+create or replace trigger on_auth_user_created after insert on auth.users for each row execute function public.new_profile();
 
 -- Accounts created before this script ran get their profile now.
 insert into public.profiles (id, display_name, avatar_url)
