@@ -14,9 +14,11 @@ export const ROUND_TICKS = 300;
 /** Troops of a nation's first province, and what it may place in the first round. */
 export const START_TROOPS = 5;
 export const START_RESERVE = 3;
-/** Provinces under this share of the mean province size are merged into their largest neighbour; islands that small stay unownable. */
+/** Provinces under this share of the mean province size are merged into their largest neighbour. */
 const MIN_SHARE = 0.25;
-/** Two coasts this many water cells apart (or fewer) are linked by sea. */
+/** An island, or a group of islands no more than SEA_LINK apart, is a province from this share of the mean size on: Madagascar, Franz Josef Land. */
+const ISLAND_SHARE = 0.04;
+/** Two coasts this many water cells apart (or fewer) are linked by sea; what then still is apart is joined by `joinPieces`. */
 const SEA_LINK = 10;
 
 export interface Province {
@@ -45,7 +47,7 @@ export interface Region {
 }
 
 export interface ProvinceMap {
-  /** Province id per cell, -1 for water, out of bounds and islands too small to own. */
+  /** Province id per cell, -1 for water and out of bounds. */
   cellProvince: Int32Array;
   provinces: Province[];
   regions: Region[];
@@ -84,6 +86,7 @@ export function buildProvinces(g: Game): ProvinceMap {
   const target = clamp(Math.round(g.landCells / 3000), 16, 64);
   const step = Math.sqrt(g.landCells / target);
   const minSize = Math.max(12, Math.floor((g.landCells / target) * MIN_SHARE));
+  const islandSize = Math.max(12, Math.floor((g.landCells / target) * ISLAND_SHARE));
   const jitter = mulberry32(w * 7919 + h * 104729 + g.landCells);
   const cp = new Int32Array(n).fill(-1);
   let count = 0;
@@ -92,7 +95,7 @@ export function buildProvinces(g: Game): ProvinceMap {
     for (let gx = step / 2; gx < w; gx += step) {
       const jx = clamp(Math.floor(gx + (jitter() - 0.5) * step * 0.8), 0, w - 1);
       const jy = clamp(Math.floor(gy + (jitter() - 0.5) * step * 0.8), 0, h - 1);
-      const c = g.nearest(jy * w + jx, Math.ceil(step / 2), (x) => land(x) && cp[x] < 0);
+      const c = g.nearest(jy * w + jx, Math.ceil(step / 2), (x) => land(x) && cp[x] < 0 && compSize[comp[x]] >= islandSize);
       if (c >= 0) {
         cp[c] = count++;
         queue[tail++] = c;
@@ -105,13 +108,14 @@ export function buildProvinces(g: Game): ProvinceMap {
     const c = queue[head++];
     g.eachNeighbor(c, (m) => land(m) && cp[m] < 0 && ((cp[m] = cp[c]), (queue[tail++] = m)));
   }
-  // A land mass without a seed becomes one province of its own, if it is big enough.
+  // An island without a seed becomes one province of its own, if it is big enough.
   const own = new Map<number, number>();
   for (let c = 0; c < n; c++) {
-    if (cp[c] >= 0 || !land(c) || seeded.has(comp[c]) || compSize[comp[c]] < minSize) continue;
+    if (cp[c] >= 0 || !land(c) || seeded.has(comp[c]) || compSize[comp[c]] < islandSize) continue;
     if (!own.has(comp[c])) own.set(comp[c], count++);
     cp[c] = own.get(comp[c])!;
   }
+  count = groupIslets(g, cp, comp, compSize, islandSize, count);
 
   // Merge small provinces into their largest land neighbour.
   const size = new Array<number>(count).fill(0);
@@ -134,10 +138,10 @@ export function buildProvinces(g: Game): ProvinceMap {
     gone[small] = true;
     into[small] = big;
   }
-  // Compact ids; what is still tiny (a lone island) stays free.
+  // Compact ids.
   const newId = new Array<number>(count).fill(-1);
   let total = 0;
-  for (let i = 0; i < count; i++) if (!gone[i] && size[i] >= minSize) newId[i] = total++;
+  for (let i = 0; i < count; i++) if (!gone[i]) newId[i] = total++;
   const root = (i: number): number => (gone[i] ? root(into[i]) : i);
   const provinces: Province[] = Array.from({ length: total }, (_, id) => ({ id, name: `Provinz ${id + 1}`, cells: [], label: 0, region: 0, neighbors: [], sea: [], owner: 0, troops: 0 }));
   for (let c = 0; c < n; c++) {
@@ -149,7 +153,10 @@ export function buildProvinces(g: Game): ProvinceMap {
   // Borders: land first, then sea links between different land masses.
   const land2 = landBorders(g, cp, total);
   const sea = Array.from({ length: total }, () => new Set<number>());
-  seaLinks(g, cp, comp, sea);
+  // A province with islets off its coast belongs to the largest land mass it has a part of.
+  const mass = provinces.map((p) => p.cells.reduce((m, c) => (compSize[comp[c]] > compSize[m] ? comp[c] : m), comp[p.cells[0]]));
+  seaLinks(g, cp, mass, sea);
+  joinPieces(g, cp, land2, sea);
   const cx: number[] = [];
   const cy: number[] = [];
   for (const p of provinces) {
@@ -157,14 +164,16 @@ export function buildProvinces(g: Game): ProvinceMap {
     p.sea = [...sea[p.id]].sort((a, b) => a - b);
     let sx = 0;
     let sy = 0;
-    for (const c of p.cells) {
+    // Its place on the board is on its main island, not in the sea between them.
+    const main = p.cells.filter((c) => comp[c] === mass[p.id]);
+    for (const c of main) {
       sx += c % w;
       sy += Math.floor(c / w);
     }
-    cx.push(sx / p.cells.length);
-    cy.push(sy / p.cells.length);
+    cx.push(sx / main.length);
+    cy.push(sy / main.length);
     let best = Infinity;
-    for (const c of p.cells) {
+    for (const c of main) {
       const d = sq((c % w) - cx[p.id]) + sq(Math.floor(c / w) - cy[p.id]);
       if (d < best) ((best = d), (p.label = c));
     }
@@ -175,6 +184,55 @@ export function buildProvinces(g: Game): ProvinceMap {
   // Neutral garrisons.
   for (const p of provinces) p.troops = 1 + Math.floor(g.rng() * 3);
   return { cellProvince: cp, provinces, regions };
+}
+
+/**
+ * The islands too small for a province of their own: those within SEA_LINK of a province's coast belong to it, the
+ * rest form archipelagos, which are a province each if they add up to enough land. What is left (the Azores) goes to
+ * the nearest province, however far. Returns the new province count.
+ */
+function groupIslets(g: Game, cp: Int32Array, comp: Int32Array, compSize: number[], islandSize: number, count: number): number {
+  const { terrain } = g;
+  const n = cp.length;
+  const loose = (c: number) => cp[c] < 0 && isLand(terrain[c]);
+  /** The water up to `reach` cells off the cells that carry a label (>= 0), nearest first: whose it is, and how far out. */
+  const flood = (label: (c: number) => number, reach = SEA_LINK) => {
+    const lab = new Int32Array(n).fill(-1);
+    const dist = new Int32Array(n);
+    const queue: number[] = [];
+    for (let c = 0; c < n; c++) if ((lab[c] = label(c)) >= 0) queue.push(c);
+    for (let head = 0; head < queue.length; head++) {
+      const c = queue[head];
+      if (dist[c] < reach) g.eachNeighbor(c, (m) => terrain[m] === Terrain.WATER && lab[m] < 0 && ((lab[m] = lab[c]), (dist[m] = dist[c] + 1), queue.push(m)));
+    }
+    return { lab, dist, queue };
+  };
+
+  /** Loose islands go to the province whose flood washes against them first. */
+  const adopt = (reach?: number) => {
+    const home = new Map<number, number>();
+    const coast = flood((c) => cp[c], reach);
+    for (const c of coast.queue) g.eachNeighbor(c, (m) => loose(m) && !home.has(comp[m]) && home.set(comp[m], coast.lab[c]));
+    for (let c = 0; c < n; c++) if (loose(c)) cp[c] = home.get(comp[c]) ?? -1;
+  };
+
+  adopt();
+  const { lab, dist, queue } = flood((c) => (loose(c) ? comp[c] : -1));
+  const parent = compSize.map((_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  for (const c of queue) g.eachNeighbor(c, (m) => lab[m] >= 0 && dist[c] + dist[m] <= SEA_LINK && (parent[root(lab[m])] = root(lab[c])));
+  const area = new Array<number>(compSize.length).fill(0);
+  for (const i of new Set(queue.filter(loose).map((c) => comp[c]))) area[root(i)] += compSize[i];
+  const id = new Map<number, number>();
+  for (let c = 0; c < n; c++) {
+    if (!loose(c)) continue;
+    const r = root(comp[c]);
+    if (area[r] < islandSize) continue;
+    if (!id.has(r)) id.set(r, count++);
+    cp[c] = id.get(r)!;
+  }
+  adopt(Infinity);
+  return count;
 }
 
 /** Provinces that share a land border (4-neighbours), as one set per province. */
@@ -191,7 +249,7 @@ function landBorders(g: Game, cp: Int32Array, count: number): Set<number>[] {
 }
 
 /** Floods the water from every coast: two provinces on different land masses are linked where their floods meet within SEA_LINK cells. */
-function seaLinks(g: Game, cp: Int32Array, comp: Int32Array, sea: Set<number>[]): void {
+function seaLinks(g: Game, cp: Int32Array, mass: number[], sea: Set<number>[]): void {
   const { terrain } = g;
   const n = cp.length;
   const lab = new Int32Array(n).fill(-1);
@@ -209,17 +267,66 @@ function seaLinks(g: Game, cp: Int32Array, comp: Int32Array, sea: Set<number>[])
     if (dist[c] >= SEA_LINK) continue;
     g.eachNeighbor(c, (m) => water(m) && lab[m] < 0 && ((lab[m] = lab[c]), (dist[m] = dist[c] + 1), queue.push(m)));
   }
-  const firstCell = new Map<number, number>();
-  for (let c = 0; c < n; c++) if (cp[c] >= 0 && !firstCell.has(cp[c])) firstCell.set(cp[c], c);
-  const massOf = (p: number) => comp[firstCell.get(p)!];
   for (const c of queue) {
     g.eachNeighbor(c, (m) => {
       const other = cp[m] >= 0 ? cp[m] : lab[m];
       const gap = cp[m] >= 0 ? dist[c] : lab[m] >= 0 ? dist[c] + dist[m] : Infinity;
-      if (other < 0 || other === lab[c] || gap > SEA_LINK || massOf(other) === massOf(lab[c])) return;
+      if (other < 0 || other === lab[c] || gap > SEA_LINK || mass[other] === mass[lab[c]]) return;
       sea[lab[c]].add(other);
       sea[other].add(lab[c]);
     });
+  }
+}
+
+/**
+ * Links what is still apart, however far: Iceland, Spitsbergen, a remote archipelago. The whole map is flooded from all
+ * provinces; where two floods meet lies a shortest way. The shortest ones that join two pieces of the board become links,
+ * and each piece gets a second one of similar length if it has any, so that few islands are dead ends.
+ */
+function joinPieces(g: Game, cp: Int32Array, land: Set<number>[], sea: Set<number>[]): void {
+  const total = sea.length;
+  const parent = Array.from({ length: total }, (_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  for (let p = 0; p < total; p++) for (const m of [...land[p], ...sea[p]]) parent[root(m)] = root(p);
+  const piece = parent.map((_, i) => root(i));
+  if (piece.every((p) => p === piece[0])) return;
+
+  const lab = cp.slice();
+  const dist = new Int32Array(cp.length);
+  const queue = new Int32Array(cp.length);
+  let tail = 0;
+  for (let c = 0; c < cp.length; c++) if (cp[c] >= 0) queue[tail++] = c;
+  for (let head = 0; head < tail; head++) {
+    const c = queue[head];
+    g.eachNeighbor(c, (m) => lab[m] < 0 && ((lab[m] = lab[c]), (dist[m] = dist[c] + 1), (queue[tail++] = m)));
+  }
+  const ways = new Map<number, number>();
+  for (let c = 0; c < cp.length; c++) {
+    g.eachNeighbor(c, (m) => {
+      const [a, b] = [lab[c], lab[m]];
+      if (a >= b || piece[a] === piece[b]) return;
+      const gap = dist[c] + dist[m];
+      if (gap < (ways.get(a * total + b) ?? Infinity)) ways.set(a * total + b, gap);
+    });
+  }
+  /** Links per piece, and the length of its first one. */
+  const links = new Map<number, [count: number, first: number]>();
+  for (const [key, gap] of [...ways].sort((x, y) => x[1] - y[1] || x[0] - y[0])) {
+    const a = Math.floor(key / total);
+    const b = key % total;
+    const wants = (p: number) => {
+      const l = links.get(piece[p]);
+      return !!l && l[0] < 2 && gap <= 2 * l[1];
+    };
+    if (root(a) === root(b) && !wants(a) && !wants(b)) continue;
+    parent[root(b)] = root(a);
+    sea[a].add(b);
+    sea[b].add(a);
+    for (const p of [a, b]) {
+      const l = links.get(piece[p]);
+      if (l) l[0]++;
+      else links.set(piece[p], [1, gap]);
+    }
   }
 }
 

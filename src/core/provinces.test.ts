@@ -18,15 +18,12 @@ const archipelago = (gap = 4) => (x: number, y: number) => {
 const pm = (g: ReturnType<typeof world>) => g.provinces!;
 
 describe('province map', () => {
-  it('covers all land except tiny islands, and gives bigger islands a province of their own', () => {
+  it('covers all land, and gives bigger islands a province of their own', () => {
     const g = world(60, 40, archipelago(), 1, rules);
     const { cellProvince: cp, provinces } = pm(g);
     for (let c = 0; c < cp.length; c++) {
       const land = g.terrain[c] !== Terrain.WATER;
-      const x = c % 60;
-      const y = Math.floor(c / 60);
-      const tiny = (x >= 56 && y >= 20 && y < 22) || (x === 58 && y === 30);
-      expect(cp[c] >= 0, `cell ${x},${y}`).toBe(land && !tiny);
+      expect(cp[c] >= 0, `cell ${c % 60},${Math.floor(c / 60)}`).toBe(land);
     }
     expect(provinces.length).toBeGreaterThanOrEqual(16);
     for (const p of provinces) {
@@ -36,11 +33,11 @@ describe('province map', () => {
       expect(p.troops).toBeLessThanOrEqual(3);
     }
     const island = cp[at(g, 52, 7)];
-    expect(provinces[island].cells.length).toBe(36);
+    expect(provinces[island].cells.length).toBeGreaterThanOrEqual(36);
     expect(cp[at(g, 10, 10)]).not.toBe(island);
   });
 
-  it('has symmetric, sorted borders and a sea link across a narrow strait only', () => {
+  it('has symmetric, sorted borders and a sea link across a narrow strait', () => {
     const g = world(60, 40, archipelago(), 1, rules);
     for (const p of pm(g).provinces) {
       expect(p.neighbors).toEqual([...p.neighbors].sort((a, b) => a - b));
@@ -49,8 +46,41 @@ describe('province map', () => {
     const island = pm(g).provinces[pm(g).cellProvince[at(g, 52, 7)]];
     expect(island.neighbors.length).toBeGreaterThan(0);
     expect(island.sea).toEqual(island.neighbors);
-    const far = world(70, 40, archipelago(16), 1, rules);
-    expect(far.provinces!.provinces[far.provinces!.cellProvince[at(far, 46 + 16 + 2, 7)]].neighbors).toEqual([]);
+  });
+
+  it('gives islets to the coast they lie off, makes an archipelago one province, and a remote rock part of the nearest one', () => {
+    // Mainland; a 2x2 islet 5 cells off it; far out four 3x3 islands with gaps of 3; and a lone rock.
+    const isle = (x: number, y: number, x0: number, y0: number, s: number) => x >= x0 && x < x0 + s && y >= y0 && y < y0 + s;
+    const group = [[70, 5], [76, 5], [70, 11], [76, 11]];
+    const g = world(100, 40, (x, y) => (x < 46 || isle(x, y, 51, 20, 2) || group.some(([a, b]) => isle(x, y, a, b, 3)) || isle(x, y, 90, 36, 1) ? Terrain.PLAINS : Terrain.WATER), 1, rules);
+    const { provinces, cellProvince: cp } = pm(g);
+    expect(cp[at(g, 51, 20)]).toBe(cp[at(g, 45, 20)]);
+    const chain = cp[at(g, 71, 6)];
+    expect(group.map(([x, y]) => cp[at(g, x, y)])).toEqual([chain, chain, chain, chain]);
+    expect(provinces[chain].cells.length).toBe(37);
+    expect(provinces[chain].sea.length).toBeGreaterThan(0);
+    // Its piece stands on one of the four, not on the rock or in the sea.
+    expect(group.some(([x, y]) => isle(provinces[chain].label % 100, Math.floor(provinces[chain].label / 100), x, y, 3))).toBe(true);
+    expect(cp[at(g, 90, 36)]).toBe(chain);
+  });
+
+  it('leaves no island cut off: the pieces of the board are joined by their shortest ways over the sea', () => {
+    // Mainland, an island 16 cells off its coast, and a second one 14 cells beyond that: all far over the usual reach.
+    const isle = (x: number, y: number, x0: number, y0: number) => x >= x0 && x < x0 + 6 && y >= y0 && y < y0 + 6;
+    const g = world(100, 40, (x, y) => (x < 46 || isle(x, y, 62, 5) || isle(x, y, 82, 25) ? Terrain.PLAINS : Terrain.WATER), 1, rules);
+    const { provinces, cellProvince: cp } = pm(g);
+    const seen = new Set([0]);
+    for (const id of seen) for (const n of provinces[id].neighbors) seen.add(n);
+    expect(seen.size).toBe(provinces.length);
+    const near = provinces[cp[at(g, 64, 7)]];
+    const outer = provinces[cp[at(g, 84, 27)]];
+    expect(near.sea).toContain(outer.id);
+    // Two ways out where there is a second one of similar length; never a web of links across the map.
+    expect(near.sea.length).toBeGreaterThanOrEqual(2);
+    for (const p of [near, outer]) {
+      expect(p.sea.length).toBeLessThanOrEqual(4);
+      for (const n of p.sea) expect(provinces[n].sea).toContain(p.id);
+    }
   });
 
   it('groups provinces into regions with a bonus, and is deterministic', () => {
