@@ -712,6 +712,7 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   // The camera is the game's from here on: a cut still on its way is dropped, and the menu frames anew.
   framed = null;
   endCut();
+  still.width = 0; // no picture is held during a game
   painter.paint(game);
   clearFlashes();
   fillHelpMode(game);
@@ -898,28 +899,51 @@ function frameSelected(): void {
 
 /** The map the menu shows (null: none, the camera was elsewhere). */
 let framed: string | null = null;
-/** The fade-out, then the longest the map stays covered. */
-let cutTimers: number[] = [];
+/** The old map's last picture, over the new map until that one is complete; below MapLibre's own controls. */
+const still = document.createElement('canvas');
+still.id = 'map-still';
+map.getCanvasContainer().after(still);
+let cutTimer = 0;
 /** Counts the cuts: what an earlier one still waits for is ignored. */
 let cuts = 0;
-const CUT_OUT_MS = 150;
-const CUT_MAX_MS = 1200;
+/** The longest the old picture stays: a slow line shows the new map as far as it has come. */
+const CUT_MAX_MS = 2500;
 function endCut(): void {
   cuts++;
-  cutTimers.forEach(clearTimeout);
+  clearTimeout(cutTimer);
   document.body.classList.remove('map-cut');
 }
-/** Calls back once the map's picture of this pack is complete. */
-function whenDrawn(pack: MapPackDefinition, done: () => void): void {
+/** Keeps what the screen shows right now - in the middle of a cross-fade the mix of both maps, so that nothing jumps. */
+function holdPicture(): void {
+  const live = map.getCanvas();
+  let shown = Number(getComputedStyle(still).opacity);
+  if (still.width !== live.width || still.height !== live.height) {
+    still.width = live.width;
+    still.height = live.height;
+    shown = 0;
+  }
+  map.redraw(); // WebGL's picture can only be read right after a frame
+  const ink = still.getContext('2d')!;
+  ink.globalAlpha = 1 - shown;
+  ink.drawImage(live, 0, 0);
+}
+/** Calls back once the map's picture of this pack is complete (`idle`), or as soon as only its names still fade in (`render`). */
+function whenDrawn(pack: MapPackDefinition, event: 'idle' | 'render', done: () => void): void {
   void Promise.all([applyTheme(pack), showBorders(pack, false)]).then(() => {
-    map.once('idle', done);
-    map.triggerRepaint(); // `idle` only follows a frame
+    const check = () => {
+      if (!map.loaded()) return;
+      map.off(event, check);
+      done();
+    };
+    map.on(event, check);
+    map.triggerRepaint(); // both events only follow a frame
   });
 }
 
 /**
- * Shows the selected map behind the menu. The same map stays as it is; another one is a short cut: the map fades out,
- * jumps while covered and fades in complete. No flight: the new map's zoom limits would tear the old view apart.
+ * Shows the selected map behind the menu. The same map stays as it is; for another one the old picture stays up while
+ * the map jumps beneath it, and then fades into the complete new one. No flight: the new map's zoom limits would tear
+ * the old view apart.
  */
 function flyToSelected(): void {
   const pack = selectedPack();
@@ -929,20 +953,16 @@ function flyToSelected(): void {
   framed = key;
   if (!mapShown) {
     frameSelected();
-    return whenDrawn(pack, showMap);
+    return whenDrawn(pack, 'idle', showMap);
   }
+  holdPicture();
   endCut();
   const cut = cuts;
   document.body.classList.add('map-cut');
-  cutTimers = [
-    window.setTimeout(() => {
-      if (!ui.menu) return endCut();
-      frameSelected();
-      const reveal = () => cut === cuts && endCut();
-      cutTimers.push(window.setTimeout(reveal, CUT_MAX_MS));
-      whenDrawn(pack, reveal);
-    }, stillness.matches ? 0 : CUT_OUT_MS),
-  ];
+  frameSelected();
+  const reveal = () => cut === cuts && endCut();
+  cutTimer = window.setTimeout(reveal, CUT_MAX_MS);
+  whenDrawn(pack, 'render', reveal);
 }
 
 /** In the setup: where the nations of the selected map start (`count` of them, 0 clears the marks), and its capitals. */
