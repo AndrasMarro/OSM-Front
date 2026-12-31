@@ -2,6 +2,14 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.13.1] – 2026-12-31 · Provinzen läuft flüssig
+
+- **Provinzen läuft flüssiger:** Das Brett zeichnet Küsten und Grenzen nur noch neu, wenn es nötig ist, statt in jedem Bild. Auf
+  langsamen Rechnern sind Verschieben und Zoomen zwei- bis dreimal so schnell.
+- **Schneller am Brett:** Vorbereitung und Spielstart stocken deutlich weniger, weil das Spiel das Brett aus der Vorschau übernimmt.
+- **Kleine Inseln zeigen ihre Provinz:** Eine feine gepunktete Linie führt von Azoren, Färöer und anderen Inseln zu der Provinz,
+  zu der sie gehören. Gestrichelte Linien bleiben die Seewege, über die man angreift.
+
 ## [1.13.0] – 2026-12-31 · Fatale MIRV, echter Siegesbildschirm, klare Fronten
 
 - **MIRV vernichtet ein Land:** Sie wird auf eine Nation gerichtet statt auf einen Punkt, erreicht jedes Ziel und lässt 24 bis

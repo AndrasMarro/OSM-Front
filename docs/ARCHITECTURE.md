@@ -419,7 +419,7 @@ läuft alles wie bisher aus dem `localStorage`.
 | `src/net/` | `lockstep.ts` (Host-Tick), `transport.ts` (Relay / trystero / BroadcastChannel), `lobby.ts` (Raum, Host, Namen, `parseRoom`), `account.ts` (Supabase: Anmeldung, Profil, Karten, Spiele, Rangliste, Freunde) |
 | `supabase/` | `schema.sql`: Tabellen, Sicht `leaderboard`, Zugriffsregeln – einmal im SQL-Editor von Supabase ausführen |
 | `src/osm/` | Terrain-Ableitung aus OSM-Kacheln und aus PNG-Masken; `countries.ts` (Ländermaske, Grenzlinien) |
-| `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `themes.ts` (Welten: Palette, Geländenamen, Boden), `basemap.ts` (Farben und Namen der Basiskarte), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost), `modes.ts` (Spielbrett der Provinzen: Grenzen, Figuren, Namen), `pieces.ts` (eingefärbte Figuren), `preview.ts` (Brett in der Vorbereitung), `sizes.ts` (Größen je Zoom), `largest-piece.ts` (Ziel des Ranglisten-Klicks) |
+| `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `themes.ts` (Welten: Palette, Geländenamen, Boden), `basemap.ts` (Farben und Namen der Basiskarte), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost), `modes.ts` (Spielbrett der Provinzen: Grenzen, Figuren, Namen), `pieces.ts` (eingefärbte Figuren), `preview.ts` (Brett in der Vorbereitung), `ties.ts` (Linien kleiner Inseln zu ihrer Provinz), `sizes.ts` (Größen je Zoom), `largest-piece.ts` (Ziel des Ranglisten-Klicks) |
 | `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, laufende Angriffe, Dialog, Karten-Editor), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (spielt `src/assets/sounds/`, gebaut mit `scripts/audio/render-sounds.py`), `history.ts` (Landanteil im Verlauf), `tutorial.ts` (Zustandsautomaten der Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
 | `src/main.ts` | Karte, Start-Bildschirm, Lobby, HUD, Maus- und Tastensteuerung, Radialmenü, Tutorial-Führung, Alarme, Angebote, Spielschleife |
 | `.claude/commands/` | Projekt-Skills: `/verify` (Tests, Build, Browser, Doku, Commit) und `/add-content` (neue Gebäude/Einheiten/Karten) |
@@ -997,6 +997,24 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       gefallen), Kuba, Kartenränder der Welt, Ranglisten-Klick auf 5 Felder; je Spiel zwei Tabs mit gleichem Spielstand über Bau,
       MIRV, Verkauf, Ende und Neustart, 0 Konsolenfehler. Nicht geprüft: Klang mit dem Ohr, echte Handys, Raster-Ebene ohne WebGL2
       (dort ohne Frontlinien).
+
+### Version 1.13.1 – Provinzen läuft flüssig (abgeschlossen)
+
+- [x] **Druck des Bretts** (`modes.ts` `drawPrint`): Küsten, Grenzen, Seewege und Insel-Linien liegen auf einer eigenen Fläche, 256 px
+      größer als das Fenster, und werden nur noch kopiert. Neu gezeichnet wird bei Stillstand nach einem Zoom, ab Faktor 0,75/1,35 und
+      wenn der Ausschnitt den Rand verlässt; beim Zoomen sind die Linien also kurz weich. Truppenzahlen haben ganze Schriftgrößen
+      (sonst rastert der Browser alle Ziffern in jedem Bild neu).
+- [x] **Brett einmal je Gelände** (`provinces.ts` `buildBoard`, `boards`): Alles, was nur vom Gelände abhängt, liegt in einer `WeakMap`
+      je Gelände-Array; jede Partie bekommt eigene `Province`- und `Region`-Objekte, Namen und Garnisonen. `cellProvince`, `cells`,
+      `neighbors` und `sea` sind geteilt und dürfen nicht verändert werden. `Islands` und `seaMap` entstehen in Provinzen nicht
+      (`game.islands` ist dort null). Prüfsummen der Bretter von sechs Karten vorher und nachher gleich.
+- [x] **Insel-Linien** (`ties.ts` `islandTies`): jedes Teil einer Provinz ist mit dem nächsten größeren Teil verbunden, gezeichnet ab
+      5 Zellen Abstand.
+- [x] Gemessen (Europa, 1920×1080), vorher → nachher: ohne beschleunigte 2D-Fläche im Stand 41 → 143 Bilder/s; CPU 4× gebremst,
+      Verschieben mit Zoomen 33 → 110 (Welt 50 → 97); längste Blockade beim Öffnen der Vorbereitung 766 → 308 ms, beim Start 515 → 166 ms.
+- [x] Geprüft: 338 Vitest-Tests; im Browser Europa, Welt, Schweiz und Balkan, Setzen und Angreifen, zweite Partie auf demselben Brett,
+      375 px Breite mit dreifacher Pixeldichte; je Spiel zwei Tabs mit gleichem Spielstand, 0 Konsolenfehler. Nicht geprüft: Firefox,
+      echte Handys.
 
 Bekannte Grenzen: siehe `docs/TODO.md`.
 
