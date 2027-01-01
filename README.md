@@ -14,6 +14,12 @@ Raketensilos, schmiede Bündnisse – allein gegen die KI oder mit Freunden. Dir
 
 </div>
 
+> **English:** OSM-Front is a real-time strategy game on the real map of Europe, built from OpenStreetMap data. Found a nation,
+> take the continent cell by cell, build cities, ports and missile silos, and forge alliances. Rivers, mountains and seas slow
+> you down just as they would in reality. Play solo against the AI or with friends, free and without installing anything.
+
+![Spielszene: Die Nationen breiten sich über Europa aus](docs/screenshots/gameplay.gif)
+
 ## Warum OSM-Front?
 
 - 🗺️ **Die echte Welt als Spielbrett.** Flüsse, Gebirge, Wälder, Autobahnen und Städte kommen aus OpenStreetMap –
