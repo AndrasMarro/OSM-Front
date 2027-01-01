@@ -90,7 +90,10 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 - **Flaggen-Designer:** Grundmuster, Auflage und Emblem in Ebenen – oder eine der über 350 Vorlagen.
 - **Konto (optional):** Anmeldung mit Google; Nation, Einstellungen und eigene Karten auf jedem Gerät, Statistik,
   Rangliste und Freunde, die du direkt in deinen Raum einlädst.
-- **Erfolge und Shop:** 24 Erfolge, Münzen nach jedem Spiel und 18 Profilbilder in 3D, die man dafür kauft.
+- **Gold, Aufgaben und Shop:** Gold nach jedem Spiel, für Aufgaben des Tages und der Woche und für 29 Erfolge. Dafür gibt es
+  Profilbilder, Farben, Doktrinen und Plätze für eigene Flaggen.
+- **Zwei Sprachen:** Deutsch und Englisch, umschaltbar in den Einstellungen.
+- **Farbsehen:** eigene Farben für Protanopie, Deuteranopie und Tritanopie.
 
 ## Steuerung
 
@@ -188,7 +191,7 @@ das Spiel per WebRTC direkt zwischen den Browsern (Vermittlung über Nostr-Relay
 Das Konto ist freiwillig; ohne Anmeldung liegt alles im Browser. Angemeldet spricht der Browser direkt mit Supabase.
 Wer was lesen und schreiben darf, regelt die Datenbank selbst (Row Level Security in `supabase/schema.sql`): jeder
 schreibt nur sein eigenes Profil, seine Karten und Spiele; Rangliste und Namen sind öffentlich, Freundschaften sehen
-nur die beiden Beteiligten. Münzen, Erfolge und Käufe schreibt niemand direkt, sondern nur Funktionen der Datenbank
+nur die beiden Beteiligten. Gold, Erfolge, Aufgaben und Käufe schreibt niemand direkt, sondern nur Funktionen der Datenbank
 (`finish_game`, `buy_item` …). Weil die Partien im Browser laufen, kann der Server ein Ergebnis nicht nachprüfen; er begrenzt
 nur, wie viel sich damit verdienen lässt.
 

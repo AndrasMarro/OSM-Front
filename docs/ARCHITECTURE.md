@@ -398,13 +398,20 @@ läuft alles wie bisher aus dem `localStorage`.
   Raum gesehen wurde, hat in der Freundesliste „Beitreten“. `#friend=CODE` ist der Einladungslink für neue Freunde.
 - *Einladungen* (`invites`): eine Zeile je Paar, nur zwischen Freunden, gültig 10 Minuten; `pollSocial` fragt alle 20 s, `InviteToast.svelte`
   zeigt sie auch im Spiel.
-- *Münzen* (`profiles.coins`): `finish_game` zahlt 10 + 1 je Minute (höchstens 20), für einen Sieg 25/50/100/200 nach Schwierigkeit, im
+- *Gold* (`profiles.coins`, heißt nur in der Datenbank noch so): `finish_game` zahlt 10 + 1 je Minute (höchstens 20), für einen Sieg 25/50/100/200 nach Schwierigkeit, im
   Mehrspieler 50 dazu; Partien unter 60 s und mehr als eine in 45 s bringen nichts, am Tag höchstens 1000.
-- *Erfolge* (`achievements`, Texte in `ui/achievements.ts`, Bedingungen in `award`): 24 Stück, aus den gespeicherten Spielen berechnet, je
-  einmal bezahlt. `facts` eines Spiels (`historic`, `planet`, `turns`, `mirv`, `landing`) meldet der Client.
-- *Shop* (`shop_items`, `purchases`; `ui/shop.ts`): 18 Profilbilder aus `scripts/blender/render-assets.py` (`avatar-…`). Preise stehen nur in
-  der Datenbank gültig, `buy_item` und `wear_avatar` prüfen Guthaben und Besitz. Ein neues Bild: Modell, Zeile in `shop.ts` und in `shop_items`.
+- *Erfolge* (`achievements`, Texte in `ui/achievements.ts`, Bedingungen in `award`): 29 Stück in den Gruppen Feldzug, Provinzen und beide, aus den gespeicherten Spielen
+  berechnet, je einmal bezahlt. `facts` eines Spiels (`historic`, `planet`, `turns`, `mirv`, `landing`) meldet der Client.
+- *Aufgaben* (`quests`, `quest_rewards`, `my_quests`; `ui/quests.ts`): drei am Tag und drei in der Woche (UTC), für alle dieselben und aus dem Datum
+  gelost. `finish_game` zahlt sie je Zeitraum einmal aus.
+- *Belohnung der Woche* (`weekly_rewards`, `choose_weekly`): ab fünf Spielen einmal pro Woche 200 Gold oder einer der angebotenen Artikel.
+- *Shop* (`shop_items`, `purchases`; `ui/shop.ts`): 18 Profilbilder aus `scripts/blender/render-assets.py` (`avatar-…`), Farbsets, drei Doktrinen
+  (`DOCTRINE_KEY`: auch über einen Erfolg) und Flaggenplätze. Preise gelten nur aus der Datenbank, `buy_item` und `wear_avatar` prüfen Guthaben und
+  Besitz. Ein neuer Artikel: Zeile in `shop.ts` und in `shop_items`. Ideen stehen in `docs/konzept-shop.md`.
+- *Gesperrtes* prüft nur der Client (`doctrineOpen`, `owns`): Eine Partie im Raum kennt keine Konten. Wer eine gesperrte Doktrin schon trägt, behält sie.
+- *Eigene Flaggen* (`ui/flags.ts`, `osm-front:flags`, `profiles.flags`): drei Plätze frei, fünf weitere im Shop.
 - *Alte Datenbank:* Kennt das Profil keine Spalte `coins` (`upgraded()`), läuft das Konto wie vor 1.15; Erfolge und Shop sagen das in einem Satz.
+  Kennt es keine Spalte `flags` (vor 1.16), fehlen Aufgaben und Regale, und alle Doktrinen sind frei.
 - *Grenze:* Partien laufen im Browser, der Server kann Ergebnisse nicht prüfen. Er begrenzt nur, was sich damit verdienen lässt.
 - *Wach halten* (`.github/workflows/keep-supabase-awake.yml`): alle sechs Stunden zwei Abfragen; der Lauf wird rot, wenn das Projekt pausiert.
 - Zugriffsregeln (Row Level Security): Profile, Spiele und Erfolge sind lesbar (Rangliste); sein Profil ändert nur der Besitzer, Münzen und Bild nur die Funktionen;
@@ -435,6 +442,7 @@ läuft alles wie bisher aus dem `localStorage`.
 | `supabase/` | `schema.sql`: Tabellen, Sicht `leaderboard`, Zugriffsregeln – einmal im SQL-Editor von Supabase ausführen |
 | `src/osm/` | Terrain-Ableitung aus OSM-Kacheln und aus PNG-Masken; `countries.ts` (Ländermaske, Grenzlinien) |
 | `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `themes.ts` (Welten: Palette, Geländenamen, Boden), `basemap.ts` (Farben und Namen der Basiskarte), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost), `modes.ts` (Spielbrett der Provinzen: Grenzen, Figuren, Namen), `pieces.ts` (eingefärbte Figuren), `preview.ts` (Brett in der Vorbereitung), `ties.ts` (Linien kleiner Inseln zu ihrer Provinz), `sizes.ts` (Größen je Zoom), `largest-piece.ts` (Ziel des Ranglisten-Klicks) |
+| `src/i18n/` | Deutsch ist die Quelle: `t('Text', { n })` schlägt in `en/*.ts` nach, `tn(name)` übersetzt Namen aus den Daten (`names.en.ts`, Orte aus `src/assets/places-en.json`). `setLang` lädt neu. `src/core/` kennt nur die deutschen Namen, damit Spieler verschiedener Sprachen denselben Stand haben |
 | `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, laufende Angriffe, Dialog, Karten-Editor), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (spielt `src/assets/sounds/`, gebaut mit `scripts/audio/render-sounds.py`), `history.ts` (Landanteil im Verlauf), `tutorial.ts` (Zustandsautomaten der Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
 | `src/main.ts` | Karte, Start-Bildschirm, Lobby, HUD, Maus- und Tastensteuerung, Radialmenü, Tutorial-Führung, Alarme, Angebote, Spielschleife |
 | `.claude/commands/` | Projekt-Skills: `/verify` (Tests, Build, Browser, Doku, Commit) und `/add-content` (neue Gebäude/Einheiten/Karten) |
@@ -1012,6 +1020,25 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       gefallen), Kuba, Kartenränder der Welt, Ranglisten-Klick auf 5 Felder; je Spiel zwei Tabs mit gleichem Spielstand über Bau,
       MIRV, Verkauf, Ende und Neustart, 0 Konsolenfehler. Nicht geprüft: Klang mit dem Ohr, echte Handys, Raster-Ebene ohne WebGL2
       (dort ohne Frontlinien).
+
+### Version 1.16 – Gold, Aufgaben, Englisch und Farbsehen (abgeschlossen)
+
+- [x] **Farbsehen** (`render/vision.ts`, `osm-front:vision`, `<html data-vision>`): `assignColors` (`territory.ts`) wählt Farben, die auch im
+      simulierten Sehen Abstand zu anderen Nationen und zum Land (`LAND`) haben; `vision.test.ts` prüft die Abstände. Nur Anzeige, nichts im Hash.
+- [x] **Englisch** (`src/i18n/`): `i18n.test.ts` verlangt für jeden Text in `t()` und jeden Namen eine Übersetzung mit denselben Platzhaltern.
+      `CHANGELOG.en.md` braucht je Version denselben Aufbau wie `CHANGELOG.md` (`changelog.test.ts`).
+- [x] **Aufgaben, Belohnung der Woche, Regale, Flaggenplätze** wie unter „Konten“ beschrieben; eigene Dialoge `QuestsDialog`,
+      `AchievementsDialog`, `ShopDialog`, `FlagSlots`, `Settings`.
+- [x] **Startseite** (`TitleScreen.svelte`): Titelgrafik aus Blender (`title`), Konto oben rechts, Mehrspieler als Dialog (`R`). Die Karte mit
+      Nation oder Herrscher hat in beiden Spielen dieselben Maße.
+- [x] **Namen** bis 42 Zeichen (`MAX_NAME`); `healName` ergänzt Namen, die frühere Versionen abgeschnitten haben.
+- [x] **Balance der Doktrinen:** 526 Spiele mit je acht gleichen KI-Nationen (Insel 200×120, 4 Minuten). Siege: Handel 16 %, Raketen 14 %, Industrie 14 %,
+      Luft 12 %, See 12 %, Festung 11 %, Expansion 10 %, keine 10 %; Zufall wären 12,5 %, Streuung ±1,4.
+
+- [x] Geprüft: 626 Vitest-Tests; das Datenbank-Skript auf dem Stand von 1.15 und zweimal hintereinander (lokale Postgres 14); im Browser beide Spiele
+      deutsch und englisch, Konto, Shop, Aufgaben und die Datenbank von 1.15 gegen eine nachgestellte API, 1440, 1280 und 375 px; Protanopie mit der
+      Simulation von Chromium; Firefox; ein deutscher und ein englischer Spieler im selben Raum mit gleichem Spielstand, 0 Konsolenfehler.
+      Nicht geprüft: das echte Supabase-Projekt mit dem neuen Skript, echte Handys.
 
 ### Version 1.15 – Erfolge, Münzen, Shop und Geschichte (abgeschlossen)
 
