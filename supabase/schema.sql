@@ -1,4 +1,4 @@
--- OSM-Front: accounts, saved nations and maps, game statistics, leaderboard, friends, coins, achievements and shop.
+-- OSM-Front: accounts, saved nations and maps, game statistics, leaderboard, friends, gold, achievements, quests and shop.
 -- Paste into the Supabase SQL editor and run once. Safe to run again (it only adds what is missing).
 
 -- One profile per account, created at the first Google sign-in.
@@ -18,9 +18,12 @@ create table if not exists public.profiles (
   check (nation is null or pg_column_size(nation) < 4096)
 );
 
--- Coins and the shop picture worn (null: the Google picture). Players cannot write these two, only the functions below.
+-- Coins (shown as "Gold") and the shop picture worn (null: the Google picture). Players cannot write these two, only the
+-- functions below.
 alter table public.profiles add column if not exists coins integer not null default 0 check (coins >= 0);
 alter table public.profiles add column if not exists avatar text;
+-- The self-made flags, one per slot (src/ui/flags.ts).
+alter table public.profiles add column if not exists flags jsonb check (pg_column_size(flags) < 8192);
 
 -- Custom maps made or imported by a player. Large terrain masks are kept out by the size check.
 create table if not exists public.maps (
@@ -72,23 +75,59 @@ create table if not exists public.achievements (
   primary key (player, id)
 );
 
--- The shop: profile pictures (src/ui/shop.ts). Prices live here, so a client cannot choose its own.
+-- The shop (src/ui/shop.ts). Prices live here, so a client cannot choose its own. What a colour set, a doctrine or a
+-- flag slot unlocks is up to the client; only pictures are checked here, because others see them.
 create table if not exists public.shop_items (
   id text primary key,
   kind text not null default 'avatar',
   price integer not null check (price >= 0)
 );
-insert into public.shop_items (id, price) values
-  ('infantry', 0), ('cannon', 0), ('compass', 0), ('anchor', 50), ('dice', 50), ('tower', 100), ('cavalry', 100),
-  ('tank', 150), ('ship', 150), ('viking', 250), ('roman', 250), ('skull', 300), ('pyramid', 300), ('rocket', 400),
-  ('globe', 500), ('crown', 800), ('trophy', 1200), ('mushroom', 2000)
-on conflict (id) do update set price = excluded.price;
+insert into public.shop_items (id, kind, price) values
+  ('infantry', 'avatar', 0), ('cannon', 'avatar', 0), ('compass', 'avatar', 0), ('anchor', 'avatar', 50), ('dice', 'avatar', 50),
+  ('tower', 'avatar', 100), ('cavalry', 'avatar', 100), ('tank', 'avatar', 150), ('ship', 'avatar', 150), ('viking', 'avatar', 250),
+  ('roman', 'avatar', 250), ('skull', 'avatar', 300), ('pyramid', 'avatar', 300), ('rocket', 'avatar', 400), ('globe', 'avatar', 500),
+  ('crown', 'avatar', 800), ('trophy', 'avatar', 1200), ('mushroom', 'avatar', 2000),
+  ('colors-earth', 'colors', 150), ('colors-pastel', 'colors', 200), ('colors-metal', 'colors', 250), ('colors-neon', 'colors', 300),
+  ('colors-free', 'colors', 600),
+  ('doctrine-airpower', 'doctrine', 500), ('doctrine-missile', 'doctrine', 500), ('doctrine-trade', 'doctrine', 500),
+  ('flag-slot-4', 'slot', 100), ('flag-slot-5', 'slot', 150), ('flag-slot-6', 'slot', 200), ('flag-slot-7', 'slot', 300), ('flag-slot-8', 'slot', 400)
+on conflict (id) do update set kind = excluded.kind, price = excluded.price;
 
 create table if not exists public.purchases (
   player uuid not null references public.profiles on delete cascade,
   item text not null references public.shop_items,
   bought_at timestamptz not null default now(),
   primary key (player, item)
+);
+
+-- Quests: three of the day and three of the week, the same for everybody. Their sentences are in src/ui/quests.ts, how
+-- far a player has got is counted by quest_progress below.
+create table if not exists public.quests (
+  id text primary key,
+  period text not null check (period in ('day', 'week')),
+  goal integer not null check (goal > 0),
+  reward integer not null check (reward > 0)
+);
+insert into public.quests (id, period, goal, reward) values
+  ('d-games', 'day', 2, 30), ('d-win', 'day', 1, 40), ('d-main', 'day', 1, 20), ('d-board', 'day', 1, 20), ('d-conquer', 'day', 5, 40),
+  ('d-share', 'day', 25, 30), ('d-minutes', 'day', 20, 30), ('d-landing', 'day', 1, 30), ('d-online', 'day', 1, 40), ('d-turns', 'day', 1, 30),
+  ('w-games', 'week', 10, 150), ('w-wins', 'week', 5, 200), ('w-conquer', 'week', 40, 200), ('w-maps', 'week', 4, 150),
+  ('w-minutes', 'week', 120, 150), ('w-hard', 'week', 1, 200), ('w-both', 'week', 2, 200), ('w-historic', 'week', 2, 200)
+on conflict (id) do update set period = excluded.period, goal = excluded.goal, reward = excluded.reward;
+
+-- Each quest pays once per day or week (`starts`).
+create table if not exists public.quest_rewards (
+  player uuid not null references public.profiles on delete cascade,
+  quest text not null references public.quests,
+  starts date not null,
+  primary key (player, quest, starts)
+);
+-- What a player picked as the reward of the week: 'gold' or a shop item.
+create table if not exists public.weekly_rewards (
+  player uuid not null references public.profiles on delete cascade,
+  week date not null,
+  choice text not null,
+  primary key (player, week)
 );
 
 -- An invitation into a room, one per pair; inviting again renews it.
@@ -130,6 +169,10 @@ alter table public.achievements enable row level security;
 alter table public.shop_items enable row level security;
 alter table public.purchases enable row level security;
 alter table public.invites enable row level security;
+-- Read and written by the functions below only.
+alter table public.quests enable row level security;
+alter table public.quest_rewards enable row level security;
+alter table public.weekly_rewards enable row level security;
 
 -- Profiles and games are public (names and results on the leaderboard); only the owner writes.
 drop policy if exists "profiles readable" on public.profiles;
@@ -180,18 +223,19 @@ create policy "end" on public.friends for delete using (auth.uid() in (requester
 grant usage on schema public to anon, authenticated;
 -- Older projects grant everything by default: take the writing back before granting what is meant.
 revoke insert, update, delete on public.profiles, public.games, public.achievements, public.shop_items, public.purchases from anon, authenticated;
+revoke all on public.quests, public.quest_rewards, public.weekly_rewards from anon, authenticated;
 revoke update on public.friends from anon, authenticated;
 grant select on public.profiles, public.games, public.leaderboard, public.achievements, public.shop_items to anon, authenticated;
 grant select on public.purchases to authenticated;
 -- Not coins and avatar (nor friend_code): a player could give himself anything.
-grant update (display_name, nation, settings, room, seen_at, updated_at) on public.profiles to authenticated;
+grant update (display_name, nation, settings, flags, room, seen_at, updated_at) on public.profiles to authenticated;
 grant select, insert, update, delete on public.maps, public.invites to authenticated;
 -- Accepting is the only change of a friendship; who asked whom stays as it was.
 grant select, insert, delete on public.friends to authenticated;
 grant update (accepted) on public.friends to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 
--- --- coins, achievements, shop ----------------------------------------------
+-- --- gold, achievements, quests, shop ---------------------------------------
 -- Games run on the players' machines: the server cannot verify a result. It checks the ranges, pays for one game in
 -- 45 seconds and at most 1000 coins of games a day, and each achievement once. That limits the damage, no more.
 
@@ -208,8 +252,13 @@ begin
       count(*) filter (where g.won) as wins,
       count(*) filter (where g.won and g.difficulty in ('hard', 'impossible')) as hard_wins,
       count(*) filter (where g.won and g.difficulty = 'impossible') as impossible_wins,
-      max(g.peak_share) as peak,
-      count(*) filter (where g.won and g.seconds < 600 and g.difficulty <> 'easy') as fast_wins,
+      max(g.peak_share) filter (where g.mode = 'main') as peak,
+      count(*) filter (where g.won and g.mode = 'main' and g.seconds < 600 and g.difficulty <> 'easy') as fast_wins,
+      count(*) filter (where g.won and g.mode = 'main') as main_wins,
+      sum(g.conquered) filter (where g.mode = 'main') as main_conquered,
+      count(*) filter (where g.won and g.mode = 'provinces' and g.difficulty in ('hard', 'impossible')) as board_hard,
+      count(*) filter (where g.multiplayer and g.mode = 'provinces') as board_online,
+      count(distinct g.map) filter (where g.won and g.mode = 'provinces') as board_maps,
       count(*) filter (where g.won and g.mode = 'provinces') as board_wins,
       count(*) filter (where g.won and g.mode = 'provinces' and 'turns' = any (g.facts)) as classic_wins,
       sum(g.conquered) as conquered,
@@ -236,6 +285,11 @@ begin
       ('board-win', 50, s.board_wins >= 1),
       ('classic-win', 75, s.classic_wins >= 1),
       ('board-10', 200, s.board_wins >= 10),
+      ('board-hard', 100, s.board_hard >= 1),
+      ('board-online', 50, s.board_online >= 1),
+      ('board-maps-5', 150, s.board_maps >= 5),
+      ('main-wins-10', 150, s.main_wins >= 10),
+      ('main-conquered-100', 150, s.main_conquered >= 100),
       ('conquered-25', 50, s.conquered >= 25),
       ('conquered-250', 250, s.conquered >= 250),
       ('online-game', 25, s.online_games >= 1),
@@ -258,6 +312,131 @@ begin
   return json_build_object('bonus', v_bonus, 'achievements', v_ids);
 end $$;
 
+-- The quests of this day and week and how far a player has got. Days and weeks (from Monday) turn at midnight UTC.
+create or replace function public.quest_progress(p_player uuid)
+returns table (id text, period text, goal integer, reward integer, progress integer, starts date, ends timestamptz)
+language sql stable set search_path = '' as $$
+  with span (period, starts, ends) as (
+    select u.period, date_trunc(u.period, now() at time zone 'utc')::date,
+      (date_trunc(u.period, now() at time zone 'utc') + ('1 ' || u.period)::interval) at time zone 'utc'
+    from (values ('day'), ('week')) u (period)
+  ), pick as (
+    -- Shuffled by the date: the same for everybody, new ones every day and week.
+    select q.*, s.starts, s.ends, row_number() over (partition by q.period order by md5(q.id || s.starts::text)) as place
+    from public.quests q join span s using (period)
+  ), done as (
+    select s.period,
+      count(g.id) as games,
+      count(g.id) filter (where g.won) as wins,
+      count(g.id) filter (where g.mode = 'main') as main_games,
+      count(g.id) filter (where g.mode = 'provinces') as board_games,
+      coalesce(sum(g.conquered), 0) as conquered,
+      coalesce(max(g.peak_share), 0) as peak,
+      coalesce(sum(g.seconds), 0) / 60 as minutes,
+      count(g.id) filter (where 'landing' = any (g.facts)) as landings,
+      count(g.id) filter (where g.multiplayer) as online,
+      count(g.id) filter (where 'turns' = any (g.facts)) as turns,
+      count(distinct g.map) as maps,
+      count(g.id) filter (where g.won and g.difficulty in ('hard', 'impossible')) as hard_wins,
+      count(distinct g.mode) filter (where g.won) as modes_won,
+      count(distinct g.map) filter (where g.won and 'historic' = any (g.facts)) as historic
+    from span s left join public.games g on g.player = p_player and g.seconds >= 60 and g.played_at >= s.starts::timestamp at time zone 'utc'
+    group by s.period
+  )
+  select p.id, p.period, p.goal, p.reward, least(p.goal, floor(case p.id
+      when 'd-games' then d.games when 'w-games' then d.games
+      when 'd-win' then d.wins when 'w-wins' then d.wins
+      when 'd-main' then d.main_games when 'd-board' then d.board_games
+      when 'd-conquer' then d.conquered when 'w-conquer' then d.conquered
+      when 'd-share' then d.peak
+      when 'd-minutes' then d.minutes when 'w-minutes' then d.minutes
+      when 'd-landing' then d.landings when 'd-online' then d.online when 'd-turns' then d.turns
+      when 'w-maps' then d.maps when 'w-hard' then d.hard_wins when 'w-both' then d.modes_won when 'w-historic' then d.historic
+      else 0 end))::integer, p.starts, p.ends
+  from pick p join done d using (period) where p.place <= 3
+  order by p.period, p.place
+$$;
+
+-- Pays for every quest that is done and not paid yet. Not callable by clients.
+create or replace function public.award_quests(p_player uuid) returns json
+language plpgsql set search_path = '' as $$
+declare
+  v_bonus integer;
+  v_ids text[];
+begin
+  with fresh as (
+    insert into public.quest_rewards (player, quest, starts)
+    select p_player, q.id, q.starts from public.quest_progress(p_player) q where q.progress >= q.goal
+    on conflict do nothing returning quest
+  )
+  select coalesce(sum(q.reward), 0), coalesce(array_agg(q.id), '{}') into v_bonus, v_ids from fresh f join public.quests q on q.id = f.quest;
+  update public.profiles set coins = coins + v_bonus where id = p_player;
+  return json_build_object('bonus', v_bonus, 'quests', v_ids);
+end $$;
+
+-- The two shop items a player can pick this week (besides the gold): not owned yet, of a middling price, other ones
+-- every week. Not callable by clients.
+create or replace function public.weekly_items(p_player uuid) returns setof text
+language sql stable set search_path = '' as $$
+  select i.id from public.shop_items i
+  where i.kind in ('avatar', 'colors') and i.price between 100 and 400
+    and not exists (select 1 from public.purchases b where b.player = p_player and b.item = i.id)
+  order by md5(i.id || p_player::text || date_trunc('week', now() at time zone 'utc')::date::text) limit 2
+$$;
+
+-- Everything the quest window shows. The reward of the week waits after 5 games of at least a minute.
+create or replace function public.my_quests() returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  v_week date := date_trunc('week', now() at time zone 'utc')::date;
+begin
+  if not exists (select 1 from public.profiles p where p.id = me) then raise exception 'not_signed_in'; end if;
+  return json_build_object(
+    'quests', (select json_agg(json_build_object('id', q.id, 'period', q.period, 'goal', q.goal, 'reward', q.reward, 'progress', q.progress, 'ends', q.ends))
+      from public.quest_progress(me) q),
+    'games', (select count(*) from public.games g where g.player = me and g.seconds >= 60 and g.played_at >= v_week::timestamp at time zone 'utc'),
+    'needed', 5, 'gold', 200,
+    'items', (select coalesce(json_agg(i), '[]'::json) from public.weekly_items(me) i),
+    'choice', (select w.choice from public.weekly_rewards w where w.player = me and w.week = v_week));
+end $$;
+
+-- Takes the reward of the week: 'gold' or one of the two items. Returns the balance.
+create or replace function public.choose_weekly(p_choice text) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  v_week date := date_trunc('week', now() at time zone 'utc')::date;
+begin
+  perform 1 from public.profiles p where p.id = me for update;
+  if not found then raise exception 'not_signed_in'; end if;
+  if exists (select 1 from public.weekly_rewards w where w.player = me and w.week = v_week) then raise exception 'chosen'; end if;
+  if (select count(*) from public.games g where g.player = me and g.seconds >= 60 and g.played_at >= v_week::timestamp at time zone 'utc') < 5 then
+    raise exception 'too_few_games';
+  end if;
+  if p_choice = 'gold' then
+    update public.profiles set coins = coins + 200 where id = me;
+  elsif p_choice in (select public.weekly_items(me)) then
+    insert into public.purchases (player, item) values (me, p_choice);
+  else
+    raise exception 'unknown_item';
+  end if;
+  insert into public.weekly_rewards (player, week, choice) values (me, v_week, p_choice);
+  return (select p.coins from public.profiles p where p.id = me);
+end $$;
+
+-- Achievements and quests together, as finish_game and claim_achievements report them. Not callable by clients.
+create or replace function public.award_all(p_player uuid, p_coins integer) returns json
+language plpgsql set search_path = '' as $$
+declare
+  v_award json := public.award(p_player);
+  v_quests json := public.award_quests(p_player);
+begin
+  return json_build_object('coins', p_coins, 'bonus', (v_award ->> 'bonus')::integer + (v_quests ->> 'bonus')::integer,
+    'achievements', v_award -> 'achievements', 'quests', v_quests -> 'quests',
+    'total', (select p.coins from public.profiles p where p.id = p_player));
+end $$;
+
 -- Records a finished game and pays for it.
 create or replace function public.finish_game(
   p_map text, p_difficulty text, p_won boolean, p_multiplayer boolean, p_seconds integer, p_peak_share real,
@@ -270,7 +449,6 @@ declare
   v_coins integer := 0;
   v_today integer;
   v_last timestamptz;
-  v_award json;
 begin
   if p_map is null or char_length(p_map) not between 1 and 80
     or p_difficulty is null or p_difficulty not in ('easy', 'normal', 'hard', 'impossible')
@@ -300,23 +478,18 @@ begin
   insert into public.games (player, map, difficulty, won, multiplayer, seconds, peak_share, rank, mode, conquered, facts, coins)
   values (me, p_map, p_difficulty, p_won, p_multiplayer, p_seconds, p_peak_share, p_rank, p_mode, p_conquered, v_facts, v_coins);
   update public.profiles set coins = coins + v_coins where id = me;
-  v_award := public.award(me);
-  return json_build_object('coins', v_coins, 'bonus', v_award -> 'bonus', 'achievements', v_award -> 'achievements',
-    'total', (select p.coins from public.profiles p where p.id = me));
+  return public.award_all(me, v_coins);
 end $$;
 
--- Achievements that need no new game: games from before, a new friend.
+-- Achievements and quests that need no new game: games from before, a new friend.
 create or replace function public.claim_achievements() returns json
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
-  v_award json;
 begin
   perform 1 from public.profiles where id = me for update;
   if not found then raise exception 'not_signed_in'; end if;
-  v_award := public.award(me);
-  return json_build_object('coins', 0, 'bonus', v_award -> 'bonus', 'achievements', v_award -> 'achievements',
-    'total', (select p.coins from public.profiles p where p.id = me));
+  return public.award_all(me, 0);
 end $$;
 
 -- Returns the new balance. The error messages are codes the client turns into sentences.
@@ -355,9 +528,10 @@ begin
 end $$;
 
 revoke execute on function public.award(uuid), public.finish_game(text, text, boolean, boolean, integer, real, integer, text, integer, text[]),
-  public.claim_achievements(), public.buy_item(text), public.wear_avatar(text) from public, anon, authenticated;
+  public.claim_achievements(), public.buy_item(text), public.wear_avatar(text), public.quest_progress(uuid), public.award_quests(uuid),
+  public.weekly_items(uuid), public.award_all(uuid, integer), public.my_quests(), public.choose_weekly(text) from public, anon, authenticated;
 grant execute on function public.finish_game(text, text, boolean, boolean, integer, real, integer, text, integer, text[]),
-  public.claim_achievements(), public.buy_item(text), public.wear_avatar(text) to authenticated;
+  public.claim_achievements(), public.buy_item(text), public.wear_avatar(text), public.my_quests(), public.choose_weekly(text) to authenticated;
 
 -- A profile for every new account, named after the Google account.
 create or replace function public.new_profile() returns trigger
