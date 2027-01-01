@@ -2,10 +2,12 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Game } from '../core/game';
 import type { Province } from '../core/provinces';
 import type { GridProjection } from '../core/maps/projection';
+import { tn } from '../i18n';
 import { stillness } from './overlay';
 import { sizeOf } from './labels';
 import { pieceFor, pieceSprite } from './pieces';
 import { factionColor, regionColor, type RGB } from './territory';
+import { vision, type Vision } from './vision';
 import { islandTies } from './ties';
 
 /** What the mode layer needs to know about the player's state. */
@@ -239,7 +241,7 @@ function outlineOf(game: Game, geo: Geometry, p: Province): Path2D {
 /** The print reaches this many CSS px beyond the viewport on every side, so that a pan renders it only now and then. */
 const MARGIN = 256;
 /** Where the board was on screen when the print was rendered. */
-const print = { canvas: null as HTMLCanvasElement | null, geo: null as Geometry | null, dpr: 0, x: 0, y: 0, kx: 1, ky: 1 };
+const print = { canvas: null as HTMLCanvasElement | null, geo: null as Geometry | null, vision: 'normal' as Vision, dpr: 0, x: 0, y: 0, kx: 1, ky: 1 };
 let lastKx = 0;
 
 /** Stroking the whole board's lines in every frame was slow: they are copied from a canvas of their own. */
@@ -259,13 +261,13 @@ function drawPrint(ctx: CanvasRenderingContext2D, game: Game, geo: Geometry, at:
   let left = at.x - (print.x + MARGIN) * rx;
   let top = at.y - (print.y + MARGIN) * ry;
   if (
-    print.geo !== geo || print.dpr !== dpr || canvas.width !== width || canvas.height !== height ||
+    print.geo !== geo || print.vision !== vision() || print.dpr !== dpr || canvas.width !== width || canvas.height !== height ||
     (scaled && (still || rx < 0.75 || rx > 1.35)) ||
     // Part of the board in view is not covered (the pad is for the width of the lines).
     left > Math.max(0, at.x - 4) || top > Math.max(0, at.y - 4) ||
     left + (width / dpr) * rx < Math.min(w, far.x + 4) || top + (height / dpr) * ry < Math.min(h, far.y + 4)
   ) {
-    Object.assign(print, { geo, dpr, x: at.x, y: at.y, kx, ky });
+    Object.assign(print, { geo, vision: vision(), dpr, x: at.x, y: at.y, kx, ky });
     renderPrint(canvas, width, height, game, geo, at, kx, ky, dpr);
     rx = ry = 1;
     scaled = false;
@@ -377,7 +379,7 @@ function drawRegionNames(ctx: CanvasRenderingContext2D, game: Game, geo: Geometr
   for (const region of game.provinces!.regions) {
     const at = ofCell(geo.regions[region.id].label);
     if (!visible(at, 60)) continue;
-    const text = `${region.name} +${region.bonus}`;
+    const text = `${tn(region.name)} +${region.bonus}`;
     const half = ctx.measureText(text).width / 2 + 6;
     if (taken.some(([x, y, other]) => Math.abs(x - at.x) < half + other && Math.abs(y - at.y) < px + 8)) continue;
     taken.push([at.x, at.y, half]);
@@ -488,10 +490,17 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
       ctx.strokeStyle = color;
       for (const n of ids) ctx.stroke(outlineOf(game, geo, pm.provinces[n]));
     };
-    mark(view.attack ?? [], 'rgb(206 44 28)');
-    ctx.fillStyle = 'rgb(84 190 104 / 75%)'; // green on every ruler's colour
+    // A colour vision mode: attack is a black line with white dashes, a move a blue field.
+    const plain = vision() === 'normal';
+    mark(view.attack ?? [], plain ? 'rgb(206 44 28)' : 'rgb(15 10 20)');
+    if (!plain) {
+      ctx.setLineDash([7 / kx, 6 / kx]);
+      mark(view.attack ?? [], '#fff');
+      ctx.setLineDash([]);
+    }
+    ctx.fillStyle = plain ? 'rgb(84 190 104 / 75%)' : 'rgb(110 175 255 / 75%)'; // green on every ruler's colour
     for (const n of view.move ?? []) ctx.fill(areaOf(game, geo, pm.provinces[n]));
-    mark(view.move ?? [], 'rgb(28 130 66)');
+    mark(view.move ?? [], plain ? 'rgb(28 130 66)' : 'rgb(15 60 170)');
     const target = pm.provinces[view.target ?? -1];
     if (target) {
       ctx.setLineDash([9 / kx, 5 / kx]);
@@ -559,15 +568,27 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
       ctx.lineWidth = selected ? 3 : mine ? 2.5 : 1.5;
       ctx.strokeStyle = selected ? 'rgb(214 150 20)' : p.owner === 0 ? `rgb(${INK} / 55%)` : `rgb(${color.join(' ')})`;
       ctx.stroke();
+      // Colour vision mode: the player's own chips wear a second, white ring.
+      if (mine && vision() !== 'normal') {
+        ctx.beginPath();
+        ctx.roundRect(at.x - half - 3, chipY - chip - 3, half * 2 + 6, chip * 2 + 6, chip + 3);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = `rgb(${INK})`;
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+      }
       ctx.fillStyle = `rgb(${INK})`;
       ctx.fillText(text, at.x, chipY + 0.5);
       if (close && span >= 60) {
         ctx.font = "600 13px 'Barlow Condensed', sans-serif";
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgb(251 243 223 / 75%)';
-        ctx.strokeText(p.name, at.x, chipY + chip + 10);
+        const name = tn(p.name);
+        ctx.strokeText(name, at.x, chipY + chip + 10);
         ctx.fillStyle = `rgb(${INK} / 85%)`;
-        ctx.fillText(p.name, at.x, chipY + chip + 10);
+        ctx.fillText(name, at.x, chipY + chip + 10);
       }
     }
 

@@ -18,6 +18,9 @@ void main() {
  * Where an attack runs between the two owners (`u_war`), a bright front line replaces the dark one. The land of the
  * faction `u_aim` is hatched in red.
  *
+ * In a colour vision mode `u_own` is the player's id: their land gets a broad white rim, their own attacks a solid
+ * light line, attacks on them a dashed dark double line, and the hatching is black and white.
+ *
  * A cell that changed hands votes with its old and its new colour, shifting from one to the other over `u_glide`, so
  * the boundary glides through it instead of jumping. For `u_glow` ms the newly taken side also carries a warm light.
  */
@@ -38,6 +41,7 @@ uniform ivec2 u_size;
 uniform float u_opacity;
 uniform highp usampler2D u_war;
 uniform uint u_aim;
+uniform uint u_own;
 uniform float u_dpr;
 uniform float u_run; // 0 = reduced motion: nothing moves
 in vec2 v_cell;
@@ -54,14 +58,34 @@ vec4 look(vec4 c, uint o, uint other, float px, float glow, bool dry) {
   // Strongest where another owner begins, faint inside.
   float rim = o != other ? 1.0 - smoothstep(0.0, 5.0, px) : 0.0;
   col.rgb = mix(col.rgb, vec3(1.0, 0.86, 0.55), glow * mix(0.18, 0.6, rim));
+  if (u_own != 0u && o == u_own && o != other) {
+    float d = px / u_dpr;
+    col = mix(col, vec4(0.05, 0.05, 0.08, 1.0), 1.0 - smoothstep(3.8, 4.6, d));
+    col = mix(col, vec4(1.0), 1.0 - smoothstep(2.4, 3.2, d));
+  }
   vec4 res = vec4(col.rgb * col.a, col.a);
   if (u_aim != 0u && o == u_aim) {
     float pulse = 0.5 + 0.5 * sin(u_now / 260.0) * u_run;
     float hatch = step(0.6, fract((gl_FragCoord.x + gl_FragCoord.y) / (16.0 * u_dpr) - u_now / 1600.0 * u_run));
     float a = 0.3 + 0.2 * pulse + 0.28 * hatch;
-    res = vec4(1.0, 0.13, 0.1, 1.0) * a + res * (1.0 - a);
+    vec3 red = u_own != 0u ? vec3(step(0.5, hatch)) : vec3(1.0, 0.13, 0.1);
+    res = vec4(red, 1.0) * a + res * (1.0 - a);
   }
-  if (war != 0u) {
+  if (war > 1u && u_own != 0u) {
+    float d = px / u_dpr;
+    if (war == 2u) {
+      float a = 1.0 - smoothstep(1.8, 2.6, d);
+      res = vec4(1.0, 0.97, 0.75, 1.0) * a + res * (1.0 - a);
+    } else {
+      // Two lines with a pale gap, broken into dashes (a checker turned off the axes, so that no front runs along it).
+      vec2 q = floor(mat2(0.87, -0.5, 0.5, 0.87) * gl_FragCoord.xy / (7.0 * u_dpr));
+      float dash = mod(q.x + q.y, 2.0);
+      float two = max(1.0 - smoothstep(1.4, 2.0, d), smoothstep(3.0, 3.6, d) * (1.0 - smoothstep(5.0, 5.8, d)));
+      float gap = smoothstep(1.4, 2.0, d) * (1.0 - smoothstep(3.0, 3.6, d));
+      res = vec4(0.05, 0.02, 0.05, 1.0) * two * (0.25 + 0.75 * dash) + res * (1.0 - two * (0.25 + 0.75 * dash));
+      res = vec4(1.0) * gap * dash + res * (1.0 - gap * dash);
+    }
+  } else if (war != 0u) {
     float d = px / u_dpr; // CSS pixels from the boundary, on this side of it
     bool mine = war > 1u;
     float core = mine ? 1.0 - smoothstep(0.7, 1.6, d) : (1.0 - smoothstep(0.4, 1.2, d)) * 0.6;
@@ -207,7 +231,7 @@ export class TerritoryLayer implements CustomLayerInterface {
       console.warn('territory shader failed, using raster fallback', e);
       return this.fail();
     }
-    for (const n of ['u_matrix', 'u_color', 'u_owner', 'u_outline', 'u_prevColor', 'u_prevOwner', 'u_born', 'u_size', 'u_opacity', 'u_now', 'u_glide', 'u_glow', 'u_war', 'u_aim', 'u_dpr', 'u_run']) this.loc[n] = gl.getUniformLocation(this.program, n);
+    for (const n of ['u_matrix', 'u_color', 'u_owner', 'u_outline', 'u_prevColor', 'u_prevOwner', 'u_born', 'u_size', 'u_opacity', 'u_now', 'u_glide', 'u_glow', 'u_war', 'u_aim', 'u_own', 'u_dpr', 'u_run']) this.loc[n] = gl.getUniformLocation(this.program, n);
     const { w, h } = this;
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
@@ -341,6 +365,7 @@ export class TerritoryLayer implements CustomLayerInterface {
     gl.uniform1f(this.loc.u_opacity, this.opacity);
     gl.uniform1i(this.loc.u_war, 6);
     gl.uniform1ui(this.loc.u_aim, this.painter.aim);
+    gl.uniform1ui(this.loc.u_own, this.painter.own);
     gl.uniform1f(this.loc.u_dpr, window.devicePixelRatio || 1);
     gl.uniform1f(this.loc.u_run, this.painter.glideMs ? 1 : 0);
     gl.activeTexture(gl.TEXTURE6);

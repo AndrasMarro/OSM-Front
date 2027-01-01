@@ -2,10 +2,11 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import { peaceful, type Faction } from '../core/faction';
 import type { Game } from '../core/game';
 import type { GridProjection } from '../core/maps/projection';
+import { lang, tn } from '../i18n';
 import { factionFlag, flagImage } from './flag';
 
-/** A number with a German decimal comma. */
-export const decimal = (n: number, digits = 1): string => n.toFixed(digits).replace('.', ',');
+/** A number with the language's decimal sign: a comma in German, a point in English. */
+export const decimal = (n: number, digits = 1): string => (lang === 'de' ? n.toFixed(digits).replace('.', ',') : n.toFixed(digits));
 /** Share of the land in percent; small empires get a second decimal so they can be told apart. */
 export const landShare = (cells: number, land: number): string => {
   const share = (100 * cells) / land;
@@ -141,7 +142,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, map: MapLibreMap, game
     if (!cached) names.set(f, (cached = { name: null, count: null, shown: false }));
     // A nation with a flag flies it in front of its name; everybody else has the icon of their kind.
     const flag = factionFlag(f);
-    const bare = tribe ? f.name : f.name.toUpperCase();
+    const bare = tribe ? tn(f.name) : tn(f.name).toUpperCase();
     const name = (cached.name = line(cached.name, flag ? bare : `${factionIcon(f)} ${bare}`, size, dpr, `${tribe ? '600' : '700'} ${size * 1.1}px 'Barlow Condensed', sans-serif`, color));
     const y = py - (counted ? size * 0.575 : 0);
     const flagW = flag ? size * 1.5 : 0;

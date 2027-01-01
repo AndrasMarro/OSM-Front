@@ -4,6 +4,7 @@ import { REAL_CITIES } from '../core/maps/cities';
 import { atlasLine, toAtlas } from '../core/maps/equal-earth';
 import { spawnsIn } from '../core/maps/presets';
 import type { MapPackDefinition } from '../core/maps/types';
+import { tn } from '../i18n';
 import { cutPolygon, insideOf, loadCountries, polygonsOf, splitLines } from '../osm/countries';
 
 /**
@@ -46,10 +47,10 @@ async function build(): Promise<Data> {
   // The pole itself is in the data as a line of points; it is not a coast.
   const meshed = (coast: boolean) => splitLines(mesh(topo, countries, (a, b) => (a === b) === coast).coordinates).filter((l) => l.every(([, la]) => la > -89.9));
 
-  // German names and capitals from the spawn catalogue; a country's name sits in the middle of its biggest piece.
+  // Names (translated for the player) and capitals from the spawn catalogue; a country's name sits in the middle of its biggest piece.
   const capitals = spawnsIn([-180, -90, 180, 90]).filter((s) => s.kind === 'nation');
   const land: number[][][][] = [];
-  const names = [point(toAtlas(20, -82), 'Antarktis')];
+  const names = [point(toAtlas(20, -82), tn('Antarktis'))];
   for (const c of countries.geometries) {
     const real = polygonsOf(topo, c);
     const drawn = real.flatMap(cutPolygon).map((rings) => rings.map((r) => atlasLine(r)));
@@ -58,7 +59,7 @@ async function build(): Promise<Data> {
     const capital = capitals.find((s) => inside(...s.lngLat));
     if (!capital || !drawn.length) continue;
     const biggest = drawn.map((rings) => centroid(rings[0])).reduce((a, b) => (b.area > a.area ? b : a));
-    names.push(point(biggest.at, capital.name, -biggest.area));
+    names.push(point(biggest.at, tn(capital.name), -biggest.area));
   }
 
   const outline = [[-180, -90], [180, -90], [180, 90], [-180, 90], [-180, -90]];
@@ -73,7 +74,7 @@ async function build(): Promise<Data> {
     coast: lines(meshed(true)),
     borders: lines(meshed(false)),
     countries: collection(names),
-    cities: collection(REAL_CITIES.filter((c) => c[4] === 1).map(([name, lng, lat, population]) => point(toAtlas(lng, lat), name, -population))),
+    cities: collection(REAL_CITIES.filter((c) => c[4] === 1).map(([name, lng, lat, population]) => point(toAtlas(lng, lat), tn(name), -population))),
   };
 }
 

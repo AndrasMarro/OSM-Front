@@ -5,10 +5,12 @@ import { landMasses } from '../core/maps/edit';
 import type { GridProjection } from '../core/maps/projection';
 import { Terrain } from '../core/terrain';
 import { etaTicks, type Unit } from '../core/units';
+import { t, tn } from '../i18n';
 import { buildingImage, hasBuildingArt, unitImage } from './icons';
 import { formatTroops, sizeOf, underName } from './labels';
 import { badgeSize, carrierSize, craftSize, DOT_BELOW_CELL_PX } from './sizes';
-import { borderColor, factionColor } from './territory';
+import { borderColor, factionColor, paletteStamp } from './territory';
+import { vision } from './vision';
 
 /** Game ticks an explosion or interception stays visible. */
 const EFFECT_TICKS = 12;
@@ -443,22 +445,33 @@ export function frontOf(game: Game, atk: Attack): { centre: number } {
 }
 
 /** The forces at a front, as a small dark pill: attackers, an arrow, defenders. */
-function drawPill(ctx: CanvasRenderingContext2D, x: number, y: number, attack: string, defence: string, color: string): void {
+function drawPill(ctx: CanvasRenderingContext2D, x: number, y: number, attack: string, defence: string, color: string, side?: 'own' | 'enemy'): void {
   ctx.font = '600 13px Barlow, sans-serif';
   const left = ctx.measureText(attack).width;
   const width = left + ctx.measureText(defence).width + 38;
   const start = x - width / 2;
   ctx.beginPath();
   ctx.roundRect(start, y - 10, width, 20, 10);
-  ctx.fillStyle = 'rgb(11 15 21 / 92%)';
+  // Colour vision mode: the player's own is a light plate, an attack on them a dark one with a dashed second rim.
+  const light = side === 'own';
+  ctx.fillStyle = light ? '#fdf6d8' : 'rgb(11 15 21 / 92%)';
   ctx.fill();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = color;
+  ctx.lineWidth = side ? 2 : 1;
+  ctx.strokeStyle = side ? (light ? '#11161d' : '#fff') : color;
   ctx.stroke();
+  if (side === 'enemy') {
+    ctx.beginPath();
+    ctx.roundRect(start - 4, y - 14, width + 8, 28, 14);
+    ctx.setLineDash([5, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  const ink = light ? '#11161d' : '#fff';
   ctx.textAlign = 'left';
-  ctx.fillStyle = color;
+  ctx.fillStyle = side ? ink : color;
   ctx.fillText(attack, start + 9, y + 1);
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = ink;
+  if (side) ctx.strokeStyle = ink;
   ctx.fillText(defence, start + left + 29, y + 1);
   ctx.textAlign = 'center';
   const a = start + left + 13;
@@ -558,6 +571,7 @@ interface Isle {
 const isles = new WeakMap<Game, Isle[]>();
 /** Per owner id the fill ("r g b") and border colour, and the isle rings' colour; emptied for a new game. */
 let coloursOf: Game | null = null;
+let stampSeen = 0;
 const fills: string[] = [];
 const borders: string[] = [];
 const ownerStroke: string[] = [];
@@ -604,8 +618,9 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
   const ofCell = (cell: number) => at(cell % w, Math.floor(cell / w));
   const visible = (p: { x: number; y: number }, margin = 40) => p.x > -margin && p.y > -margin && p.x < clientWidth + margin && p.y < clientHeight + margin;
   const cellPx = kx;
-  if (coloursOf !== game) {
+  if (coloursOf !== game || stampSeen !== paletteStamp()) {
     coloursOf = game;
+    stampSeen = paletteStamp();
     fills.length = borders.length = ownerStroke.length = 0;
     badges = new WeakMap();
   }
@@ -622,6 +637,15 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     ctx.strokeText(text, x, y);
     ctx.fillStyle = color;
     ctx.fillText(text, x, y);
+  };
+  /** In a colour vision mode red says too little: white dashes run over the warning ring just stroked. */
+  const plain = vision() === 'normal';
+  const alarm = () => {
+    if (plain) return;
+    ctx.setLineDash([5, 7]);
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+    ctx.setLineDash([]);
   };
   /** Warnings about what is coming at the player, drawn above the names. */
   const warnings: [text: string, x: number, y: number][] = [];
@@ -673,6 +697,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     ctx.lineWidth = 2;
     ctx.strokeStyle = `rgb(255 60 60 / ${0.5 + 0.5 * pulse})`;
     ctx.stroke();
+    alarm();
   }
 
   // The player's rally point and the land it stiffens.
@@ -734,10 +759,10 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#7db4ff';
       ctx.stroke();
-      if (b.owner === me) caption(`aktiv in ${Math.ceil((b.armedAt - game.tick) / 10)} s`, x, y - half - 8, '#7db4ff', 10);
+      if (b.owner === me) caption(t('aktiv in {s} s', { s: Math.ceil((b.armedAt - game.tick) / 10) }), x, y - half - 8, '#7db4ff', 10);
     }
     // A magazine: shots ready, out of how many.
-    if (b.def.magazine && b.owner === me) caption(b.charges > 0 ? `${'▮'.repeat(b.charges)}${'▯'.repeat(b.level - b.charges)}` : `lädt ${Math.ceil((b.readyAt - game.tick) / 10)} s`, x, y - half - 8, b.charges > 0 ? '#ffd45e' : '#ff8a7a', 10);
+    if (b.def.magazine && b.owner === me) caption(b.charges > 0 ? `${'▮'.repeat(b.charges)}${'▯'.repeat(b.level - b.charges)}` : t('lädt {s} s', { s: Math.ceil((b.readyAt - game.tick) / 10) }), x, y - half - 8, b.charges > 0 ? '#ffd45e' : plain ? '#ff8a7a' : '#fff', 10);
     // A factory's reach, for the player's own.
     if (b.def.supply && b.owner === me && cellPx >= 3) {
       ring(p, supplyRadius(b) * cellPx);
@@ -748,7 +773,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ctx.setLineDash([]);
     }
     // A city that has merged with a real one carries its name.
-    if (b.city && cellPx >= 3 && !underName(x, y + half + 10, 60, 8)) caption(`${b.city.name} (${CITY_TIERS[b.city.tier].label})`, x, y + half + 10, '#fff', 11);
+    if (b.city && cellPx >= 3 && !underName(x, y + half + 10, 60, 8)) caption(`${tn(b.city.name)} (${tn(CITY_TIERS[b.city.tier].label)})`, x, y + half + 10, '#fff', 11);
   }
 
   // Real cities still free, while the player is placing a city.
@@ -896,6 +921,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = `rgb(255 70 50 / ${0.55 + 0.45 * pulse})`;
       ctx.stroke();
+      alarm();
     }
     if (u.def.mirv) {
       const long = carrierSize(cellPx);
@@ -937,14 +963,14 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       const pip = 4;
       const x0 = p.x - (hull * (pip + 1) - 1) / 2;
       for (let i = 0; i < hull; i++) {
-        ctx.fillStyle = i < u.hp ? (u.hp <= 1 ? '#ff5a4a' : '#7be28a') : 'rgb(0 0 0 / 55%)';
+        ctx.fillStyle = i < u.hp ? (u.hp <= 1 ? (plain ? '#ff5a4a' : '#ffa31a') : plain ? '#7be28a' : '#cfeaff') : 'rgb(0 0 0 / 55%)';
         ctx.fillRect(x0 + i * (pip + 1), p.y - 15, pip, 3);
       }
     }
     const lift = hurt ? 6 : 0;
     if (u.level > 1 && !afar) caption('^'.repeat(u.level - 1), p.x, p.y - 12 - u.level * 2 - lift, u.level >= 4 ? '#ffd45e' : '#fff', 12);
     // Troops on board, and for anything coming at the player the time left.
-    const label = [u.troops > 0 && (!afar || u.owner === me || incoming) ? `${formatTroops(u.troops)} Mann` : '', incoming ? `${Math.ceil(etaTicks(u) / 10)} s` : ''].filter(Boolean).join(' · ');
+    const label = [u.troops > 0 && (!afar || u.owner === me || incoming) ? t('{n} Mann', { n: formatTroops(u.troops) }) : '', incoming ? `${Math.ceil(etaTicks(u) / 10)} s` : ''].filter(Boolean).join(' · ');
     if (incoming && label) warnings.push([label, p.x, p.y - 20 - lift]);
     else if (label) caption(label, p.x, p.y - 20 - lift, '#fff', 11);
   }
@@ -1074,9 +1100,9 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     let y = p.y - 16;
     for (const q of pills) if (Math.abs(q.x - p.x) < 100 && Math.abs(q.y - y) < 23) y = q.y + 23;
     pills.push({ x: p.x, y });
-    drawPill(ctx, p.x, y, formatTroops(atk.troops), formatTroops(game.factions[atk.target].troops), atk.target === me ? '#ffb199' : '#ffe0a3');
+    drawPill(ctx, p.x, y, formatTroops(atk.troops), formatTroops(game.factions[atk.target].troops), atk.target === me ? '#ffb199' : '#ffe0a3', plain ? undefined : atk.target === me ? 'enemy' : 'own');
   }
-  for (const [text, x, y] of warnings) caption(text, x, y, '#ff8a7a', 13);
+  for (const [text, x, y] of warnings) caption(text, x, y, plain ? '#ff8a7a' : '#ffc266', 13);
 
   if (view.hint) {
     const p = ofCell(view.hint.cell);
@@ -1104,7 +1130,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
 
   if (ghost) {
     const p = ofCell(ghost.cell);
-    const tone = ghost.ok ? '90 220 120' : '255 80 70';
+    const tone = ghost.ok ? (plain ? '90 220 120' : '150 210 255') : plain ? '255 80 70' : '255 165 30';
     for (const cell of ghost.links) {
       const q = ofCell(cell);
       ctx.beginPath();
@@ -1174,6 +1200,20 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
       ctx.globalAlpha = 0.75;
       caption(ghost.icon, p.x, p.y + 1, '#fff', 18);
       ctx.globalAlpha = 1;
+      // Blocked is struck through, whatever colour it looks.
+      if (!plain && !ghost.ok) {
+        ctx.beginPath();
+        ctx.moveTo(p.x - 12, p.y - 12);
+        ctx.lineTo(p.x + 12, p.y + 12);
+        ctx.moveTo(p.x + 12, p.y - 12);
+        ctx.lineTo(p.x - 12, p.y + 12);
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgb(0 0 0 / 80%)';
+        ctx.stroke();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = `rgb(${tone})`;
+        ctx.stroke();
+      }
     }
     if (ghost.hint && ghost.bare) {
       // Over a whole nation, where its name and the forces at the front stand too: on a ground of its own.

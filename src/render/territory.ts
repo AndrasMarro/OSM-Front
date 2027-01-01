@@ -1,6 +1,7 @@
 import type { Faction } from '../core/faction';
 import type { Game } from '../core/game';
 import { isLand } from '../core/terrain';
+import { seen, vision, type Vision } from './vision';
 
 export type RGB = [r: number, g: number, b: number];
 
@@ -20,6 +21,10 @@ const hex = (color: string): RGB => [parseInt(color.slice(1, 3), 16), parseInt(c
  * peaceful tribes quiet earth tones, so the three read apart at a glance.
  */
 export function factionColor(f: Faction): RGB {
+  return (vision() !== 'normal' && palette.colors.get(f)) || ownColor(f);
+}
+
+function ownColor(f: Faction): RGB {
   if (f.ruler) return hex(f.ruler.color);
   if (f.nation) return hex(f.nation.primary);
   if (f.type === 'HUMAN_NATION') return [36, 120, 255];
@@ -28,15 +33,87 @@ export function factionColor(f: Faction): RGB {
   return f.elite ? hsl(hue, 0.5, 0.3) : hsl(18 + hue / 7, 0.3, 0.46 + (f.id % 4) * 0.05);
 }
 
+// --- colour vision mode: one palette per game ------------------------------------------------
+
+/** What a colour vision mode may hand out: hues around the wheel at many lightnesses, so that some always differ. */
+const CANDIDATES: RGB[] = [0.22, 0.34, 0.46, 0.58, 0.7, 0.82].flatMap((l) => [0.9, 0.55].flatMap((s) => Array.from({ length: 24 }, (_, i) => hsl(i * 15, s, l))));
+/** A faction keeps its own colour if it looks at least this different from every colour handed out before it. */
+const KEEP = 0.12;
+/** Peaceful tribes step back: greys, told apart only faintly. */
+const QUIET: RGB[] = [[150, 150, 150], [168, 166, 160], [134, 136, 140], [182, 178, 170]];
+/** Nobody may look like free land: neutral pieces, plains, forest and hills of the map, and the quiet tribes. */
+export const LAND: RGB[] = [[214, 192, 152], [232, 222, 198], [189, 186, 148], [200, 168, 146], QUIET[0]];
+/** A realm has to stand out from the land more than from another realm: the land is everywhere around it. */
+const LAND_WEIGHT = 0.6;
+
+const palette = { factions: null as readonly Faction[] | null, vision: 'normal' as Vision, me: -1, count: 0, stamp: 0, colors: new WeakMap<Faction, RGB>(), taken: [] as number[][] };
+
+/**
+ * Hands every faction of a game its colour for the colour vision mode: the player first, then rulers and humans,
+ * the AI nations, the elite tribes; each keeps its own colour if that is far enough from those before it, else gets
+ * the candidate farthest from all of them. Colours once handed out stay; only the player's own arrival (or another
+ * mode or game) starts over. Returns a number that changes whenever any colour did; 0 in normal vision.
+ */
+export function assignColors(factions: readonly Faction[], me: number): number {
+  const v = vision();
+  if (v === 'normal') return 0;
+  if (palette.factions !== factions || palette.vision !== v || palette.me !== me) {
+    Object.assign(palette, { factions, vision: v, me, count: 0, colors: new WeakMap<Faction, RGB>(), taken: [] });
+    palette.stamp++;
+  }
+  if (palette.count === factions.length) return palette.stamp;
+  const rank = (f: Faction) => (f.id === me ? 0 : f.ruler || f.type === 'HUMAN_NATION' ? 1 : f.type === 'AI_NATION' ? 2 : 3);
+  const fresh = factions.slice(palette.count).filter((f) => f.id).sort((a, b) => rank(a) - rank(b) || a.id - b.id);
+  palette.count = factions.length;
+  palette.stamp++;
+  const { taken, colors } = palette;
+  const land = LAND.map((c) => seen(c, v));
+  const gap = (c: number[], from: number[][]) => from.reduce((min, t) => Math.min(min, Math.hypot(c[0] - t[0], c[1] - t[1], c[2] - t[2])), Infinity);
+  const apart = (c: number[]) => Math.min(gap(c, taken), LAND_WEIGHT * gap(c, land));
+  const labs = CANDIDATES.map((c) => seen(c, v));
+  /** Each candidate's distance to the nearest colour taken, kept up to date as colours go out. */
+  const nearest = labs.map(apart);
+  for (const f of fresh) {
+    if (f.id !== me && f.type === 'AI_TRIBE' && !f.elite) {
+      colors.set(f, QUIET[f.id % QUIET.length]);
+      continue;
+    }
+    let color = ownColor(f);
+    let lab = seen(color, v);
+    const own = apart(lab);
+    if (own < KEEP) {
+      let best = 0;
+      for (let i = 1; i < nearest.length; i++) if (nearest[i] > nearest[best]) best = i;
+      if (nearest[best] > own) [color, lab] = [CANDIDATES[best], labs[best]];
+    }
+    colors.set(f, color);
+    taken.push(lab);
+    labs.forEach((c, i) => (nearest[i] = Math.min(nearest[i], Math.hypot(c[0] - lab[0], c[1] - lab[1], c[2] - lab[2]))));
+  }
+  return palette.stamp;
+}
+
+/** The current palette's number: caches of faction colours are stale when it changes. */
+export const paletteStamp = (): number => (vision() === 'normal' ? 0 : palette.stamp);
+
 /** The province game's board: each Großregion printed in a colour of its own, soft enough for the pieces to stand out. */
-export const regionColor = (region: number): RGB => hsl((region * 137.508 + 35) % 360, 0.36, 0.71);
+export function regionColor(region: number): RGB {
+  const v = vision();
+  if (v === 'normal') return hsl((region * 137.508 + 35) % 360, 0.36, 0.71);
+  // Two hues this eye tells apart (yellow and blue; red and cyan), each at four lightnesses.
+  const hues = v === 'tritan' ? [355, 175] : [48, 215];
+  return hsl(hues[region % 2], 0.42, [0.8, 0.62, 0.71, 0.53][(region >> 1) % 4]);
+}
 const PARCHMENT: RGB = [240, 226, 194];
 const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
 /** A faction's border colour, as the map draws it. */
 export function borderColor(f: Faction): RGB {
-  if (f.nation) return hex(f.nation.secondary);
-  if (f.type === 'HUMAN_NATION') return [255, 255, 255];
+  // In a colour vision mode only the player's border is light: own land stands out without any hue.
+  const plain = vision() === 'normal';
+  if (!plain && f.id === palette.me) return [255, 255, 255];
+  if (plain && f.nation) return hex(f.nation.secondary);
+  if (plain && f.type === 'HUMAN_NATION') return [255, 255, 255];
   const [r, g, b] = factionColor(f);
   return [r * 0.4, g * 0.4, b * 0.4];
 }
@@ -160,6 +237,10 @@ export class TerritoryPainter {
   private warKey = '';
   /** An attack of or on the player is running: its front line shimmers. */
   private lit = false;
+  /** The player's faction id, -1 = none yet. */
+  private me = -1;
+  private stamp = 0;
+  private boardVision: Vision = 'normal';
   /** Faction marked as a MIRV's target, 0 = none. */
   aim = 0;
   private aimChanged = false;
@@ -308,6 +389,11 @@ export class TerritoryPainter {
     for (const b of this.takeDirty() ?? []) this.ctx.putImageData(this.image, 0, 0, b.x, b.y, b.w, b.h);
   }
 
+  /** The player's id while a colour vision mode is on, else 0: the layer marks that land's border and fronts. */
+  get own(): number {
+    return vision() === 'normal' ? 0 : Math.max(0, this.me);
+  }
+
   private buildPalette(factions: Faction[]): void {
     this.fill = new Uint32Array(factions.length * TERRAIN_COUNT);
     this.border = new Uint32Array(factions.length);
@@ -317,14 +403,17 @@ export class TerritoryPainter {
     this.outlineVersion++;
     for (const f of factions) {
       const rgb = factionColor(f);
-      if (f.nation) {
+      const plain = vision() === 'normal';
+      const mine = f.id === this.own;
+      if (mine && !plain) this.outline.set([255, 255, 255, 255], f.id * 4);
+      if (plain && f.nation) {
         const [r, g, b] = hex(f.nation.secondary);
         this.outline.set([r, g, b, 255], f.id * 4);
       }
       for (let t = 0; t < TERRAIN_COUNT; t++) this.fill[f.id * TERRAIN_COUNT + t] = this.board ? shade(mix(rgb, PARCHMENT, 0.2), 1, 255) : shade(rgb, OWNED_SHADE[t], 205);
       // Players: border in their second colour. AI nations: solid dark border. Tribes: dotted border.
-      this.border[f.id] = f.nation ? pack(...hex(f.nation.secondary), 255) : f.type === 'HUMAN_NATION' ? pack(255, 255, 255, 255) : shade(rgb, 0.4, 255);
-      this.dotted[f.id] = f.type === 'AI_TRIBE' ? 1 : 0;
+      this.border[f.id] = !plain ? pack(...borderColor(f), 255) : f.nation ? pack(...hex(f.nation.secondary), 255) : f.type === 'HUMAN_NATION' ? pack(255, 255, 255, 255) : shade(rgb, 0.4, 255);
+      this.dotted[f.id] = f.type === 'AI_TRIBE' && (plain || !mine) ? 1 : 0;
     }
   }
 
@@ -338,7 +427,9 @@ export class TerritoryPainter {
     const { owner, width: w, height: h, factions, tick } = game;
     const box = game.takeChanges();
     let full = tick - this.fullAt >= FULL_REPAINT_TICKS;
-    if (this.border.length !== factions.length || this.shown.length !== owner.length) {
+    const stamp = assignColors(factions, this.me);
+    if (this.border.length !== factions.length || this.shown.length !== owner.length || stamp !== this.stamp) {
+      this.stamp = stamp;
       // Only the first paint (or a new grid) takes the owners over as they are.
       if (this.shown.length !== owner.length) {
         this.shown = owner.slice();
@@ -346,7 +437,10 @@ export class TerritoryPainter {
         this.pendingLen = 0;
         this.pendingAt = 0;
       }
-      if (game.provinces) this.board ??= printBoard(game);
+      if (game.provinces && (!this.board || this.boardVision !== vision())) {
+        this.boardVision = vision();
+        this.board = printBoard(game);
+      }
       this.buildPalette(factions);
       this.repaintAll = full = true;
     }
@@ -373,6 +467,7 @@ export class TerritoryPainter {
 
   /** Takes over the running attacks and the player's id; true if the front lines look different now. Once per tick. */
   setFronts(game: Game, me: number): boolean {
+    this.me = me;
     const n = game.factions.length;
     let key = `${n}:${me}`;
     for (const a of game.attacks) key += `,${a.attacker}>${a.target}`;

@@ -1,4 +1,5 @@
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import { tn } from '../i18n';
 import { markBasemap, SAND } from './basemap';
 
 /** A place worth knowing before choosing where to start: another nation, a capital (quietly named, only when zoomed in) or a real city (a dot). */
@@ -31,9 +32,9 @@ export function showStarts(map: MapLibreMap, starts: Start[]): void {
   starts = starts.filter((s) => s.kind !== 'capital' || !nations.includes(s.name)); // Bern the canton already names Bern the capital
   const data: GeoJSON.FeatureCollection = {
     type: 'FeatureCollection',
-    features: starts.map(({ lngLat, name, kind, weight, color }) => ({ type: 'Feature', properties: { name, kind, weight, color, rank: -weight }, geometry: { type: 'Point', coordinates: lngLat } })),
+    features: starts.map(({ lngLat, name, kind, weight, color }) => ({ type: 'Feature', properties: { name: tn(name), kind, weight, color, rank: -weight }, geometry: { type: 'Point', coordinates: lngLat } })),
   };
-  markBasemap(map, starts.length ? nations : null);
+  markBasemap(map, starts.length ? nations.map(tn) : null);
   const source = map.getSource<GeoJSONSource>('starts');
   if (source) source.setData(data);
   else if (starts.length) {

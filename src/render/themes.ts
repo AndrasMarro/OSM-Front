@@ -1,6 +1,7 @@
 import type { MapTheme } from '../core/maps/types';
+import { t, tn } from '../i18n';
 
-/** Look of a world: German name, space colour behind the map, and one colour and one name per terrain id (Terrain enum order). */
+/** Look of a world: name in the player's language, space colour behind the map, and one colour and one name per terrain id (Terrain enum order). */
 export interface ThemeStyle {
   label: string;
   space: string;
@@ -8,25 +9,25 @@ export interface ThemeStyle {
   names: string[];
 }
 
-const EARTH_NAMES = ['Wasser', 'Ebene', 'Stadt', 'Wald', 'Gebirge', 'Autobahn', 'Schiene', 'Eis', 'Außerhalb der Karte'];
+const EARTH_NAMES = [tn('Wasser'), tn('Ebene'), tn('Stadt'), tn('Wald'), tn('Gebirge'), tn('Autobahn'), tn('Schiene'), tn('Eis'), tn('Außerhalb der Karte')];
 const EARTH_PALETTE = ['#9cc3e6', '#cfd9b0', '#b7b0a6', '#7fa56a', '#8d8478', '#e0c27a', '#6e6a66', '#f2f7fb', '#0b0f15'];
 
 export const THEMES: Record<MapTheme, ThemeStyle> = {
-  earth: { label: 'Erde', space: '#0b0f15', palette: EARTH_PALETTE, names: EARTH_NAMES },
-  plain: { label: 'Einfach', space: '#0b0f15', palette: EARTH_PALETTE, names: EARTH_NAMES },
+  earth: { label: tn('Erde'), space: '#0b0f15', palette: EARTH_PALETTE, names: EARTH_NAMES },
+  plain: { label: t('Einfach'), space: '#0b0f15', palette: EARTH_PALETTE, names: EARTH_NAMES },
   // Its own ground is drawn by atlas.ts from the country outlines; grids and names are the Earth's.
   atlas: { label: 'Atlas', space: '#0b0f15', palette: EARTH_PALETTE, names: EARTH_NAMES },
   mars: {
     label: 'Mars',
     space: '#0a0608',
     palette: ['#1d4f86', '#b4623a', '#d8d0c4', '#8a4a2e', '#d9a05b', '#e8c27a', '#4b2a22', '#e6f0fa', '#0a0608'],
-    names: ['Meer', 'Regolith', 'Kuppelsiedlung', 'Geröllfeld', 'Vulkan/Kraterrand', 'Trasse', 'Lavaröhre', 'Polkappe', 'Außerhalb der Karte'],
+    names: [tn('Meer'), tn('Regolith'), tn('Kuppelsiedlung'), tn('Geröllfeld'), tn('Vulkan/Kraterrand'), tn('Trasse'), tn('Lavaröhre'), tn('Polkappe'), tn('Außerhalb der Karte')],
   },
   moon: {
-    label: 'Mond',
+    label: tn('Mond'),
     space: '#05060a',
     palette: ['#1e2c4c', '#9a9a9c', '#d8dbe0', '#74767a', '#c4c4c6', '#e2dccb', '#4c4d52', '#dfeaf5', '#05060a'],
-    names: ['Mare', 'Hochland', 'Mondbasis', 'Trümmerfeld', 'Kraterrand', 'Trasse', 'Lavarille', 'Eiskrater', 'Außerhalb der Karte'],
+    names: [tn('Mare'), tn('Hochland'), tn('Mondbasis'), tn('Trümmerfeld'), tn('Kraterrand'), tn('Trasse'), tn('Lavarille'), tn('Eiskrater'), tn('Außerhalb der Karte')],
   },
 };
 

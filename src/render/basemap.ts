@@ -1,7 +1,8 @@
 import type { ExpressionSpecification, LayerSpecification, Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
+import { lang } from '../i18n';
 
 /**
- * Turns OpenFreeMap "positron" into the printed staff map: sand land, petrol sea, quiet lines, German names.
+ * Turns OpenFreeMap "positron" into the printed staff map: sand land, petrol sea, quiet lines, names in the player's language.
  * Works by layer type and source layer, so a changed upstream style loses a tint at worst and never throws.
  */
 
@@ -9,7 +10,7 @@ export const SAND = '#e9dfc6';
 const SEA = '#34626e';
 const INK = '#1b2a2c';
 
-const GERMAN: ExpressionSpecification = ['coalesce', ['get', 'name:de'], ['get', 'name:latin'], ['get', 'name_en'], ['get', 'name']];
+const NAME: ExpressionSpecification = ['coalesce', ['get', lang === 'de' ? 'name:de' : 'name:en'], ['get', 'name:latin'], ['get', 'name_en'], ['get', 'name']];
 
 /** The world itself; beyond 85 degrees and past the date line there is no map. */
 const WORLD: GeoJSON.Feature = {
@@ -55,7 +56,7 @@ function staffLayer(layer: LayerSpecification): LayerSpecification {
   // Rivers are thin lines on sand: their names carry a sea-coloured halo, the sea's names none at all.
   return paint(
     { 'text-color': water ? '#b5d0d2' : source === 'place' ? INK : '#5d5745', 'text-halo-color': water ? SEA : SAND, 'text-halo-width': source === 'water_name' ? 0 : 1.4, 'text-halo-blur': 0 },
-    { 'text-field': GERMAN },
+    { 'text-field': NAME },
   );
 }
 
@@ -81,7 +82,7 @@ export function markBasemap(map: MapLibreMap, nations: string[] | null): void {
 /** The one owner of the basemap's label opacity; call again when layers were added. */
 export function paintLabels(map: MapLibreMap): void {
   const base = faded ? 0.35 : 1;
-  const region: number | ExpressionSpecification = marked?.length ? ['case', ['in', GERMAN, ['literal', marked]], 0, base] : base;
+  const region: number | ExpressionSpecification = marked?.length ? ['case', ['in', NAME, ['literal', marked]], 0, base] : base;
   for (const { id, type } of map.getStyle()?.layers ?? []) {
     if (type === 'symbol' && /^label_(country|state)/.test(id)) map.setPaintProperty(id, 'text-opacity', region);
     else if (/^(label_(city|town|village|other)|atlas-city)/.test(id))
