@@ -3,7 +3,7 @@
     blender --background --factory-startup --python scripts/blender/render-assets.py -- [--scale 1] [--threads 8] [--save 1] [name ...]
 
 `--save 1` also writes each scene to scripts/blender/scenes/<name>.blend (not in git), to look at it in Blender.
-Names: infantry cavalry cannon dice campaign board victory defeat, and avatar-<id> for the profile pictures of the shop
+Names: infantry cavalry cannon dice campaign title gold board victory defeat, and avatar-<id> for the profile pictures of the shop
 (src/assets/avatars/, square with a coloured ground). Without a name all of them are rendered.
 The pieces are neutral white plastic: the game multiplies them with a nation's colour.
 `dice` is one sheet: a row per colour (attacker, defender), six faces and then eight tumbling frames.
@@ -167,19 +167,18 @@ def shoot(name, size, target, width, pitch=55, yaw=0, ground=None):
     o.location = Vector(target) + o.matrix_world.to_3x3() @ Vector((0, 0, 40))
     s.camera = o
     if ground:
-        # Two flat sheets far behind the model that only the camera sees: the ground and a lighter disc.
-        for sides, r, z, color in ((4, width * 2, -70, ground[0]), (128, width * 0.43, -69, ground[1])):
-            bpy.ops.mesh.primitive_circle_add(vertices=sides, radius=r, fill_type='NGON', location=(0, 0, z))
-            sheet = bpy.context.object
-            sheet.parent = o
-            sheet.visible_diffuse = sheet.visible_glossy = sheet.visible_shadow = False
-            glow = mat(color, 1.0, 0.001)
-            p = next(n for n in glow.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-            p.inputs['Base Color'].default_value = (0, 0, 0, 1)
-            p.inputs['Specular IOR Level'].default_value = 0
-            p.inputs['Emission Color'].default_value = rgb(color)
-            p.inputs['Emission Strength'].default_value = 1
-            sheet.data.materials.append(glow)
+        # A flat sheet far behind the model that only the camera sees. No pattern on it: the picture is cropped to a circle.
+        bpy.ops.mesh.primitive_circle_add(vertices=4, radius=width * 2, fill_type='NGON', location=(0, 0, -70))
+        sheet = bpy.context.object
+        sheet.parent = o
+        sheet.visible_diffuse = sheet.visible_glossy = sheet.visible_shadow = False
+        glow = mat(ground, 1.0, 0.001)
+        p = next(n for n in glow.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        p.inputs['Base Color'].default_value = (0, 0, 0, 1)
+        p.inputs['Specular IOR Level'].default_value = 0
+        p.inputs['Emission Color'].default_value = rgb(ground)
+        p.inputs['Emission Strength'].default_value = 1
+        sheet.data.materials.append(glow)
     s.render.resolution_x, s.render.resolution_y = (round(v * SCALE) for v in size)
     s.render.resolution_percentage = 100
     s.render.image_settings.file_format = 'WEBP'
@@ -366,8 +365,8 @@ def flag(parent, at, color, h=1.3):
     box((0.62, 0.04, 0.38), (x + 0.33, y, z + h - 0.22), mat(color, 0.6), 0.015, parent=parent)
 
 
-def tank(parent, at, yaw, color):
-    g = group(at, yaw)
+def tank(parent, at, yaw, color, scale=1.0):
+    g = group(at, yaw, scale)
     g.parent = parent
     body, dark = mat(color, 0.5), mat('#26363a', 0.7)
     for side in (-1, 1):
@@ -428,6 +427,90 @@ def campaign():
     tank(g, (1.7, 1.0, 0.3), 12, '#b93f1d')
     flag(g, (2.25, -0.75, 0.3), '#e4572e', 1.5)
     shoot('campaign', (600, 440), (0, 0, 0.5), 8.35, 58)
+
+
+def peak(parent, x, y, r, h):
+    tube(r, 0.02, h, (x, y, 0.3 + h / 2), mat('#8a9a98', 0.85), 0, sides=7, parent=parent)
+    tube(r * 0.44, 0.02, h * 0.4, (x, y, 0.3 + h * 0.815), mat('#f4f1e6', 0.7), 0, sides=7, parent=parent)
+
+
+def plane(parent, at, yaw, color):
+    g = group(at, yaw)
+    g.parent = parent
+    body = mat(color, 0.45)
+    rod((-0.62, 0, 0), (0.55, 0, 0.03), 0.1, body, 0.05, g)
+    ball((0.16, 0.085, 0.09), (-0.18, 0, 0.09), mat('#26363a', 0.3), parent=g)
+    slab([(-0.3, -0.95), (-0.08, -0.95), (0.06, 0), (-0.08, 0.95), (-0.3, 0.95), (-0.42, 0)], -0.02, 0.03, body, 0.01, g)
+    slab([(0.38, -0.32), (0.52, -0.32), (0.58, 0), (0.52, 0.32), (0.38, 0.32), (0.34, 0)], 0.0, 0.04, body, 0.01, g)
+    box((0.2, 0.03, 0.26), (0.48, 0, 0.14), body, 0.01, (0, 0.3, 0), g)
+
+
+def title():
+    """The strip under the game's name: two empires on one map, the front between them, the sea on both sides."""
+    reset()
+    g = group(yaw=-4)
+    corner = lambda x, y, a0: [(x + 1.1 * math.cos(math.radians(a0 + 15 * k)), y + 1.1 * math.sin(math.radians(a0 + 15 * k))) for k in range(7)]
+    slab(corner(5.2, 0.7, 0) + corner(-5.2, 0.7, 90) + corner(-5.2, -0.7, 180) + corner(5.2, -0.7, 270), -0.34, 0, mat('#34626e', 0.35), 0.14, g)
+    front = [(0.55 + 0.34 * math.sin(t * 2.1) + 0.14 * math.sin(t * 5.3 + 1), t) for t in [(-1.6 + 3.2 * k / 32) for k in range(33)]]
+    west = [(0.2, 1.62), (-1.4, 1.5), (-2.5, 1.63), (-3.9, 1.45), (-4.5, 0.95), (-4.2, 0.2), (-4.65, -0.5), (-4.1, -1.25), (-2.8, -1.45), (-1.5, -1.6)]
+    east = [(1.9, -1.5), (3.1, -1.62), (4.2, -1.3), (4.75, -0.45), (4.4, 0.35), (4.7, 1.05), (3.7, 1.55), (2.2, 1.45)]
+    slab([p for p in west] + [(x - 0.01, y) for x, y in front], 0, 0.3, mat('#8fc7e8', 0.7), 0.04, g)
+    slab([(x + 0.01, y) for x, y in reversed(front)] + east, 0, 0.3, mat('#e4572e', 0.7), 0.04, g)
+    for a, b in zip(front, front[1:]):
+        rod((*a, 0.34), (*b, 0.34), 0.05, mat('#fff0c8', 0.4), parent=g)
+    for x, y, w, h in ((-2.9, 0.75, 0.46, 1.5), (-2.4, 1.05, 0.42, 1.05), (-3.35, 1.0, 0.4, 0.95), (-2.5, 0.35, 0.42, 0.7), (-3.3, 0.35, 0.38, 0.6)):
+        tower(g, x, y, w, h, '#efe7d2')
+    flag(g, (-2.9, 0.75, 1.8), '#8fc7e8', 0.7)
+    for x, y, r, h in ((-0.95, 1.1, 0.5, 1.15), (-0.35, 1.25, 0.4, 0.85), (-1.5, 1.25, 0.36, 0.7)):
+        peak(g, x, y, r, h)
+    tube(0.42, 0.34, 0.34, (-0.55, -0.5, 0.46), mat('#a9b2ab', 0.8), 0.05, sides=8, parent=g)
+    box((0.1, 0.42, 0.09), (-0.2, -0.5, 0.5), mat('#1b2a2c'), 0.01, parent=g)
+    for x, y, k in ((-1.5, -0.9, 0.95), (-1.85, -0.6, 1.1), (-2.2, -1.0, 0.9), (-3.5, -0.75, 1.0), (-3.85, -0.35, 0.8), (2.6, 1.0, 0.95), (2.95, 1.15, 1.1), (4.1, 0.75, 0.9)):
+        pine(g, x, y, k)
+    for x, y, yaw in ((1.75, -1.0, -6), (1.5, 0.2, 5), (2.75, -0.45, 2)):
+        tank(g, (x, y, 0.3), yaw, '#b93f1d', 0.8)
+    # A factory of the east.
+    box((0.95, 0.6, 0.42), (3.75, 0.15, 0.5), mat('#efe7d2', 0.6), 0.03, parent=g)
+    for k in range(3):
+        slab([(3.28 + k * 0.32, -0.15), (3.6 + k * 0.32, -0.15), (3.6 + k * 0.32, 0.45), (3.28 + k * 0.32, 0.45)], 0.7, 0.8, mat('#7d3a24', 0.6), 0.02, g)
+    for x in (3.5, 3.95):
+        tube(0.1, 0.08, 1.0, (x, 0.42, 1.0), mat('#b98a6a', 0.7), 0.01, parent=g)
+    flag(g, (3.35, 0.42, 0.7), '#e4572e', 1.35)
+    plane(g, (0.95, 0.5, 1.75), 8, '#8fc7e8')
+    boat = group((-5.45, -0.55, 0.02), -8, 0.42)
+    boat.parent = g
+    hull(boat)
+    other = group((5.5, -0.35, 0.02), 176, 0.36)
+    other.parent = g
+    hull(other)
+    shoot('title', (1200, 300), (0, 0, 0.6), 13.1, 62)
+
+
+def ingot(parent, at, yaw=0.0):
+    """A gold bar: narrower at the top, with a raised star."""
+    g = group(at, yaw)
+    g.parent = parent
+    gold = mat('#f0b429', 0.3, 0.85)
+    (a, b), (c, d), h = (0.95, 0.42), (0.8, 0.27), 0.42
+    verts = [(-a, -b, 0), (a, -b, 0), (a, b, 0), (-a, b, 0), (-c, -d, h), (c, -d, h), (c, d, h), (-c, d, h)]
+    mesh = bpy.data.meshes.new('ingot')
+    mesh.from_pydata(verts, [], [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+    o = bpy.data.objects.new('ingot', mesh)
+    bpy.context.collection.objects.link(o)
+    finish(o, gold, 0.045, parent=g)
+    box((1.0, 0.28, 0.03), (0, 0, h), mat('#d99a1c', 0.35, 0.85), 0.012, parent=g)
+
+
+def gold():
+    """The currency of the shop: a stack of gold bars."""
+    reset(world=0.9)
+    g = group(yaw=28)
+    for y in (-0.92, 0, 0.92):
+        ingot(g, (0, y, 0))
+    for y in (-0.46, 0.46):
+        ingot(g, (0.05, y, 0.43))
+    ingot(g, (-0.05, 0.02, 0.86), 6)
+    shoot('gold', (640, 400), (0, 0, 0.42), 4.1, 60)
 
 
 REGIONS = ('#d9a24b', '#8fa668', '#c9785a', '#7f9fb0', '#b58aa5')
@@ -687,7 +770,7 @@ def castle(g):
     flag(g, (0, 0, 2.4), RED[0], 1.35)
 
 
-def ship(g):
+def hull(g):
     wood, cloth = mat('#8a5530', 0.65), mat('#f6edd8', 0.8)
     for k, z in enumerate((0, 0.2, 0.4)):
         w, l = 0.3 + 0.1 * k, 1.12 + 0.17 * k
@@ -706,6 +789,10 @@ def ship(g):
             bpy.context.collection.objects.link(o)
             finish(o, cloth, smooth=True, parent=g)
         plate([(0, 0), (0.5, 0.1), (0, 0.22)], 0.02, (x, 0, top - 0.2), mat(*RED), 0, g)
+
+
+def ship(g):
+    hull(g)
     slab([(-4, -0.9), (4, -0.9), (4, 0.9), (-4, 0.9)], -2, 0.12, mat('#3f8a99', 0.25), 0.1, g)
 
 
@@ -747,18 +834,66 @@ def roman(g):
     bow([(0, -1.07 * math.cos(t), 0.2 + 1.19 * math.sin(t)) for t in [0.32 + 2.5 * k / 24 for k in range(25)]], 0.09, brass, g)
 
 
+def solid(parts, material, parent, voxel=0.045, cuts=()):
+    """Melts the parts into one body with soft seams and carves the cuts out of it."""
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts:
+        o.modifiers.clear()
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    o = bpy.context.object
+    o.data.materials.clear()
+    o.data.materials.append(material)
+    melt = o.modifiers.new('melt', 'REMESH')
+    melt.mode, melt.voxel_size, melt.use_smooth_shade = 'VOXEL', voxel, True
+    soft = o.modifiers.new('soft', 'SMOOTH')
+    soft.factor, soft.iterations = 0.6, 9
+    for cut in cuts:
+        cut.hide_render = cut.hide_viewport = True
+        carve = o.modifiers.new('carve', 'BOOLEAN')
+        carve.operation, carve.object = 'DIFFERENCE', cut
+    o.parent = parent
+    return o
+
+
 def skull(g):
-    bone, dark = mat(*BONE), mat('#1d1a1c', 0.9)
-    ball((1.05, 1.12, 0.98), (0, 0.1, 1.75), bone, parent=g)
-    ball((0.78, 0.62, 0.5), (0, -0.52, 1.18), bone, parent=g)
-    box((1.0, 0.7, 0.62), (0, -0.55, 0.72), bone, 0.16, parent=g)
+    bone, tooth, dark = mat(*BONE), mat('#fbf4e4', 0.4), mat('#1d1a1c', 0.9)
+    # Two crossed bones behind the head.
     for side in (-1, 1):
-        ball((0.31, 0.3, 0.33), (side * 0.42, -0.94, 1.5), dark, (0, side * 0.2, 0), g)
-        ball((0.09, 0.14, 0.16), (side * 0.09, -1.14, 1.08), dark, (0, side * -0.35, 0), g)
-        ball((0.24, 0.42, 0.17), (side * 0.78, -0.52, 1.22), bone, parent=g)
+        a, b = (-1.42 * side, 1.0, 0.5), (1.42 * side, 1.0, 2.6)
+        rod(a, b, 0.15, mat('#d8cbb0', 0.6), parent=g)
+        for x, y, z in (a, b):
+            out = 1 if x > 0 else -1
+            up = 1 if z > 1.5 else -1
+            for dx, dz in ((0.16, -0.02), (-0.02, 0.16)):
+                ball((0.22, 0.2, 0.22), (x + out * dx, y, z + up * dz), mat('#d8cbb0', 0.6), parent=g)
+    head = [ball((1.02, 1.15, 0.96), (0, 0.12, 1.92), bone), ball((0.86, 0.5, 0.42), (0, -0.62, 1.72), bone),
+            ball((0.56, 0.5, 0.5), (0, -0.66, 1.06), bone), ball((0.46, 0.34, 0.26), (0, -0.86, 0.9), bone)]
+    for side in (-1, 1):
+        head.append(ball((0.28, 0.46, 0.17), (side * 0.66, -0.58, 1.2), bone, (0, side * 0.35, side * 0.5)))
+        head.append(ball((0.2, 0.34, 0.5), (side * 0.78, -0.35, 1.55), bone))
+    cuts = []
+    for side in (-1, 1):
+        cuts.append(ball((0.3, 0.6, 0.27), (side * 0.37, -1.22, 1.46), dark, (0, side * -0.42, 0)))
+        cuts.append(ball((0.09, 0.5, 0.2), (side * 0.085, -1.3, 1.1), dark, (0, side * -0.38, 0)))
+        ball((0.27, 0.18, 0.24), (side * 0.37, -0.78, 1.46), dark, (0, side * -0.42, 0), g)
+        ball((0.095, 0.12, 0.18), (side * 0.085, -0.98, 1.1), dark, (0, side * -0.38, 0), g)
+    for cut in cuts:
+        cut.parent = g
+    solid(head, bone, g, cuts=cuts)
+    # The jaw: a horseshoe of overlapping balls that rises to the hinges under the cheeks.
+    jaw = [ball((0.26, 0.2, 0.19), (0, -0.98, 0.24), bone)]
+    for k in range(-9, 10):
+        t = math.radians(k * 11)
+        back = max(0, abs(k) - 6) / 3
+        jaw.append(ball((0.15, 0.17, 0.17 + 0.06 * back), (0.5 * math.sin(t) * (1 + 0.12 * back), -0.42 - 0.5 * math.cos(t), 0.28 + 0.6 * back), bone))
+    solid(jaw, bone, g)
     for k in range(6):
-        box((0.02, 0.1, 0.46), (-0.4 + k * 0.16, -0.89, 0.66), dark, 0, parent=g)
-    box((0.92, 0.1, 0.035), (0, -0.89, 0.68), dark, 0, parent=g)
+        t = (k - 2.5) * 0.3
+        x, y = 0.44 * math.sin(t), -0.72 - 0.44 * math.cos(t)
+        box((0.118, 0.1, 0.24), (x, y, 0.69), tooth, 0.035, (0, 0, t), g)
+        box((0.112, 0.1, 0.2), (x, y + 0.03, 0.47), tooth, 0.035, (0, 0, t), g)
 
 
 def pyramid(g):
@@ -847,39 +982,39 @@ def mushroom(g):
 
 # id: model, colours of the ground and its disc, point the camera looks at, width, pitch, turn of the model
 AVATARS = {
-    'infantry': (lambda g: infantry(mat('#3f7fc4', 0.4), g), '#17424b', '#2a6a74', (0, 0, 1.2), 3.3, 68, -24),
-    'cannon': (lambda g: cannon(mat('#c8382a', 0.4), g), '#4a2a1c', '#7a4a30', (-0.1, 0, 0.85), 3.3, 66, -24),
-    'compass': (compass, '#17424b', '#2a6a74', (0, 0.12, 0.2), 3.9, 28, 0),
-    'anchor': (anchor, '#1b3a5c', '#2f5f8f', (0, 0, 1.6), 4.3, 78, -14),
-    'dice': (two_dice, '#4a2a1c', '#7a4a30', (0, -0.1, 0.55), 3.4, 48, 0),
-    'tower': (castle, '#3c4a2a', '#66794a', (0.1, 0, 1.75), 4.9, 74, -12),
-    'cavalry': (lambda g: cavalry(mat('#e0a22f', 0.4), g), '#4b1f24', '#83383d', (0, 0, 1.55), 4.1, 70, -20),
-    'tank': (lambda g: tank(g, (0, 0, 0), 0, '#6f8a45'), '#5a3d1f', '#b08548', (-0.17, 0, 0.42), 2.35, 62, 28),
-    'ship': (ship, '#1b3a5c', '#5f9dbb', (0.15, 0, 1.5), 4.8, 78, 0),
-    'viking': (viking, '#2b2f4a', '#4c5580', (0, 0, 0.95), 4.6, 78, 12),
-    'roman': (roman, '#4b1f24', '#83383d', (0, 0.05, 0.7), 4.2, 78, 52),
-    'skull': (skull, '#1c1c22', '#4b1f24', (0, 0, 1.55), 3.3, 80, 18),
-    'pyramid': (pyramid, '#a4512e', '#e08f4d', (0.3, 0, 1.05), 4.3, 78, 22),
-    'rocket': (rocket, '#1b2142', '#38437c', (0, 0, 1.15), 5.2, 82, 0),
-    'globe': (globe, '#2b2f4a', '#4c5580', (0, 0, 1.68), 4.4, 80, 0),
-    'crown': (crown, '#3d1f4a', '#6e3b80', (0, 0, 0.16), 2.15, 66, 0),
-    'trophy': (trophy, '#17424b', '#2a6a74', (0, 0, 1.92), 5.2, 80, 0),
-    'mushroom': (mushroom, '#33161a', '#8a2f22', (0, 0, 1.6), 4.7, 82, 0),
+    'infantry': (lambda g: infantry(mat('#3f7fc4', 0.4), g), '#2a6a74', (0, 0, 1.2), 3.3, 68, -24),
+    'cannon': (lambda g: cannon(mat('#c8382a', 0.4), g), '#7a4a30', (-0.1, 0, 0.85), 3.3, 66, -24),
+    'compass': (compass, '#2a6a74', (0, 0.12, 0.2), 3.9, 28, 0),
+    'anchor': (anchor, '#2f5f8f', (0, 0, 1.6), 4.3, 78, -14),
+    'dice': (two_dice, '#7a4a30', (0, -0.1, 0.55), 3.4, 48, 0),
+    'tower': (castle, '#66794a', (0.1, 0, 1.75), 4.9, 74, -12),
+    'cavalry': (lambda g: cavalry(mat('#e0a22f', 0.4), g), '#83383d', (0, 0, 1.55), 4.1, 70, -20),
+    'tank': (lambda g: tank(g, (0, 0, 0), 0, '#6f8a45'), '#b08548', (-0.17, 0, 0.42), 2.35, 62, 28),
+    'ship': (ship, '#5f9dbb', (0.15, 0, 1.5), 4.8, 78, 0),
+    'viking': (viking, '#4c5580', (0, 0, 0.95), 4.6, 78, 12),
+    'roman': (roman, '#83383d', (0, 0.05, 0.7), 4.2, 78, 52),
+    'skull': (skull, '#5e2a30', (0, 0, 1.55), 4.0, 82, 14),
+    'pyramid': (pyramid, '#e08f4d', (0.3, 0, 1.05), 4.3, 78, 22),
+    'rocket': (rocket, '#38437c', (0, 0, 1.15), 5.2, 82, 0),
+    'globe': (globe, '#4c5580', (0, 0, 1.68), 4.4, 80, 0),
+    'crown': (crown, '#6e3b80', (0, 0, 0.16), 2.15, 66, 0),
+    'trophy': (trophy, '#2a6a74', (0, 0, 1.92), 5.2, 80, 0),
+    'mushroom': (mushroom, '#8a2f22', (0, 0, 1.6), 4.7, 82, 0),
 }
 
 
 def avatar(name):
-    build, ground, disc, target, width, pitch, yaw = AVATARS[name]
+    build, ground, target, width, pitch, yaw = AVATARS[name]
     reset(world=0.6)
     g = group(yaw=yaw)
     build(g)
     if name == 'rocket':
         g.rotation_euler = (0, math.radians(32), 0)
         g.location = (-0.62, 0, 0.2)
-    shoot(name, (256, 256), target, width, pitch, ground=(ground, disc))
+    shoot(name, (256, 256), target, width, pitch, ground=ground)
 
 
-JOBS = {**{name: (lambda name=name: piece(name)) for name in PIECES}, 'dice': dice, 'campaign': campaign, 'board': board, 'victory': victory, 'defeat': defeat,
+JOBS = {**{name: (lambda name=name: piece(name)) for name in PIECES}, 'dice': dice, 'campaign': campaign, 'title': title, 'gold': gold, 'board': board, 'victory': victory, 'defeat': defeat,
         **{f'avatar-{name}': (lambda name=name: avatar(name)) for name in AVATARS}}
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(AVATAR_OUT, exist_ok=True)
