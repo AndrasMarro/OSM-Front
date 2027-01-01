@@ -1,27 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { t } from '../../i18n';
   import * as account from '../../net/account';
-  import { ui, type AccountTab } from '../store.svelte';
-  import AccountAchievements from './AccountAchievements.svelte';
+  import { ui } from '../store.svelte';
   import AccountBoard from './AccountBoard.svelte';
   import AccountFriends from './AccountFriends.svelte';
   import AccountProfile from './AccountProfile.svelte';
-  import AccountShop from './AccountShop.svelte';
   import Avatar from './Avatar.svelte';
   import Dialog from './Dialog.svelte';
+  import Gold from './Gold.svelte';
   import Icon from './Icon.svelte';
+  import Settings from './Settings.svelte';
+  import SignIn from './SignIn.svelte';
+  import Tabs from './Tabs.svelte';
 
-  const TABS: [AccountTab, string, string][] = [
-    ['profile', 'Profil', 'person'],
-    ['achievements', 'Erfolge', 'trophy'],
-    ['friends', 'Freunde', 'groups'],
-    ['shop', 'Shop', 'paid'],
-    ['board', 'Rangliste', 'military_tech'],
-  ];
   const open = $derived(ui.dialog === 'account');
-  const id = $derived(ui.profile?.id);
-  // Once per opening: past games and new friendships count too.
-  const claimed = $derived(open && id ? account.claimAchievements() : null);
   const waiting = $derived(ui.social.requests + ui.social.invites.length);
 
   // A `#friend=CODE` link: ask that player, or first explain why to sign in (the hash survives the sign-in).
@@ -48,29 +41,19 @@
       void account.pollSocial();
     });
   });
-
-  let tabs = $state<HTMLElement>();
-  function arrows(e: KeyboardEvent) {
-    const at = TABS.findIndex(([key]) => key === ui.accountTab);
-    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: TABS.length - 1 }[e.key];
-    if (to === undefined) return;
-    e.preventDefault();
-    const next = (to + TABS.length) % TABS.length;
-    ui.accountTab = TABS[next][0];
-    (tabs!.children[next] as HTMLElement).focus();
-  }
 </script>
 
-<Dialog {open} title="Konto" tall={!!ui.profile} onclose={() => (ui.dialog = null)}>
+<Dialog {open} title={ui.profile ? t('Konto') : ui.accounts ? t('Konto und Einstellungen') : t('Einstellungen')} tall={!!ui.profile} onclose={() => (ui.dialog = null)}>
   {#if !ui.profile}
-    {#if linked}
-      <p><strong>Jemand möchte mit dir befreundet sein</strong> (Code {linked}). Melde dich an, dann geht deine Anfrage raus.</p>
+    {#if ui.accounts}
+      <section>
+        {#if linked}
+          <p><strong>{t('Jemand möchte mit dir befreundet sein')}</strong> ({t('Code')} {linked}). {t('Melde dich an, dann geht deine Anfrage raus.')}</p>
+        {/if}
+        <SignIn>{t('Melde dich an, damit deine Nation, deine Einstellungen und deine eigenen Karten auf jedem Gerät da sind, deine Spiele in die Rangliste kommen, du Gold und Erfolge sammelst und Freunde einladen kannst. Spielen geht auch ohne Konto.')}</SignIn>
+      </section>
     {/if}
-    <p class="muted">
-      Melde dich an, damit deine Nation, deine Einstellungen und deine eigenen Karten auf jedem Gerät da sind, deine Spiele in die
-      Rangliste kommen, du Münzen und Erfolge sammelst und Freunde einladen kannst. Spielen geht auch ohne Konto.
-    </p>
-    <button type="button" class="primary google" onclick={() => account.signIn()}>Mit Google anmelden</button>
+    {#if open}<section><Settings /></section>{/if}
   {:else}
     {@const p = ui.profile}
     <div class="account">
@@ -78,46 +61,43 @@
         <Avatar picture={p.avatar} url={p.avatar_url} size={64} />
         <div>
           <strong>{p.display_name}</strong>
-          {#if p.coins !== undefined}<span class="coins"><Icon name="paid" /> {p.coins.toLocaleString('de-DE')} Münzen</span>{/if}
+          {#if p.coins !== undefined}<Gold n={p.coins} />{/if}
         </div>
-        <button type="button" class="ghost out" title="Abmelden" onclick={() => account.signOut()}><Icon name="logout" /> <span>Abmelden</span></button>
+        <button type="button" class="ghost out" title={t('Abmelden')} onclick={() => account.signOut()}><Icon name="logout" /> <span>{t('Abmelden')}</span></button>
       </div>
-      <div class="tabs" role="tablist" aria-label="Konto" tabindex="-1" bind:this={tabs} onkeydown={arrows}>
-        {#each TABS as [key, label, icon] (key)}
-          <button type="button" role="tab" id="account-tab-{key}" aria-selected={ui.accountTab === key} aria-controls="account-panel" tabindex={ui.accountTab === key ? 0 : -1} onclick={() => (ui.accountTab = key)}>
-            <Icon name={icon} />
-            {label}
-            {#if key === 'friends' && waiting}<b class="badge">{waiting}</b>{/if}
-          </button>
-        {/each}
-      </div>
-      <div class="panel-body" id="account-panel" role="tabpanel" aria-labelledby="account-tab-{ui.accountTab}" tabindex="0">
+      <Tabs
+        id="account"
+        label={t('Konto')}
+        tabs={[
+          { key: 'profile', label: t('Profil'), icon: 'person' },
+          { key: 'friends', label: t('Freunde'), icon: 'groups', badge: waiting },
+          { key: 'board', label: t('Rangliste'), icon: 'military_tech' },
+          { key: 'settings', label: t('Einstellungen'), icon: 'settings' },
+        ]}
+        bind:value={ui.accountTab}
+      >
         {#if open}
           {#if ui.accountTab === 'friends'}
             {#key answer}<AccountFriends {answer} />{/key}
-          {:else if ui.accountTab === 'shop'}
-            <AccountShop />
           {:else if ui.accountTab === 'board'}
             <AccountBoard />
+          {:else if ui.accountTab === 'settings'}
+            <Settings />
           {:else}
-            {#await claimed}
-              <p class="muted">Lade …</p>
-            {:then}
-              {#if ui.accountTab === 'achievements'}<AccountAchievements />{:else}<AccountProfile />{/if}
-            {/await}
+            <AccountProfile />
           {/if}
         {/if}
-      </div>
+      </Tabs>
     </div>
   {/if}
 </Dialog>
 
 <style>
-  .google {
-    width: 100%;
-    padding: 12px;
+  section + section {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
   }
-  .muted,
   .account :global(.muted) {
     color: var(--muted);
   }
@@ -144,48 +124,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .coins,
-  .account :global(.coins) {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--gold);
-    font-weight: 600;
-  }
   .out {
     display: flex;
     align-items: center;
     gap: 6px;
     color: var(--muted);
-  }
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--line);
-  }
-  .tabs button {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 14px;
-  }
-  .badge {
-    min-width: 1.5em;
-    border-radius: 1em;
-    background: var(--attack);
-    color: #fff;
-    font-size: 0.85em;
-    text-align: center;
-  }
-  /* The only thing that scrolls; its bar keeps clear of the content. */
-  .panel-body {
-    flex: 1;
-    min-height: 0;
-    padding: 0 14px 4px 0;
-    overflow-y: auto;
-    scrollbar-gutter: stable;
   }
   .account :global(h3) {
     margin: 0 0 12px;
@@ -230,15 +173,6 @@
     }
     .out span:last-child {
       display: none;
-    }
-    .tabs button {
-      padding: 7px 9px;
-    }
-    .tabs :global(.icon) {
-      display: none;
-    }
-    .panel-body {
-      padding-right: 12px;
     }
   }
 </style>

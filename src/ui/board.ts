@@ -3,6 +3,8 @@
  * a battle and who holds a region. No DOM in here; main.ts carries out the answers.
  */
 
+import { t } from '../i18n';
+
 // --- amounts ------------------------------------------------------------------------
 
 /** How many troops an order takes, as the player chose it: resolved against what is possible at that moment. */
@@ -166,7 +168,7 @@ export function strikeOdds(att: number, def: number): number {
 /** "62 %"; never a flat 0 or 100 while both can still happen. */
 export function percentText(p: number): string {
   const n = Math.round(p * 100);
-  return n < 1 ? '<1 %' : n > 99 ? '>99 %' : `${n} %`;
+  return n < 1 ? `<${t('{n} %', { n: 1 })}` : n > 99 ? `>${t('{n} %', { n: 99 })}` : t('{n} %', { n });
 }
 
 // --- regions ------------------------------------------------------------------------

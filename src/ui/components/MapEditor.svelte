@@ -9,6 +9,7 @@
   import { Terrain as T } from '../../core/terrain';
   import { maskTerrain } from '../../osm/terrain';
   import { paintGround, THEMES } from '../../render/themes';
+  import { t, tn } from '../../i18n';
   import { encodeMask, exportPack } from '../custom-maps';
   import { actions, ui } from '../store.svelte';
   import Icon from './Icon.svelte';
@@ -18,28 +19,50 @@
   type Template = 'water' | 'land' | 'islands' | 'mars' | 'moon';
 
   const SIZES: [number, string][] = [
-    [512, 'Klein'],
-    [768, 'Mittel'],
-    [1024, 'Groß'],
+    [512, t('Klein')],
+    [768, t('Mittel')],
+    [1024, t('Groß')],
   ];
   const WORLDS: [MapTheme, string][] = [
     ['plain', 'Neutral'],
     ['mars', 'Mars'],
-    ['moon', 'Mond'],
+    ['moon', tn('Mond')],
   ];
   const TEMPLATES: [Template, string][] = [
-    ['water', 'Leer (Wasser)'],
-    ['land', 'Leer (Land)'],
-    ['islands', 'Inseln'],
-    ['mars', 'Mars-Vorlage'],
-    ['moon', 'Mond-Vorlage'],
+    ['water', t('Leer (Wasser)')],
+    ['land', t('Leer (Land)')],
+    ['islands', t('Inseln')],
+    ['mars', t('Mars-Vorlage')],
+    ['moon', t('Mond-Vorlage')],
   ];
-  const KINDS: [SpawnKind, string, string][] = [
-    ['nation', 'Nation', '#ffd45e'],
-    ['tribe', 'Stamm', '#7fd1ff'],
-    ['eliteTribe', 'Elite-Stamm', '#ff8a7a'],
+  // The last column is the default name of a new spawn: it is stored in the map, so it stays German.
+  const KINDS: [SpawnKind, string, string, string][] = [
+    ['nation', t('Nation'), '#ffd45e', 'Nation'],
+    ['tribe', t('Stamm'), '#7fd1ff', 'Stamm'],
+    ['eliteTribe', t('Elite-Stamm'), '#ff8a7a', 'Elite-Stamm'],
   ];
   const kindColor = (k: SpawnKind) => KINDS.find(([id]) => id === k)![2];
+  /** The check's sentences come from the engine in German: matched here and said again in the player's language. */
+  const FINDINGS: [RegExp, (m: string[]) => string][] = [
+    [/^Die Karte hat kein Land\.$/, () => t('Die Karte hat kein Land.')],
+    [/^Landanteil (\d+) % – sinnvoll/, ([, share]) => t('Landanteil {share} % – sinnvoll sind 10 bis 90 %.', { share })],
+    [/^Landanteil (\d+) %\.$/, ([, share]) => t('Landanteil {share} %.', { share })],
+    [/^Startpunkt „(.*)“ liegt im Wasser\.$/, ([, spawn]) => t('Startpunkt „{spawn}“ liegt im Wasser.', { spawn: tn(spawn) })],
+    [/^Mindestens 2 Nationen nötig \(platziert: (\d+)\)/, ([, n]) => t('Mindestens 2 Nationen nötig (platziert: {n}).', { n })],
+    [/^„(.*)“ und „(.*)“ liegen weniger als (\d+) Zellen/, ([, a, b, n]) => t('„{a}“ und „{b}“ liegen weniger als {n} Zellen auseinander.', { a: tn(a), b: tn(b), n })],
+    [/^… und (\d+) weitere/, ([, n]) => t('… und {n} weitere Nationen-Paare zu nah beieinander.', { n })],
+    [/^1 Landmasse\.$/, () => t('1 Landmasse.')],
+    [/^(\d+) Landmassen\.$/, ([, n]) => t('{n} Landmassen.', { n })],
+    [/^1 Mini-Insel unter (\d+) /, ([, cells]) => t('1 Mini-Insel unter {cells} Zellen – so klein ist sie kaum spielbar.', { cells })],
+    [/^(\d+) Mini-Inseln unter (\d+) /, ([, n, cells]) => t('{n} Mini-Inseln unter {cells} Zellen – so klein ist sie kaum spielbar.', { n, cells })],
+  ];
+  function finding(text: string): string {
+    for (const [pattern, say] of FINDINGS) {
+      const m = pattern.exec(text);
+      if (m) return say(m);
+    }
+    return text;
+  }
   const HISTORY = 50;
   const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -47,7 +70,7 @@
   const existing = ui.editor ? ui.maps.find((p) => p.id === ui.editor) : undefined;
   let phase = $state<'setup' | 'edit'>(existing ? 'edit' : 'setup');
   let loadError = $state('');
-  let name = $state(existing?.name ?? 'Meine Karte');
+  let name = $state(existing?.name ?? tn('Meine Karte'));
   let theme = $state<MapTheme>(existing?.theme ?? 'plain');
   let width = $state(existing?.grid.width ?? 512);
   let template = $state<Template>('islands');
@@ -161,12 +184,12 @@
       ctx.strokeStyle = i === selected ? '#fff' : grid[s.y * w + s.x] === T.WATER ? '#e03030' : '#10151c';
       ctx.stroke();
       ctx.fillStyle = '#10151c';
-      ctx.fillText(s.kind === 'nation' ? 'N' : s.kind === 'tribe' ? 'S' : 'E', px, py + 4);
+      ctx.fillText(KINDS.find(([id]) => id === s.kind)![1][0], px, py + 4);
       ctx.fillStyle = '#fff';
       ctx.strokeStyle = 'rgba(0,0,0,0.8)';
       ctx.lineWidth = 3;
-      ctx.strokeText(s.name, px, py + r + 12);
-      ctx.fillText(s.name, px, py + r + 12);
+      ctx.strokeText(tn(s.name), px, py + r + 12);
+      ctx.fillText(tn(s.name), px, py + r + 12);
     });
   }
   $effect(() => {
@@ -264,7 +287,7 @@
   onMount(async () => {
     if (!existing) return;
     try {
-      if (existing.terrain.type !== 'mask') throw new Error('Nur Karten aus dem Editor lassen sich bearbeiten.');
+      if (existing.terrain.type !== 'mask') throw new Error(t('Nur Karten aus dem Editor lassen sich bearbeiten.'));
       w = existing.grid.width;
       const proj = new GridProjection(existing.bbox, w);
       h = proj.height;
@@ -326,7 +349,7 @@
       if (hit >= 0) return void (selected = hit);
       if (!inside(c)) return;
       const before = snap();
-      const label = KINDS.find(([id]) => id === kind)![1];
+      const label = KINDS.find(([id]) => id === kind)![3];
       spawns.push({ name: `${label} ${spawns.filter((s) => s.kind === kind).length + 1}`, x: c[0], y: c[1], kind });
       selected = spawns.length - 1;
       commit(before);
@@ -465,16 +488,16 @@
   let notice = $state('');
   function save(): void {
     check();
-    if (!name.trim()) return void (notice = 'Gib der Karte einen Namen.');
-    if (findings!.some((f) => f.level === 'error')) return void (notice = 'Die Karte hat noch Fehler (siehe Prüfen).');
+    if (!name.trim()) return void (notice = t('Gib der Karte einen Namen.'));
+    if (findings!.some((f) => f.level === 'error')) return void (notice = t('Die Karte hat noch Fehler (siehe Prüfen).'));
     const pack = build();
     const errors = validateMapPack(pack);
-    if (errors.length) return void (notice = `Karte nicht nutzbar: ${errors[0]}.`);
+    if (errors.length) return void (notice = t('Karte nicht nutzbar: {error}.', { error: errors[0] }));
     if (actions.addMap(pack) === false) return;
     ui.editor = null;
   }
   function exportIt(): void {
-    if (!name.trim()) return void (notice = 'Gib der Karte einen Namen.');
+    if (!name.trim()) return void (notice = t('Gib der Karte einen Namen.'));
     exportPack(build(), grid, w, h);
   }
   const close = () => (dirty && !askClose ? (askClose = true) : (ui.editor = null));
@@ -483,18 +506,18 @@
 
 <svelte:window onkeydown={keydown} onkeyup={keyup} />
 
-<div class="editor" role="dialog" aria-label="Karteneditor">
+<div class="editor" role="dialog" aria-label={t('Karteneditor')}>
   {#if phase === 'setup'}
     <form class="card" onsubmit={(e) => (e.preventDefault(), begin())}>
-      <h1><Icon name="brush" /> Karte erstellen</h1>
-      <label>Name <input bind:value={name} required maxlength="40" /></label>
-      <label>Welt
+      <h1><Icon name="brush" /> {t('Karte erstellen')}</h1>
+      <label>{t('Name')} <input bind:value={name} required maxlength="40" /></label>
+      <label>{t('Welt')}
         <select bind:value={theme}>{#each WORLDS as [id, label] (id)}<option value={id}>{label}</option>{/each}</select>
       </label>
-      <label>Größe
-        <select bind:value={width}>{#each SIZES as [px, label] (px)}<option value={px}>{label} ({px} × {new GridProjection(FANTASY_BBOX, px).height} Zellen)</option>{/each}</select>
+      <label>{t('Größe')}
+        <select bind:value={width}>{#each SIZES as [px, label] (px)}<option value={px}>{t('{label} ({width} × {height} Zellen)', { label, width: px, height: new GridProjection(FANTASY_BBOX, px).height })}</option>{/each}</select>
       </label>
-      <label>Start mit
+      <label>{t('Start mit')}
         <select
           bind:value={template}
           onchange={() => {
@@ -502,85 +525,85 @@
           }}>{#each TEMPLATES as [id, label] (id)}<option value={id}>{label}</option>{/each}</select>
       </label>
       <div class="row">
-        <button type="button" onclick={() => (ui.editor = null)}>Abbrechen</button>
-        <button type="submit" class="primary"><Icon name="play_arrow" /> Editor öffnen</button>
+        <button type="button" onclick={() => (ui.editor = null)}>{t('Abbrechen')}</button>
+        <button type="submit" class="primary"><Icon name="play_arrow" /> {t('Editor öffnen')}</button>
       </div>
     </form>
   {:else}
     <header>
-      <button type="button" class="ghost" onclick={close} aria-label="Editor schließen" title="Schließen"><Icon name="arrow_back" size="1.4em" /></button>
-      <input class="title" bind:value={name} maxlength="40" aria-label="Name der Karte" />
-      <button type="button" onclick={undo} disabled={!undoCount} aria-label="Rückgängig" title="Rückgängig (Strg+Z)"><Icon name="undo" /><span class="lbl">Rückgängig</span></button>
-      <button type="button" onclick={redo} disabled={!redoCount} aria-label="Wiederholen" title="Wiederholen (Strg+Y)"><Icon name="redo" /><span class="lbl">Wiederholen</span></button>
-      <button type="button" onclick={check} aria-label="Prüfen" title="Prüfen"><Icon name="fact_check" /><span class="lbl">Prüfen</span></button>
-      <button type="button" onclick={exportIt} aria-label="Exportieren" title="Exportieren"><Icon name="download" /><span class="lbl">Exportieren</span></button>
-      <button type="button" class="primary" onclick={save} aria-label="Speichern" title="Speichern"><Icon name="save" /><span class="lbl">Speichern</span></button>
+      <button type="button" class="ghost" onclick={close} aria-label={t('Editor schließen')} title={t('Schließen')}><Icon name="arrow_back" size="1.4em" /></button>
+      <input class="title" bind:value={name} maxlength="40" aria-label={t('Name der Karte')} />
+      <button type="button" onclick={undo} disabled={!undoCount} aria-label={t('Rückgängig')} title={t('Rückgängig (Strg+Z)')}><Icon name="undo" /><span class="lbl">{t('Rückgängig')}</span></button>
+      <button type="button" onclick={redo} disabled={!redoCount} aria-label={t('Wiederholen')} title={t('Wiederholen (Strg+Y)')}><Icon name="redo" /><span class="lbl">{t('Wiederholen')}</span></button>
+      <button type="button" onclick={check} aria-label={t('Prüfen')} title={t('Prüfen')}><Icon name="fact_check" /><span class="lbl">{t('Prüfen')}</span></button>
+      <button type="button" onclick={exportIt} aria-label={t('Exportieren')} title={t('Exportieren')}><Icon name="download" /><span class="lbl">{t('Exportieren')}</span></button>
+      <button type="button" class="primary" onclick={save} aria-label={t('Speichern')} title={t('Speichern')}><Icon name="save" /><span class="lbl">{t('Speichern')}</span></button>
     </header>
     {#if askClose}
-      <p class="bar">Nicht gespeicherte Änderungen verwerfen?
-        <button type="button" class="danger" onclick={() => (ui.editor = null)}>Verwerfen</button>
-        <button type="button" onclick={() => (askClose = false)}>Weiter bearbeiten</button>
+      <p class="bar">{t('Nicht gespeicherte Änderungen verwerfen?')}
+        <button type="button" class="danger" onclick={() => (ui.editor = null)}>{t('Verwerfen')}</button>
+        <button type="button" onclick={() => (askClose = false)}>{t('Weiter bearbeiten')}</button>
       </p>
     {/if}
-    {#if notice}<p class="bar">{notice} <button type="button" onclick={() => (notice = '')}>OK</button></p>{/if}
-    {#if loadError}<p class="bar">{loadError} <button type="button" onclick={() => (ui.editor = null)}>Schließen</button></p>{/if}
+    {#if notice}<p class="bar">{notice} <button type="button" onclick={() => (notice = '')}>{t('OK')}</button></p>{/if}
+    {#if loadError}<p class="bar">{loadError} <button type="button" onclick={() => (ui.editor = null)}>{t('Schließen')}</button></p>{/if}
     <div class="body">
       <div class="stage" bind:clientWidth={cw} bind:clientHeight={ch} use:wheel>
         <canvas bind:this={view} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={leave} oncontextmenu={(e) => e.preventDefault()} class:grab={space}></canvas>
         <div class="zoom">
-          <button type="button" onclick={() => zoomAt(cw / 2, ch / 2, 1.4)} aria-label="Vergrößern"><Icon name="zoom_in" /></button>
-          <button type="button" onclick={() => zoomAt(cw / 2, ch / 2, 1 / 1.4)} aria-label="Verkleinern"><Icon name="zoom_out" /></button>
-          <button type="button" onclick={fit} aria-label="Einpassen"><Icon name="fit_screen" /></button>
+          <button type="button" onclick={() => zoomAt(cw / 2, ch / 2, 1.4)} aria-label={t('Vergrößern')}><Icon name="zoom_in" /></button>
+          <button type="button" onclick={() => zoomAt(cw / 2, ch / 2, 1 / 1.4)} aria-label={t('Verkleinern')}><Icon name="zoom_out" /></button>
+          <button type="button" onclick={fit} aria-label={t('Einpassen')}><Icon name="fit_screen" /></button>
         </div>
         {#if hover}<small class="hover">{hover}</small>{/if}
       </div>
       <aside>
-        <div class="seg" role="radiogroup" aria-label="Werkzeug">
-          <button type="button" role="radio" aria-checked={tool === 'brush'} onclick={() => (tool = 'brush')}><Icon name="brush" /> Pinsel</button>
-          <button type="button" role="radio" aria-checked={tool === 'fill'} onclick={() => (tool = 'fill')}><Icon name="format_color_fill" /> Füllen</button>
-          <button type="button" role="radio" aria-checked={tool === 'spawn'} onclick={() => (tool = 'spawn')}><Icon name="location_on" /> Startpunkt</button>
+        <div class="seg" role="radiogroup" aria-label={t('Werkzeug')}>
+          <button type="button" role="radio" aria-checked={tool === 'brush'} onclick={() => (tool = 'brush')}><Icon name="brush" /> {t('Pinsel')}</button>
+          <button type="button" role="radio" aria-checked={tool === 'fill'} onclick={() => (tool = 'fill')}><Icon name="format_color_fill" /> {t('Füllen')}</button>
+          <button type="button" role="radio" aria-checked={tool === 'spawn'} onclick={() => (tool = 'spawn')}><Icon name="location_on" /> {t('Startpunkt')}</button>
         </div>
         {#if tool !== 'spawn'}
-          <div class="chips" role="radiogroup" aria-label="Terrain">
+          <div class="chips" role="radiogroup" aria-label={t('Terrain')}>
             {#each themeStyle.names.slice(0, 8) as label, id (id)}
               <button type="button" role="radio" class="chip" aria-checked={brush === id} onclick={() => (brush = id)}><i style:background={themeStyle.palette[id]}></i>{label}</button>
             {/each}
           </div>
         {/if}
         {#if tool === 'brush'}
-          <label class="slider">Größe <output>{size}</output><input type="range" min="1" max="25" bind:value={size} /></label>
+          <label class="slider">{t('Größe')} <output>{size}</output><input type="range" min="1" max="25" bind:value={size} /></label>
         {:else if tool === 'spawn'}
-          <div class="seg" role="radiogroup" aria-label="Art des Startpunkts">
+          <div class="seg" role="radiogroup" aria-label={t('Art des Startpunkts')}>
             {#each KINDS as [id, label, color] (id)}
               <button type="button" role="radio" aria-checked={kind === id} onclick={() => (kind = id)}><i style:background={color}></i>{label}</button>
             {/each}
           </div>
-          <p class="hint">Klick auf die Karte setzt einen Startpunkt, Klick auf einen Punkt wählt ihn aus. {nationCount} Nationen, {spawns.length - nationCount} Stämme.</p>
+          <p class="hint">{t('Klick auf die Karte setzt einen Startpunkt, Klick auf einen Punkt wählt ihn aus. {nations} Nationen, {tribes} Stämme.', { nations: nationCount, tribes: spawns.length - nationCount })}</p>
           {#if selected >= 0 && spawns[selected]}
             <div class="sel">
-              <label>Name <input bind:value={spawns[selected].name} maxlength="40" onfocus={renameStart} onchange={renameEnd} /></label>
-              <label>Art
+              <label>{t('Name')} <input bind:value={spawns[selected].name} maxlength="40" onfocus={renameStart} onchange={renameEnd} /></label>
+              <label>{t('Art')}
                 <select
                   bind:value={spawns[selected].kind}
                   onfocus={renameStart}
                   onchange={renameEnd}>{#each KINDS as [id, label] (id)}<option value={id}>{label}</option>{/each}</select>
               </label>
-              <button type="button" class="danger" onclick={removeSpawn}><Icon name="delete" /> Startpunkt löschen</button>
+              <button type="button" class="danger" onclick={removeSpawn}><Icon name="delete" /> {t('Startpunkt löschen')}</button>
             </div>
           {/if}
         {/if}
-        <label class="slider">Zufällige Stämme <output>{tribes}</output><input type="range" min="0" max="300" bind:value={tribes} oninput={() => (dirty = true)} /></label>
+        <label class="slider">{t('Zufällige Stämme')} <output>{tribes}</output><input type="range" min="0" max="300" bind:value={tribes} oninput={() => (dirty = true)} /></label>
         {#if findings}
           <div class="check" class:open={panel}>
-            <h2>Prüfergebnis</h2>
+            <h2>{t('Prüfergebnis')}</h2>
             <ul>
-              {#each findings as f (f.text)}<li class={f.level}>{f.text}</li>{/each}
-              {#if findings.every((f) => f.level === 'info')}<li class="ok">Keine Probleme gefunden.</li>{/if}
+              {#each findings as f (f.text)}<li class={f.level}>{finding(f.text)}</li>{/each}
+              {#if findings.every((f) => f.level === 'info')}<li class="ok">{t('Keine Probleme gefunden.')}</li>{/if}
             </ul>
-            {#if tiny}<button type="button" onclick={clean}>Mini-Inseln entfernen</button>{/if}
+            {#if tiny}<button type="button" onclick={clean}>{t('Mini-Inseln entfernen')}</button>{/if}
           </div>
         {/if}
-        <p class="hint">Mausrad: Zoom · Rechte oder mittlere Taste, oder Leertaste: Verschieben · Touch: ein Finger malt, zwei Finger verschieben und zoomen.</p>
+        <p class="hint">{t('Mausrad: Zoom · Rechte oder mittlere Taste, oder Leertaste: Verschieben · Touch: ein Finger malt, zwei Finger verschieben und zoomen.')}</p>
       </aside>
     </div>
   {/if}

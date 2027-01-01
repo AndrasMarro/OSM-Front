@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { doctrineRegistry, sanitizeNation, type Flag } from '../../core/nation';
-  import { applyPreset, type NationPreset } from '../../core/nation-presets';
+  import { doctrineRegistry, MAX_NAME, sanitizeNation, type Flag } from '../../core/nation';
+  import { applyPreset, NATION_PRESETS, type NationPreset } from '../../core/nation-presets';
+  import { t, tn } from '../../i18n';
   import { DOCTRINE_ICON } from '../icons';
-  import { actions, ui } from '../store.svelte';
-  import ColorPicker from './ColorPicker.svelte';
+  import { doctrineOpen, FREE_COLORS, owns, SHOP_ITEMS, shopItem } from '../shop';
+  import { actions, openShop, ui } from '../store.svelte';
+  import ColorPicker, { type ColorSet } from './ColorPicker.svelte';
   import Dialog from './Dialog.svelte';
   import DoctrineDialog from './DoctrineDialog.svelte';
   import FlagDesigner from './FlagDesigner.svelte';
@@ -13,30 +15,43 @@
   const n = $derived(ui.nation);
   const update = (patch: object) => actions.setNation(sanitizeNation({ ...$state.snapshot(ui.nation), ...patch }));
   const setFlag = (flag: Flag) => update({ flag });
-  const usePreset = (p: NationPreset) => actions.setNation(applyPreset(p, $state.snapshot(ui.nation)));
+  // A nation from the library brings its doctrine along, unless the player has not unlocked that one.
+  const usePreset = (p: NationPreset) => {
+    const next = applyPreset(p, $state.snapshot(ui.nation));
+    actions.setNation(doctrineOpen(next.doctrine, ui.owned) ? next : { ...next, doctrine: ui.nation.doctrine });
+  };
   const doctrine = $derived(doctrineRegistry.get(n.doctrine));
   let choosing = $state(false);
+
+  // The colours of the own flag and the one in use are always free; sets from the shop come below the basic ones.
+  const sets = $derived.by((): ColorSet[] => {
+    const p = NATION_PRESETS.find((x) => x.id === n.flag.preset);
+    const base = [...new Set([...(p ? [p.primary, p.secondary] : n.flag.colors), n.primary, n.secondary, ...FREE_COLORS].map((c) => c.toLowerCase()))];
+    const shop = SHOP_ITEMS.filter((i) => i.kind === 'colors' && i.colors);
+    return [{ name: t('Grundfarben und Flagge'), colors: base }, ...shop.map((i) => ({ name: t(i.name), colors: i.colors!, ...(owns(i.id, ui.owned) ? {} : { price: i.price }) }))];
+  });
+  const free = $derived(owns('colors-free', ui.owned) ? undefined : shopItem('colors-free')!.price);
 </script>
 
-<Dialog open={ui.dialog === 'nation'} title="Deine Nation" tall onclose={() => (ui.dialog = null)}>
+<Dialog open={ui.dialog === 'nation'} title={t('Deine Nation')} tall onclose={() => (ui.dialog = null)}>
   <div class="layout">
     <section class="identity">
       <div class="preview" style:--nation={n.primary}>
-        <FlagView flag={n.flag} width={180} title="Deine Flagge" />
-        <strong>{n.name}</strong>
-        <span>Herrscher: {n.ruler}</span>
+        <FlagView flag={n.flag} width={180} title={t('Deine Flagge')} />
+        <strong>{tn(n.name)}</strong>
+        <span>{t('Herrscher')}: {tn(n.ruler)}</span>
       </div>
-      <label>Nation <input value={n.name} maxlength="48" oninput={(e) => update({ name: e.currentTarget.value })} /></label>
-      <label>Herrscher <input value={n.ruler} maxlength="48" oninput={(e) => update({ ruler: e.currentTarget.value })} /></label>
+      <label>{t('Nation')} <input value={tn(n.name)} maxlength={MAX_NAME} oninput={(e) => e.currentTarget.value.trim() && update({ name: e.currentTarget.value })} onblur={(e) => (e.currentTarget.value = tn(n.name))} /></label>
+      <label>{t('Herrscher')} <input value={tn(n.ruler)} maxlength={MAX_NAME} oninput={(e) => e.currentTarget.value.trim() && update({ ruler: e.currentTarget.value })} onblur={(e) => (e.currentTarget.value = tn(n.ruler))} /></label>
       <div class="pair">
-        <ColorPicker label="Gebietsfarbe" bind:value={() => n.primary, (primary) => update({ primary })} />
-        <ColorPicker label="Grenzfarbe" bind:value={() => n.secondary, (secondary) => update({ secondary })} />
+        <ColorPicker label={t('Gebietsfarbe')} {sets} {free} onlocked={() => openShop('colors')} bind:value={() => n.primary, (primary) => update({ primary })} />
+        <ColorPicker label={t('Grenzfarbe')} {sets} {free} onlocked={() => openShop('colors')} bind:value={() => n.secondary, (secondary) => update({ secondary })} />
       </div>
       <div class="field">
-        <span>Doktrin</span>
-        <button type="button" class="doctrine" aria-haspopup="dialog" aria-label="Doktrin wählen, gewählt: {doctrine?.name}" onclick={() => (choosing = true)}>
+        <span>{t('Doktrin')}</span>
+        <button type="button" class="doctrine" aria-haspopup="dialog" aria-label="{t('Doktrin wählen')}: {tn(doctrine?.name ?? '')}" onclick={() => (choosing = true)}>
           <Icon name={DOCTRINE_ICON[n.doctrine] ?? 'flag'} size="2em" />
-          <span class="text"><strong>{doctrine?.name}</strong><small>{doctrine?.text}</small></span>
+          <span class="text"><strong>{tn(doctrine?.name ?? '')}</strong><small>{tn(doctrine?.text ?? '')}</small></span>
           <Icon name="arrow_forward" />
         </button>
       </div>
@@ -46,7 +61,7 @@
     </section>
   </div>
   {#snippet footer()}
-    <button type="button" class="primary done" onclick={() => (ui.dialog = null)}><Icon name="check" /> Fertig</button>
+    <button type="button" class="primary done" onclick={() => (ui.dialog = null)}><Icon name="check" /> {t('Fertig')}</button>
   {/snippet}
 </Dialog>
 <DoctrineDialog

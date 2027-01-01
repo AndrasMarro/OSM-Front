@@ -1,5 +1,6 @@
 import type { CommandResult } from '../core/commands';
 import { NEUTRAL } from '../core/game';
+import { t } from '../i18n';
 import type { PlayerCommand } from '../net/lockstep';
 import type { GameKind } from './store.svelte';
 
@@ -18,38 +19,38 @@ const builds = (cmd: PlayerCommand, ...ids: string[]) => cmd.type === 'build' &&
 const CAMPAIGN_STEPS: TutorialStep[] = [
   {
     id: 'spawn',
-    title: 'Startgebiet wählen',
-    text: 'Klicke mit **Links** auf ein Küstenfeld, um deine Nation zu gründen. Der pulsierende Kreis zeigt eine gute Stelle.',
+    title: t('Startgebiet wählen'),
+    text: t('Klicke mit **Links** auf ein Küstenfeld, um deine Nation zu gründen. Der pulsierende Kreis zeigt eine gute Stelle.'),
     done: (cmd, ok) => ok && cmd.type === 'spawn',
   },
   {
     id: 'attack',
-    title: 'Expandieren & Angreifen',
-    text: 'Stelle unten deinen Angriffs-Regler auf 40 % (`Q`/`E`) und klicke mit **Links** auf den benachbarten Stamm, um ihn zu erobern. Kleine Stämme sind friedlich, kosten mehr als freies Land und bringen Gold; Elite-Stämme (▲) wehren sich. Ein Linksklick auf freies Land breitet dein Reich aus.',
+    title: t('Expandieren & Angreifen'),
+    text: t('Stelle unten deinen Angriffs-Regler auf 40 % (`Q`/`E`) und klicke mit **Links** auf den benachbarten Stamm, um ihn zu erobern. Kleine Stämme sind friedlich, kosten mehr als freies Land und bringen Gold; Elite-Stämme (▲) wehren sich. Ein Linksklick auf freies Land breitet dein Reich aus.'),
     done: (cmd, ok) => ok && cmd.type === 'attack' && cmd.target !== NEUTRAL,
   },
   {
     id: 'economy',
-    title: 'Wirtschaft aufbauen',
-    text: 'Drücke `1` (Stadt) oder `2` (Fabrik) und platziere das Gebäude mit **Linksklick** im grünen Bereich deines Gebiets.',
+    title: t('Wirtschaft aufbauen'),
+    text: t('Drücke `1` (Stadt) oder `2` (Fabrik) und platziere das Gebäude mit **Linksklick** im grünen Bereich deines Gebiets.'),
     done: (cmd, ok) => ok && builds(cmd, 'City', 'Factory'),
   },
   {
     id: 'diplomacy',
-    title: 'Spezial-Aktionen & Diplomatie',
-    text: 'Mache einen **Rechtsklick** auf eine fremde Nation, um das Radialmenü zu öffnen, und schließe unter „Diplomatie“ ein Handelsabkommen oder einen Nichtangriffspakt.',
+    title: t('Spezial-Aktionen & Diplomatie'),
+    text: t('Mache einen **Rechtsklick** auf eine fremde Nation, um das Radialmenü zu öffnen, und schließe unter „Diplomatie“ ein Handelsabkommen oder einen Nichtangriffspakt.'),
     done: (cmd, ok) => ok && cmd.type === 'propose' && cmd.treaty !== 'Alliance',
   },
   {
     id: 'defence',
-    title: 'Verteidigung & Militär',
-    text: 'Drücke `3` für einen Bunker an deiner Grenze oder baue per **Rechtsklick** einen Hafen an der Küste. Ein Hafen braucht 15 Sekunden, bis er bereit ist. Eigene Gebäude kannst du verkaufen (**Rechtsklick → Verkaufen**).',
+    title: t('Verteidigung & Militär'),
+    text: t('Drücke `3` für einen Bunker an deiner Grenze oder baue per **Rechtsklick** einen Hafen an der Küste. Ein Hafen braucht 15 Sekunden, bis er bereit ist. Eigene Gebäude kannst du verkaufen (**Rechtsklick → Verkaufen**).'),
     done: (cmd, ok) => ok && builds(cmd, 'Bunker', 'Port'),
   },
   {
     id: 'done',
-    title: 'Geschafft!',
-    text: 'Du kennst jetzt Angriff, Wirtschaft, Diplomatie und Verteidigung. Mit `8` und `9` zielen Bomber und Raketen, `H` zeigt alle Tasten.',
+    title: t('Geschafft!'),
+    text: t('Du kennst jetzt Angriff, Wirtschaft, Diplomatie und Verteidigung. Mit `8` und `9` zielen Bomber und Raketen, `H` zeigt alle Tasten.'),
     done: () => false,
   },
 ];
@@ -57,38 +58,38 @@ const CAMPAIGN_STEPS: TutorialStep[] = [
 const PROVINCE_STEPS: TutorialStep[] = [
   {
     id: 'spawn',
-    title: 'Erste Provinz wählen',
-    text: 'Du bist Herrscher und suchst dir deinen Platz auf dem Brett: Klicke mit **Links** auf eine freie Provinz. Dort beginnst du mit 5 Truppen und 3 in Reserve.',
+    title: t('Erste Provinz wählen'),
+    text: t('Du bist Herrscher und suchst dir deinen Platz auf dem Brett: Klicke mit **Links** auf eine freie Provinz. Dort beginnst du mit 5 Truppen und 3 in Reserve.'),
     done: (cmd, ok) => ok && cmd.type === 'spawn',
   },
   {
     id: 'place',
-    title: 'Truppen setzen',
-    text: 'Klicke auf deine Provinz, um sie zu **wählen**, und dann **noch einmal** darauf: Das setzt Truppen aus deiner Reserve. Wie viele, stellst du unten ein: 1, Hälfte, Alle oder eine genaue Zahl (`Q`/`E`). Alle 30 Sekunden kommt Nachschub.',
+    title: t('Truppen setzen'),
+    text: t('Klicke auf deine Provinz, um sie zu **wählen**, und dann **noch einmal** darauf: Das setzt Truppen aus deiner Reserve. Wie viele, stellst du unten ein: 1, Hälfte, Alle oder eine genaue Zahl (`Q`/`E`). Alle 30 Sekunden kommt Nachschub.'),
     done: (cmd, ok) => ok && cmd.type === 'place',
   },
   {
     id: 'strike',
-    title: 'Angreifen',
-    text: 'Klicke auf eine **rot** umrandete Nachbarprovinz. Unter der Maus steht deine **Siegchance**. Der Angreifer würfelt mit bis zu 3, der Verteidiger mit bis zu 2 Würfeln; die höchsten treten gegeneinander an, bei **Gleichstand gewinnt der Verteidiger**. Gewürfelt wird, bis eine Seite fällt. Eine Truppe bleibt immer zurück.',
+    title: t('Angreifen'),
+    text: t('Klicke auf eine **rot** umrandete Nachbarprovinz. Unter der Maus steht deine **Siegchance**. Der Angreifer würfelt mit bis zu 3, der Verteidiger mit bis zu 2 Würfeln; die höchsten treten gegeneinander an, bei **Gleichstand gewinnt der Verteidiger**. Gewürfelt wird, bis eine Seite fällt. Eine Truppe bleibt immer zurück.'),
     done: (cmd, ok) => ok && cmd.type === 'strike',
   },
   {
     id: 'regions',
-    title: 'Großregionen',
-    text: 'Die Liste **Großregionen** zeigt für jede Provinz ein Feld in der Farbe ihres Herrschers. Wer **alle** Provinzen einer Region hält, bekommt jede Runde ihren Bonus. Gestrichelte Linien sind Seewege, über die du auch angreifen kannst. Greife noch einmal an, am besten in derselben Region.',
+    title: t('Großregionen'),
+    text: t('Die Liste **Großregionen** zeigt für jede Provinz ein Feld in der Farbe ihres Herrschers. Wer **alle** Provinzen einer Region hält, bekommt jede Runde ihren Bonus. Gestrichelte Linien sind Seewege, über die du auch angreifen kannst. Greife noch einmal an, am besten in derselben Region.'),
     done: (cmd, ok) => ok && cmd.type === 'strike',
   },
   {
     id: 'shift',
-    title: 'An die Grenze verlegen',
-    text: 'Truppen im Hinterland nützen wenig. Wähle eine eigene Provinz mit mindestens 2 Truppen, drücke unten **Verschieben** (`V`) und klicke auf eine **grün** markierte Provinz. Dafür brauchst du zwei benachbarte Provinzen.',
+    title: t('An die Grenze verlegen'),
+    text: t('Truppen im Hinterland nützen wenig. Wähle eine eigene Provinz mit mindestens 2 Truppen, drücke unten **Verschieben** (`V`) und klicke auf eine **grün** markierte Provinz. Dafür brauchst du zwei benachbarte Provinzen.'),
     done: (cmd, ok) => ok && cmd.type === 'shift',
   },
   {
     id: 'done',
-    title: 'Geschafft!',
-    text: 'Ziel: Erobere so viele Provinzen, wie das Siegziel verlangt, oder bleibe als Letzter übrig. Lieber Zug um Zug? Den **klassischen Modus** und deine Gegner wählst du in der Vorbereitung. `H` zeigt alle Regeln.',
+    title: t('Geschafft!'),
+    text: t('Ziel: Erobere so viele Provinzen, wie das Siegziel verlangt, oder bleibe als Letzter übrig. Lieber Zug um Zug? Den **klassischen Modus** und deine Gegner wählst du in der Vorbereitung. `H` zeigt alle Regeln.'),
     done: () => false,
   },
 ];

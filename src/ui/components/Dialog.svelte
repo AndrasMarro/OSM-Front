@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { t } from '../../i18n';
   import Icon from './Icon.svelte';
 
   /** `tall`: a fixed large size; header and footer stay put and the content fills the space between. */
@@ -11,13 +12,14 @@
   });
 </script>
 
-<!-- A click on the backdrop (the dialog element itself, outside its content) closes it. -->
+<!-- A click on the backdrop (the dialog element itself, outside its content) closes it. The browser's `close` comes late:
+     when `open` is already false, another dialog has taken over, and that one must not be closed. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={el} class="ui-dialog" class:wide class:tall {onclose} onclick={(e) => e.target === el && onclose()} aria-label={title}>
+<dialog bind:this={el} class="ui-dialog" class:wide class:tall onclose={() => open && onclose()} onclick={(e) => e.target === el && onclose()} aria-label={title}>
   <div class="inner">
     <header>
       <h2>{title}</h2>
-      <button type="button" class="ghost icon" aria-label="Schließen" onclick={onclose}><Icon name="close" size="1.3em" /></button>
+      <button type="button" class="ghost icon" aria-label={t('Schließen')} onclick={onclose}><Icon name="close" size="1.3em" /></button>
     </header>
     <div class="body">{@render children()}</div>
     {#if footer}<footer>{@render footer()}</footer>{/if}

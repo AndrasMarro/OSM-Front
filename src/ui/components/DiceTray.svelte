@@ -3,6 +3,7 @@
   import cavalry from '../../assets/3d/cavalry.webp';
   import dice from '../../assets/3d/dice.webp';
   import infantry from '../../assets/3d/infantry.webp';
+  import { t } from '../../i18n';
   import { pieceFor } from '../../render/pieces';
   import { play } from '../sound';
   import { shownThrows, THROW_MS, ui, type BattleView } from '../store.svelte';
@@ -58,8 +59,8 @@
   </span>
 {/snippet}
 
-<section class="tray panel" class:good={over && battle.good} class:bad={over && !battle.good} aria-label="Würfelkampf">
-  <header><strong>{battle.title}</strong>{#if rolls.length > 1}<small>Wurf {at + 1} von {rolls.length}</small>{/if}</header>
+<section class="tray panel" class:good={over && battle.good} class:bad={over && !battle.good} aria-label={t('Würfelkampf')}>
+  <header><strong>{battle.title}</strong>{#if rolls.length > 1}<small>{t('Wurf {n} von {total}', { n: at + 1, total: rolls.length })}</small>{/if}</header>
   <div class="table">
     <span class="piece" style:--art="url({ART[pieceFor(attack)]})" style:--tint={battle.colors[0]}></span>
     <b>{now[0]}</b>
@@ -158,7 +159,14 @@
     font-weight: 600;
   }
   .bad p {
-    color: #f0a08c;
+    color: var(--bad-text, #f0a08c);
+  }
+  /* Colour vision mode: won and lost wear a sign, not only a colour. */
+  :global(html:is([data-vision='protan'], [data-vision='deutan'], [data-vision='tritan'])) .good p::before {
+    content: '+ ';
+  }
+  :global(html:is([data-vision='protan'], [data-vision='deutan'], [data-vision='tritan'])) .bad p::before {
+    content: '− ';
   }
   /* Columns 6 to 13 of the sheet are a die in the air. */
   @keyframes tumble {

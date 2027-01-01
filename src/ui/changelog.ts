@@ -1,5 +1,7 @@
-/** The patch notes: CHANGELOG.md is the only source, parsed once for the dialog. */
+/** The patch notes: CHANGELOG.md is the source, CHANGELOG.en.md its English version; parsed once for the dialog. */
 import raw from '../../CHANGELOG.md?raw';
+import rawEn from '../../CHANGELOG.en.md?raw';
+import { lang, locale } from '../i18n';
 
 export interface Note { icon: string; head: string; body: string; sub: Note[] }
 export interface Release { version: string; date: string; title: string; notes: Note[]; fixes: Note[] }
@@ -10,6 +12,11 @@ const ICONS: [RegExp, string][] = [
   // Single subjects that a broader row below would catch.
   [/Patch Notes/u, 'campaign'],
   [/^(\d+ )?Erfolge/u, 'trophy'],
+  [/^Farbsehen|^Profilbilder/u, 'palette'],
+  [/^Englisch/u, 'public'],
+  [/^Aufgaben/u, 'task_alt'],
+  [/^Belohnung/u, 'redeem'],
+  [/^Startseite/u, 'home'],
   [/^Shop/u, 'crown'],
   [/lohnen|^Verkaufen|^Münzen/u, 'paid'],
   [/Jahreszahl/u, 'history'],
@@ -101,7 +108,7 @@ export function parseChangelog(md: string): Release[] {
     }
   }
   return found.map(({ items, ...release }) => {
-    const isFixes = (i: { text: string }) => i.text === '**Behoben:**';
+    const isFixes = (i: { text: string }) => i.text === '**Behoben:**' || i.text === '**Fixed:**';
     return {
       ...release,
       notes: items.filter((i) => !isFixes(i)).map((i) => note(i.text, i.sub)),
@@ -110,7 +117,13 @@ export function parseChangelog(md: string): Release[] {
   });
 }
 
-export const releases = parseChangelog(raw);
+/** The icons are chosen by German words, so an English note takes the one of the German note at the same place. */
+export function withIcons(english: Release[], german: Release[]): Release[] {
+  const copy = (en: Note[], de: Note[] = []): Note[] => en.map((n, i) => ({ ...n, icon: de[i]?.icon ?? n.icon, sub: copy(n.sub, de[i]?.sub) }));
+  return english.map((r) => ({ ...r, notes: copy(r.notes, german.find((g) => g.version === r.version)?.notes) }));
+}
+
+export const releases = lang === 'en' ? withIcons(parseChangelog(rawEn), parseChangelog(raw)) : parseChangelog(raw);
 
 export function segments(text: string): { text: string; bold?: boolean; code?: boolean }[] {
   return text
@@ -119,5 +132,5 @@ export function segments(text: string): { text: string; bold?: boolean; code?: b
     .map((t) => (/^\*\*.+\*\*$/.test(t) ? { text: t.slice(2, -2), bold: true } : /^`.+`$/.test(t) ? { text: t.slice(1, -1), code: true } : { text: t }));
 }
 
-const longDate = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const longDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 export const formatDate = (date: string): string => longDate.format(new Date(date));

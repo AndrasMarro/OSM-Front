@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { t } from '../i18n';
   import AccountDialog from './components/AccountDialog.svelte';
+  import AchievementsDialog from './components/AchievementsDialog.svelte';
   import NationDialog from './components/NationDialog.svelte';
   import DiceTray from './components/DiceTray.svelte';
   import EndScreen from './components/EndScreen.svelte';
@@ -11,10 +14,30 @@
   import Icon from './components/Icon.svelte';
   import Offers from './components/Offers.svelte';
   import PatchNotesDialog from './components/PatchNotesDialog.svelte';
+  import QuestsDialog from './components/QuestsDialog.svelte';
+  import RoomPanel from './components/RoomPanel.svelte';
+  import ShopDialog from './components/ShopDialog.svelte';
   import SetupScreen from './components/SetupScreen.svelte';
   import TitleScreen from './components/TitleScreen.svelte';
-  import { actions, currentMapId, optionsFor, picker, ui } from './store.svelte';
+  import { actions, currentMapId, loadOwned, mergeFlags, optionsFor, picker, ui } from './store.svelte';
 
+  // Who is signed in decides what is unlocked; the balance changing alone does not ask again.
+  const signedIn = $derived(ui.profile?.id);
+  $effect(() => {
+    void signedIn;
+    untrack(() => {
+      void loadOwned();
+      if (signedIn || ui.flags.length || !ui.nation.flag.preset) mergeFlags();
+    });
+  });
+  /** R for room, wherever the menu is and nothing else is open or being typed. */
+  function shortcut(e: KeyboardEvent) {
+    if (e.key.toLowerCase() !== 'r' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (!ui.menu || ui.picking || ui.editor !== null || ui.dialog || ui.end || ui.busy) return;
+    if ((e.target as Element).closest?.('input:not([type=radio], [type=range], [type=checkbox]), textarea, select, dialog')) return;
+    e.preventDefault();
+    ui.dialog = 'room';
+  }
   const takeView = () => {
     picker.done(actions.viewBox());
     ui.picking = false;
@@ -30,19 +53,25 @@
   });
 </script>
 
+<svelte:window onkeydown={shortcut} />
+
 {#if ui.menu && !ui.picking}
   {#if ui.screen !== 'setup'}<TitleScreen />{:else if ui.game === 'provinces'}<BoardSetup />{:else}<SetupScreen />{/if}
 {/if}
 {#if ui.picking}
-  <button type="button" class="primary take" onclick={takeView}><Icon name="check" /> Diesen Ausschnitt übernehmen</button>
+  <button type="button" class="primary take" onclick={takeView}><Icon name="check" /> {t('Diesen Ausschnitt übernehmen')}</button>
 {/if}
 {#if !ui.menu}<Offers />{/if}
 {#if !ui.menu && ui.battle}{#key ui.battle.id}<DiceTray battle={ui.battle} />{/key}{/if}
 {#if ui.editor !== null}<MapEditor />{/if}
 <NationDialog />
 <AccountDialog />
+<QuestsDialog />
+<AchievementsDialog />
+<ShopDialog />
+<Dialog open={ui.dialog === 'room'} title={t('Mehrspieler')} onclose={() => (ui.dialog = null)}><RoomPanel /></Dialog>
 <PatchNotesDialog />
-<Dialog open={ui.dialog === 'history'} title="Historischer Hinweis" onclose={() => (ui.dialog = null)}><HistoricNotice /></Dialog>
+<Dialog open={ui.dialog === 'history'} title={t('Historischer Hinweis')} onclose={() => (ui.dialog = null)}><HistoricNotice /></Dialog>
 <InviteToast />
 <!-- A later result is a new screen, not the old one with other words. -->
 {#if ui.end}{#key ui.end}<EndScreen end={ui.end} />{/key}{/if}

@@ -1,11 +1,14 @@
 <script lang="ts">
+  import banner from '../../assets/3d/title.webp';
   import { doctrineRegistry } from '../../core/nation';
+  import { t, tn } from '../../i18n';
   import { formatDate, releases } from '../changelog';
   import { GAMES } from '../games';
   import { DOCTRINE_ICON } from '../icons';
-  import { actions, boardIdentity, ui, type GameKind } from '../store.svelte';
+  import { actions, boardIdentity, openShop, ui, weeklyWaits, type GameKind } from '../store.svelte';
   import Avatar from './Avatar.svelte';
   import FlagView from './FlagView.svelte';
+  import Gold from './Gold.svelte';
   import Icon from './Icon.svelte';
   import RoomPanel from './RoomPanel.svelte';
 
@@ -13,15 +16,16 @@
   const profile = $derived(ui.profile);
   const waiting = $derived(ui.social.requests + ui.social.invites.length);
   const me = $derived(boardIdentity());
+  const title = $derived(tn(ui.game === 'provinces' ? me.name : ui.nation.name));
   const guest = $derived(ui.room !== null && !ui.lobby?.isHost);
-  const LESSONS: Record<GameKind, string> = { main: 'Angriff, Wirtschaft, Verteidigung', provinces: 'Setzen, würfeln, verschieben' };
+  const LESSONS: Record<GameKind, string> = { main: t('Angriff, Wirtschaft, Verteidigung'), provinces: t('Setzen, würfeln, verschieben') };
   // The two games side by side: picking one only selects it. A guest sees which one the host has set up.
   const games = $derived(
     (['main', 'provinces'] as const).map((kind) => ({
       ...GAMES[kind],
       kind,
       lesson: LESSONS[kind],
-      hint: ui.room === null ? GAMES[kind].tagline : !guest ? `Für Raum ${ui.room} einrichten` : ui.game === kind ? 'Vom Host gewählt' : 'Der Host hat das andere Spiel gewählt',
+      hint: ui.room === null ? t(GAMES[kind].tagline) : !guest ? t('Für Raum {room} einrichten', { room: ui.room }) : ui.game === kind ? t('Vom Host gewählt') : t('Der Host hat das andere Spiel gewählt'),
       disabled: guest && ui.game !== kind,
     })),
   );
@@ -49,83 +53,100 @@
     if (waiting) ui.accountTab = 'friends';
     ui.dialog = 'account';
   }
-  // The front line under the wordmark, as on a military map: a wavy line with teeth pointing at the enemy.
-  const wave = (x: number) => 14 + 5 * Math.sin(x / 34);
-  const line = Array.from({ length: 61 }, (_, i) => `${i ? 'L' : 'M'}${i * 4} ${wave(i * 4).toFixed(1)}`).join('');
-  const teeth = Array.from({ length: 11 }, (_, i) => 12 + i * 21.6).map((x) => `M${x - 5} ${wave(x - 5).toFixed(1)}L${x} ${(wave(x) - 9).toFixed(1)}L${x + 5} ${wave(x + 5).toFixed(1)}Z`).join('');
 </script>
 
 <div class="title-screen">
   <div class="column">
     <main>
-      <h1>OSM-Front</h1>
-      <svg class="front" viewBox="0 0 240 24" aria-hidden="true"><path d={line} class="line" /><path d={teeth} class="teeth" /></svg>
-      <p class="lead">Strategie auf echten Karten von OpenStreetMap.</p>
+      <header>
+        <h1>OSM-Front</h1>
+        <div class="me">
+          {#if ui.accounts}
+            <button type="button" class="account" aria-label={profile ? t('Konto von {name}', { name: profile.display_name }) : t('Anmelden')} onclick={openAccount}>
+              <Avatar picture={profile?.avatar} url={profile?.avatar_url} size={36} />
+              <span class="text">
+                <span class="name">{profile ? profile.display_name : t('Anmelden')}</span>
+                {#if profile?.coins !== undefined}<Gold n={profile.coins} />{/if}
+              </span>
+              {#if waiting}<b class="badge" title={t('Anfragen und Einladungen')}>{waiting}</b>{/if}
+            </button>
+          {/if}
+          <button type="button" class="gear" title={t('Sprache und Farbsehen')} aria-label={t('Einstellungen')} onclick={() => ((ui.accountTab = 'settings'), (ui.dialog = 'account'))}><Icon name="settings" size="1.5em" /></button>
+        </div>
+      </header>
+      <img class="front" src={banner} alt="" width="1200" height="300" />
 
-      <button type="button" class="nation" onclick={() => (ui.game === 'provinces' ? actions.openSetup() : (ui.dialog = 'nation'))} aria-label={ui.game === 'provinces' ? 'Herrscher anpassen' : 'Nation anpassen'}>
-        {#if ui.game === 'provinces'}
-          <i class="token" style:background={me.color} aria-hidden="true"></i>
-          <span class="text"><strong>{me.name}</strong><small>Herrscher in Provinzen</small></span>
-        {:else}
-          <FlagView flag={ui.nation.flag} width={60} />
-          <span class="text">
-            <strong>{ui.nation.name}</strong>
-            <small>{ui.nation.ruler} · <Icon name={DOCTRINE_ICON[ui.nation.doctrine] ?? 'flag'} /> {doctrineRegistry.get(ui.nation.doctrine)?.name ?? ''}</small>
-          </span>
-        {/if}
+      <!-- One card for both games: the picture box, the lines and the height are the same, so choosing a game moves nothing. -->
+      <button type="button" class="nation" onclick={() => (ui.game === 'provinces' ? actions.openSetup() : (ui.dialog = 'nation'))} aria-label={ui.game === 'provinces' ? t('Herrscher anpassen') : t('Nation anpassen')}>
+        <span class="picture">
+          {#if ui.game === 'provinces'}<i class="token" style:background={me.color} aria-hidden="true"></i>{:else}<FlagView flag={ui.nation.flag} width={60} />{/if}
+        </span>
+        <span class="text">
+          <strong class:long={title.length > 26}>{title}</strong>
+          {#if ui.game === 'provinces'}
+            <small>{t('Herrscher in Provinzen')}</small>
+          {:else}
+            <small>{tn(ui.nation.ruler)} · <Icon name={DOCTRINE_ICON[ui.nation.doctrine] ?? 'flag'} /> {tn(doctrineRegistry.get(ui.nation.doctrine)?.name ?? '')}</small>
+          {/if}
+        </span>
         <Icon name="edit" />
       </button>
 
       <fieldset class="games">
-        <legend>Spiel wählen</legend>
+        <legend>{t('Spiel wählen')}</legend>
         {#each games as g (g.kind)}
           <div class="game {g.kind}" class:disabled={g.disabled}>
             <label>
               <input type="radio" name="game" value={g.kind} checked={ui.game === g.kind} disabled={g.disabled} onchange={() => actions.chooseGame(g.kind)} />
               <img src={g.picture} alt="" width="600" height="440" />
-              {#if ui.game === g.kind}<span class="picked"><Icon name="check" /> Gewählt</span>{/if}
-              <span class="text"><strong>{g.name}{#if g.beta}{" "}<span class="beta" title="In Entwicklung" aria-label="Beta, in Entwicklung">Beta</span>{/if}</strong><small>{g.hint}</small></span>
+              {#if ui.game === g.kind}<span class="picked"><Icon name="check" /> {t('Gewählt')}</span>{/if}
+              <span class="text"><strong>{t(g.name)}{#if g.beta}{" "}<span class="beta" title={t('In Entwicklung')} aria-label={t('Beta, in Entwicklung')}>Beta</span>{/if}</strong><small>{g.hint}</small></span>
             </label>
-            <button type="button" class="lesson" aria-label="Tutorial {g.name}" disabled={ui.busy || ui.room !== null} onclick={() => actions.tutorial(g.kind)}>
+            <button type="button" class="lesson" aria-label="{t('Tutorial')} {t(g.name)}" disabled={ui.busy || ui.room !== null} onclick={() => actions.tutorial(g.kind)}>
               <Icon name="school" size="1.5em" />
               <span class="text">
-                <strong>Tutorial {#if ui.suggestTutorial && !ui.room && ui.game === g.kind}<em>empfohlen</em>{/if}</strong>
-                <small>{ui.room === null ? g.lesson : 'Nicht im Raum möglich'}</small>
+                <strong>{t('Tutorial')}</strong>
+                <small>{ui.room === null ? g.lesson : t('Nicht im Raum möglich')}</small>
               </span>
             </button>
           </div>
         {/each}
       </fieldset>
-      <button type="button" class="primary enter" onclick={() => actions.openSetup()}>{GAMES[ui.game].name} {guest ? 'ansehen' : 'einrichten'} <Icon name="arrow_forward" /></button>
+      <button type="button" class="primary enter" onclick={() => actions.openSetup()}>{guest ? t('{game} ansehen', { game: t(GAMES[ui.game].name) }) : t('{game} einrichten', { game: t(GAMES[ui.game].name) })} <Icon name="arrow_forward" /></button>
       {#if ui.status}
         <p class="status" role="status">{ui.status}</p>
       {/if}
-      <RoomPanel />
+      {#if ui.room === null}
+        <button type="button" class="multi" aria-haspopup="dialog" aria-keyshortcuts="R" onclick={() => (ui.dialog = 'room')}>
+          <Icon name="groups" size="1.5em" /> <strong>{t('Mehrspieler')}</strong> <small>{t('Raum erstellen oder beitreten')}</small> <kbd>R</kbd>
+        </button>
+      {:else}
+        <RoomPanel />
+      {/if}
+      {#if ui.accounts}
+        <nav aria-label={t('Fortschritt')}>
+          <button type="button" aria-haspopup="dialog" onclick={() => (ui.dialog = 'quests')}><Icon name="task_alt" size="1.4em" /> {t('Aufgaben')}{#if weeklyWaits()}<b class="badge" title={t('Die Belohnung der Woche wartet')}>1</b>{/if}</button>
+          <button type="button" aria-haspopup="dialog" onclick={() => (ui.dialog = 'achievements')}><Icon name="trophy" size="1.4em" /> {t('Erfolge')}</button>
+          <button type="button" aria-haspopup="dialog" onclick={() => openShop()}><Icon name="storefront" size="1.4em" /> {t('Shop')}</button>
+        </nav>
+      {/if}
     </main>
 
     <footer>
       <button type="button" class="notes" onclick={openNotes}>
         <Icon name="campaign" size="1.5em" />
         <span class="text">
-          <span><strong>Patch Notes</strong> {#if seen !== newest.version}<em>neu</em>{/if}</span>
-          <small>Version {newest.version}: {newest.title} · {formatDate(newest.date)}</small>
+          <span><strong>Patch Notes</strong> {#if seen !== newest.version}<em>{t('neu')}</em>{/if}</span>
+          <small>{t('Version')} {newest.version}: {newest.title} · {formatDate(newest.date)}</small>
         </span>
         <Icon name="arrow_forward" />
       </button>
       <div class="meta">
-        {#if ui.accounts}
-          <button type="button" class="account" onclick={openAccount}>
-            <Avatar picture={profile?.avatar} url={profile?.avatar_url} size={28} />
-            <span>{profile ? profile.display_name : 'Anmelden'}</span>
-            {#if profile?.coins !== undefined}<b class="coins" title="Münzen"><Icon name="paid" /> {profile.coins.toLocaleString('de-DE')}</b>{/if}
-            {#if waiting}<b class="badge" title="Anfragen und Einladungen">{waiting}</b>{/if}
-          </button>
-        {/if}
         <p class="credits">
-          Karte: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>
+          {t('Karte:')} <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>
           <a href="https://openmaptiles.org" target="_blank" rel="noopener">© OpenMapTiles</a>
-          Daten: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
-          <button type="button" class="link" onclick={() => (ui.dialog = 'history')}>Historischer Hinweis</button>
+          {t('Daten:')} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+          <button type="button" class="link" onclick={() => (ui.dialog = 'history')}>{t('Historischer Hinweis')}</button>
         </p>
       </div>
     </footer>
@@ -158,28 +179,37 @@
     flex-direction: column;
     gap: 12px;
   }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+  }
   h1 {
     margin: 0;
-    font-size: clamp(3.6rem, 9vw, 5.4rem);
+    font-size: clamp(3.2rem, 8vw, 4.4rem);
     line-height: 0.95;
+  }
+  .me {
+    display: flex;
+    flex: 0 1 auto;
+    gap: 6px;
+    min-width: 0;
+    margin-left: auto;
+  }
+  .gear {
+    flex: none;
+    min-height: 40px;
+    padding: 0 10px;
+    color: var(--muted);
   }
   .front {
     display: block;
-    width: min(100%, 320px);
-    margin: -4px 0 -6px;
-  }
-  .line {
-    fill: none;
-    stroke: var(--attack);
-    stroke-width: 2;
-  }
-  .teeth {
-    fill: var(--attack);
-  }
-  .lead {
-    margin: 0;
-    color: var(--muted);
-    font-size: 1.1em;
+    flex: none;
+    width: 100%;
+    height: auto;
+    margin: -4px 0 -2px;
   }
   .nation,
   .lesson,
@@ -191,15 +221,25 @@
     text-align: left;
   }
   .nation {
+    min-height: 72px;
     padding: 10px 14px;
     border-color: var(--line);
     background: transparent;
   }
-  .token {
+  .picture {
+    display: grid;
     flex: none;
+    place-items: center;
+    width: 60px;
+    height: 40px;
+  }
+  .nation strong.long {
+    font-size: 1.2em;
+  }
+  .token {
+    box-sizing: border-box;
     width: 40px;
     height: 40px;
-    margin: 0 10px;
     border: 3px solid var(--paper);
     border-radius: 50%;
   }
@@ -368,18 +408,19 @@
     margin-top: 8px;
   }
   .account {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
-    max-width: 300px;
-    padding: 5px 12px 5px 6px;
-    color: var(--text);
+    min-width: 0;
+    padding: 4px 12px 4px 6px;
+    text-align: left;
   }
-  .coins {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-weight: 600;
+  .account .name {
+    overflow: hidden;
+    max-width: 130px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .badge {
     min-width: 1.5em;
@@ -387,11 +428,36 @@
     background: var(--attack);
     color: #fff;
     font-size: 0.85em;
+    text-align: center;
   }
-  .account span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .multi {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 14px;
+    text-align: left;
+  }
+  .multi strong {
+    font: 700 1.35em/1.1 var(--font-display);
+  }
+  .multi small {
+    flex: 1;
+    min-width: 0;
+    color: var(--muted);
+  }
+  nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  nav button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 2px 8px;
+    padding: 8px 6px;
   }
   .credits {
     flex: 1 1 200px;
@@ -422,19 +488,39 @@
       gap: 9px;
     }
     h1 {
-      font-size: 3.6rem;
+      font-size: 3.4rem;
     }
     .front {
-      width: 240px;
+      height: 92px;
+      object-fit: contain;
+    }
+  }
+  /* No keyboard, no key to show. */
+  @media (hover: none) {
+    .multi kbd {
+      display: none;
     }
   }
   @media (max-width: 640px) {
+    nav button {
+      position: relative;
+      flex-direction: column;
+      flex-wrap: nowrap;
+    }
+    nav .badge {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+    }
     .column {
       padding: 24px 18px 16px;
       border-right: 0;
     }
     .games label {
       padding: 8px 8px 10px;
+    }
+    .account .name {
+      max-width: 96px;
     }
     .lesson {
       padding: 8px;

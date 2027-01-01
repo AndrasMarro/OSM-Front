@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n';
   import * as account from '../../net/account';
   import { ui } from '../store.svelte';
   import Avatar from './Avatar.svelte';
@@ -14,9 +15,9 @@
   });
 </script>
 
-<p class="muted">Punkte je Sieg: Leicht 1, Normal 2, Schwer 3, Unmöglich 5.</p>
+<p class="muted">{t('Punkte je Sieg: Leicht 1, Normal 2, Schwer 3, Unmöglich 5.')}</p>
 {#await data}
-  <p class="muted">Lade …</p>
+  <p class="muted">{t('Lade …')}</p>
 {:then rows}
   <ol class="rows">
     {#each rows as row (row.id)}
@@ -24,14 +25,14 @@
         <b>{row.place}.</b>
         <Avatar picture={row.avatar} url={row.avatar_url} size={32} />
         <span class="name">{row.display_name}</span>
-        <small class="muted">{row.points} P · {row.wins}/{row.games} Siege</small>
+        <small class="muted">{t('{points} P · {wins}/{games} Siege', { points: row.points, wins: row.wins, games: row.games })}</small>
       </li>
     {:else}
-      <li class="muted">Noch niemand.</li>
+      <li class="muted">{t('Noch niemand.')}</li>
     {/each}
   </ol>
 {:catch}
-  <p class="muted">Die Rangliste ist gerade nicht erreichbar.</p>
+  <p class="muted">{t('Die Rangliste ist gerade nicht erreichbar.')}</p>
 {/await}
 
 <style>

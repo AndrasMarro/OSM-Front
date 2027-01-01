@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, parseChangelog, releases, segments, type Note } from './changelog';
+import german from '../../CHANGELOG.md?raw';
+import english from '../../CHANGELOG.en.md?raw';
+import { formatDate, parseChangelog, releases, segments, withIcons, type Note } from './changelog';
 import { icon } from './icons';
 
 const all = (notes: Note[]): Note[] => notes.flatMap((n) => [n, ...all(n.sub)]);
@@ -40,6 +42,13 @@ describe('changelog', () => {
       expect(icon(n.icon), `${n.icon}: ${n.head} ${n.body}`).not.toBe('');
       expect(segments(`${n.head} ${n.body}`).map((s) => s.text).join('')).not.toMatch(/\*\*|`/);
     }
+  });
+
+  it('has the same releases and notes in English, with the German icons', () => {
+    const shape = (notes: Note[]): unknown[] => notes.map((n) => [n.icon, n.head !== '', shape(n.sub)]);
+    const de = parseChangelog(german);
+    const en = withIcons(parseChangelog(english), de);
+    expect(en.map((r) => [r.version, r.date, shape(r.notes), r.fixes.length])).toEqual(de.map((r) => [r.version, r.date, shape(r.notes), r.fixes.length]));
   });
 
   it('writes the date in German', () => {

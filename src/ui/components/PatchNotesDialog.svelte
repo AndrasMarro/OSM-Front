@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '../../i18n';
   import { formatDate, releases, segments } from '../changelog';
   import { ui } from '../store.svelte';
   import Dialog from './Dialog.svelte';
@@ -11,7 +12,7 @@
   let page: HTMLElement;
   const release = $derived(releases[selected]);
   const years = new Set(releases.map((r) => r.date.slice(0, 4))).size;
-  const shortDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC' });
+  const shortDate = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC' });
 
   function pick(i: number) {
     selected = i;
@@ -46,15 +47,15 @@
   {/each}
 {/snippet}
 
-<Dialog open={ui.dialog === 'notes'} title="Patch Notes" tall onclose={() => (ui.dialog = null)}>
+<Dialog open={ui.dialog === 'notes'} title={t('Patch Notes')} tall onclose={() => (ui.dialog = null)}>
   <div class="layout" bind:this={page}>
-    <nav bind:this={nav} aria-label="Versionsverlauf">
+    <nav bind:this={nav} aria-label={t('Versionsverlauf')}>
       <ol>
         {#each releases as r, i (r.version)}
           {#if years > 1 && r.date.slice(0, 4) !== releases[i - 1]?.date.slice(0, 4)}<li class="year">{r.date.slice(0, 4)}</li>{/if}
           <li class="release">
             <button type="button" aria-current={i === selected ? 'true' : undefined} onclick={() => pick(i)} onkeydown={arrows}>
-              <span class="top"><strong>{r.version}</strong>{#if i === 0}<em>Neu</em>{/if}</span>
+              <span class="top"><strong>{r.version}</strong>{#if i === 0}<em>{t('Neu')}</em>{/if}</span>
               <small class="long">{formatDate(r.date)}</small>
               <small class="short">{shortDate.format(new Date(r.date))}</small>
               <span class="title">{r.title}</span>
@@ -92,7 +93,7 @@
         </ul>
         {#if release.fixes.length}
           <section class="fixes">
-            <h4>Behoben</h4>
+            <h4>{t('Behoben')}</h4>
             <ul>
               {#each release.fixes as f, i (release.version + '/' + i)}
                 <li><Icon name={f.icon} /><span>{#if f.head}<strong>{f.head}:</strong>{' '}{/if}{@render rich(f.body)}</span></li>

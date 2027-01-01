@@ -1,5 +1,6 @@
 <script lang="ts">
   import { PRESETS } from '../../core/maps/presets';
+  import { t } from '../../i18n';
   import { actions, currentMapId, locked, ui } from '../store.svelte';
   import type { Span } from '../years';
   import CustomMaps from './CustomMaps.svelte';
@@ -19,12 +20,12 @@
   /** A map with a year is a historic one. */
   const historic = (id: string) => ui.maps.find((p) => p.id === id)?.year !== undefined;
   const CATEGORIES: [string, string, (id: string) => boolean][] = [
-    ['Welt & Kontinente', 'public', (id) => CONTINENTS.has(id)],
-    ['Regionen & Länder', 'landscape', (id) => presetIds.has(id) && !CONTINENTS.has(id) && !fantasy(id) && !historic(id) && !CITIES.has(id)],
-    ['Historische Reiche', 'account_balance', historic],
-    ['Städte', 'location_city', inCities],
-    ['Fantasy-Welten', 'rocket_launch', fantasy],
-    ['Eigene Karten', 'edit', (id) => !presetIds.has(id)],
+    [t('Welt & Kontinente'), 'public', (id) => CONTINENTS.has(id)],
+    [t('Regionen & Länder'), 'landscape', (id) => presetIds.has(id) && !CONTINENTS.has(id) && !fantasy(id) && !historic(id) && !CITIES.has(id)],
+    [t('Historische Reiche'), 'account_balance', historic],
+    [t('Städte'), 'location_city', inCities],
+    [t('Fantasy-Welten'), 'rocket_launch', fantasy],
+    [t('Eigene Karten'), 'edit', (id) => !presetIds.has(id)],
   ];
   const categories = $derived(cities ? CATEGORIES : CATEGORIES.filter(([, , has]) => has !== inCities));
   let picked = $state(CATEGORIES.find(([, , has]) => has(currentMapId()))?.[0]);
@@ -56,16 +57,16 @@
     <MapTile pack={p} selected={p.id === currentMapId()} disabled={isLocked} onselect={() => pick(p.id)} />
   {:else}
     {#if dated}
-      <p class="muted">Keine Karte in diesem Zeitraum.</p>
-      <button type="button" onclick={() => (range = null)}>Filter zurücksetzen</button>
+      <p class="muted">{t('Keine Karte in diesem Zeitraum.')}</p>
+      <button type="button" onclick={() => (range = null)}>{t('Filter zurücksetzen')}</button>
     {:else}
-      <p class="muted">Noch keine eigenen Karten – lege unten eine an oder importiere eine Datei.</p>
+      <p class="muted">{t('Noch keine eigenen Karten – lege unten eine an oder importiere eine Datei.')}</p>
     {/if}
   {/each}
 </div>
-{#if pack?.area === 'rome-117'}<p class="muted">Historische Grenzen: Ancient World Mapping Center, UNC (ODbL)</p>
-{:else if pack?.area}<p class="muted">Grenzen angenähert aus heutigen Verwaltungsgrenzen (Natural Earth)</p>{/if}
-{#if category[0] === 'Eigene Karten'}<CustomMaps />{/if}
+{#if pack?.area === 'rome-117'}<p class="muted">{t('Historische Grenzen: Ancient World Mapping Center, UNC (ODbL)')}</p>
+{:else if pack?.area}<p class="muted">{t('Grenzen angenähert aus heutigen Verwaltungsgrenzen (Natural Earth)')}</p>{/if}
+{#if category[1] === 'edit'}<CustomMaps />{/if}
 
 <style>
   .chips {

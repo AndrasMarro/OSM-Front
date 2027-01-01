@@ -1,27 +1,35 @@
 <script lang="ts">
   import type { NationProfile } from '../../core/nation';
+  import { t, tn } from '../../i18n';
   import { parseRoom } from '../../net/lobby';
   import { actions, ui } from '../store.svelte';
   import FlagView from './FlagView.svelte';
   import Icon from './Icon.svelte';
 
-  /** Multiplayer on the menu itself: make or join a room, or see the one you are in. `compact`: one line for the setups. */
+  /** Make or join a room (in the dialog), or see the one you are in. `compact`: one line for the setups. */
   let { compact = false }: { compact?: boolean } = $props();
 
   const players = $derived(ui.lobby?.players ?? []);
+  /** Who has given no name is not "Du" to the others, but the nation they play. */
+  const who = (n: NationProfile) => tn(n.ruler === 'Du' ? n.name : n.ruler);
   let code = $state('');
   let error = $state('');
   let copied = $state('');
   const join = (e: SubmitEvent) => {
     e.preventDefault();
     const id = parseRoom(code);
-    if (!id) return void (error = 'Das ist kein Raum-Code: 3 bis 40 Buchstaben, Ziffern, - oder _.');
+    if (!id) return void (error = t('Das ist kein Raum-Code: 3 bis 40 Buchstaben, Ziffern, - oder _.'));
+    ui.dialog = null;
     location.hash = `room=${id}`;
   };
+  const create = () => {
+    ui.dialog = null;
+    actions.createRoom();
+  };
   const copy = (text: string, what: string) => {
-    const failed = () => (copied = 'Kopieren nicht möglich.');
+    const failed = () => (copied = t('Kopieren nicht möglich.'));
     if (!navigator.clipboard) return void failed();
-    void navigator.clipboard.writeText(text).then(() => (copied = `${what} kopiert.`), failed);
+    void navigator.clipboard.writeText(text).then(() => (copied = t('{what} kopiert.', { what })), failed);
   };
 </script>
 
@@ -34,42 +42,44 @@
 {/snippet}
 
 {#snippet friends()}
-  {#if ui.profile}<button type="button" onclick={() => ((ui.accountTab = 'friends'), (ui.dialog = 'account'))}><Icon name="group_add" /> Freunde einladen</button>{/if}
+  {#if ui.profile}<button type="button" onclick={() => ((ui.accountTab = 'friends'), (ui.dialog = 'account'))}><Icon name="group_add" /> {t('Freunde einladen')}</button>{/if}
 {/snippet}
 
 {#if compact}
   <div class="compact">
-    <strong>Raum {ui.room}</strong>
+    <strong>{t('Raum')} {ui.room}</strong>
     {#if ui.lobby}
-      <span class="who">{players.length} Spieler: {players.map((p) => p.nation.ruler).join(', ')}</span>
+      <span class="who">{t('{n} Spieler', { n: players.length })}: {players.map((p) => who(p.nation)).join(', ')}</span>
     {:else}
-      <span class="who">Verbinde …</span>
+      <span class="who">{t('Verbinde …')}</span>
     {/if}
-    <button type="button" onclick={() => copy(location.href, 'Link')}><Icon name="link" /> Link kopieren</button>
+    <button type="button" onclick={() => copy(location.href, 'Link')}><Icon name="link" /> {t('Link kopieren')}</button>
     <span class="copied" role="status">{copied}</span>
   </div>
 {:else if ui.room === null}
-  <section class="panel-room" aria-labelledby="room-heading">
-    <div class="head">
-      <h2 id="room-heading"><Icon name="groups" /> Mehrspieler</h2>
+  <section class="choice">
+    <h3>{t('Neuer Raum')}</h3>
+    <p>{t('Du bist Host und wählst Spiel, Karte und Regeln. Die anderen kommen über deinen Link oder Code dazu.')}</p>
+    <div class="row">
+      <button type="button" class="primary" onclick={create}><Icon name="add" /> {t('Raum erstellen')}</button>
       {@render friends()}
     </div>
-    <div class="start">
-      <button type="button" onclick={() => actions.createRoom()}><Icon name="group_add" /> Raum erstellen</button>
-      <form onsubmit={join}>
-        <input bind:value={code} oninput={() => (error = '')} aria-label="Raum-Code oder Einladungslink" placeholder="Code oder Link" autocomplete="off" required />
-        <button type="submit">Beitreten</button>
-      </form>
-    </div>
+  </section>
+  <section class="choice">
+    <h3>{t('Einem Raum beitreten')}</h3>
+    <form onsubmit={join}>
+      <label>{t('Raum-Code oder Einladungslink')} <input bind:value={code} oninput={() => (error = '')} placeholder={t('zum Beispiel abc123')} autocomplete="off" required /></label>
+      <button type="submit">{t('Beitreten')}</button>
+    </form>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </section>
 {:else}
   <section class="panel-room joined" aria-labelledby="room-heading">
-    <h2 id="room-heading">Raum <strong>{ui.room}</strong></h2>
+    <h2 id="room-heading">{t('Raum')} <strong>{ui.room}</strong></h2>
     <div class="body">
       <div class="row">
-        <button type="button" onclick={() => copy(ui.room!, 'Code')}><Icon name="content_copy" /> Code kopieren</button>
-        <button type="button" onclick={() => copy(location.href, 'Link')}><Icon name="link" /> Link kopieren</button>
+        <button type="button" onclick={() => copy(ui.room!, 'Code')}><Icon name="content_copy" /> {t('Code kopieren')}</button>
+        <button type="button" onclick={() => copy(location.href, 'Link')}><Icon name="link" /> {t('Link kopieren')}</button>
         {@render friends()}
         <span class="copied" role="status">{copied}</span>
       </div>
@@ -78,23 +88,23 @@
           {#each players as p (p.id)}
             <li>
               {@render token(p.nation)}
-              <span>{p.nation.ruler}</span>
+              <span>{who(p.nation)}</span>
               {#if p.host}<em>Host</em>{/if}
-              {#if p.self}<em class="you">du</em>{/if}
+              {#if p.self}<em class="you">{t('du')}</em>{/if}
             </li>
           {/each}
         </ul>
       {/if}
       {#if !ui.lobby}
-        <p role="status">Verbinde …</p>
+        <p role="status">{t('Verbinde …')}</p>
       {:else if ui.lobby.isHost}
-        <p role="status">Du bist Host ({players.length} im Raum). Von diesem Raum aus kannst du beides starten: Feldzug und Provinzen.</p>
+        <p role="status">{t('Du bist Host ({n} im Raum). Von diesem Raum aus kannst du beides starten: Feldzug und Provinzen.', { n: players.length })}</p>
       {:else}
         <p role="status">{ui.lobby.status}</p>
       {/if}
       <div class="row end">
         <small>{ui.lobby?.via}</small>
-        <button type="button" class="danger" onclick={() => actions.leaveRoom()}><Icon name="logout" /> Raum verlassen</button>
+        <button type="button" class="danger" onclick={() => actions.leaveRoom()}><Icon name="logout" /> {t('Raum verlassen')}</button>
       </div>
     </div>
   </section>
@@ -114,18 +124,28 @@
     margin: 0 0 8px;
     font-size: 1.45em;
   }
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0 8px;
-    margin-bottom: 8px;
+  .choice + .choice {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
   }
-  .head h2 {
-    margin: 0;
+  .choice h3 {
+    margin: 0 0 8px;
+    font-size: 1.35em;
   }
-  .start,
+  .choice p:not(.error) {
+    margin-bottom: 12px;
+    color: var(--muted);
+  }
+  label {
+    display: grid;
+    flex: 1 1 220px;
+    gap: 4px;
+    color: var(--muted);
+  }
+  form {
+    align-items: flex-end !important;
+  }
   form,
   .row {
     display: flex;
@@ -133,12 +153,8 @@
     align-items: center;
     gap: 8px;
   }
-  form {
-    flex: 1 1 220px;
-    min-width: 0;
-  }
   input {
-    flex: 1;
+    width: 100%;
     min-width: 0;
     min-height: 40px;
     box-sizing: border-box;

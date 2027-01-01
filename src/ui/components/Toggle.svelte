@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n';
   /** A switchable card with a picture: on = allowed in this game. */
   let { on, art, label, disabled = false, ontoggle }: { on: boolean; art: string; label: string; disabled?: boolean; ontoggle: () => void } = $props();
 </script>
@@ -6,7 +7,7 @@
 <button type="button" class="toggle" class:off={!on} role="switch" aria-checked={on} {disabled} onclick={ontoggle}>
   <img src={art} alt="" width="40" height="40" />
   <span>{label}</span>
-  <i class="state">{on ? 'an' : 'aus'}</i>
+  <i class="state">{on ? t('an') : t('aus')}</i>
 </button>
 
 <style>

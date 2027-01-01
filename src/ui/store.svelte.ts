@@ -6,9 +6,11 @@ import { GridProjection } from '../core/maps/projection';
 import { mapRegistry, validateMapPack } from '../core/maps/registry';
 import type { BBox, MapPackDefinition } from '../core/maps/types';
 import { sanitizeNation, type Flag, type NationProfile } from '../core/nation';
-import { applyPreset, NATION_PRESETS } from '../core/nation-presets';
+import { applyPreset, healName, NATION_PRESETS } from '../core/nation-presets';
 import * as account from '../net/account';
-import type { GameRecord, Profile, Reward, Social } from '../net/account';
+import type { GameRecord, Profile, Quests, Reward, Social } from '../net/account';
+import { checkedFlags, loadFlags, MAX_SLOTS, storeFlags } from './flags';
+import type { Owned, ShopKind } from './shop';
 
 /**
  * What the Svelte UI shows, shared with the game code in main.ts. main.ts writes it (lobby, offers,
@@ -74,8 +76,8 @@ export interface MapOptions {
   nations: number;
   tribes: number;
 }
-export type DialogName = 'nation' | 'account' | 'notes' | 'history' | null;
-export type AccountTab = 'profile' | 'achievements' | 'friends' | 'shop' | 'board';
+export type DialogName = 'nation' | 'account' | 'room' | 'quests' | 'achievements' | 'shop' | 'notes' | 'history' | null;
+export type AccountTab = 'profile' | 'friends' | 'board' | 'settings';
 
 const NATION_KEY = 'osm-front:nation';
 /** Colours for a second player with the same look; the first ones double as the old random starter colours. */
@@ -98,7 +100,7 @@ export function loadNation(): NationProfile {
   try {
     const saved = localStorage.getItem(NATION_KEY);
     if (saved) {
-      const n = sanitizeNation(JSON.parse(saved));
+      const n = healName(sanitizeNation(JSON.parse(saved)));
       // The untouched old default was never a choice: it moves on to the new one.
       return isOldDefault(n) ? defaultNation() : n;
     }
@@ -288,6 +290,14 @@ export const ui = $state({
   dialog: null as DialogName,
   /** The tab of the account dialog. */
   accountTab: 'profile' as AccountTab,
+  /** The shelf of the shop that is open, and the dialog the player came from. */
+  shopKind: 'avatar' as ShopKind,
+  shopFrom: null as DialogName,
+  /** Shop items and achievements of the player; the flags they made themselves. */
+  owned: { items: [], achievements: [] } as Owned,
+  flags: loadFlags(),
+  /** Quests of the day and week; null: signed out, or a database without them. */
+  quests: null as Quests | null,
   /** Friend requests and invitations that wait for the player. */
   social: { requests: 0, invites: [] } as Social,
   /** What the game on the end screen earned; `guest`: signed out, with the game to record after signing in. */
@@ -313,6 +323,49 @@ export async function reportGame(game: GameRecord | null): Promise<void> {
   if (account.upgraded()) ui.reward = 'pending';
   const reward = await account.recordGame(game);
   if (mine === reported) ui.reward = reward;
+  void loadOwned();
+}
+
+/** What the signed-in player has unlocked, and their quests. Called after signing in and after everything that changes it. */
+export async function loadOwned(): Promise<void> {
+  const all = !ui.accounts || (ui.profile !== null && !account.hasQuests());
+  if (!ui.profile || !account.upgraded()) {
+    ui.owned = { items: [], achievements: [], all };
+    ui.quests = null;
+    return;
+  }
+  try {
+    const [items, earned, quests] = await Promise.all([account.purchases(), account.earnedAchievements(), account.myQuests()]);
+    ui.owned = { items, achievements: earned.map((e) => e.id), all };
+    ui.quests = quests;
+  } catch (err) {
+    console.warn('unlocked items', err);
+  }
+}
+/** The reward of the week waits to be picked. */
+export const weeklyWaits = (): boolean => !!ui.quests && ui.quests.choice === null && ui.quests.games >= ui.quests.needed;
+
+/** Opens the shop at one shelf; closing it leads back to where the player was. */
+export function openShop(kind: ShopKind = 'avatar'): void {
+  ui.shopKind = kind;
+  ui.shopFrom = ui.dialog === 'shop' ? null : ui.dialog;
+  ui.dialog = 'shop';
+}
+
+export function setFlags(flags: Flag[]): void {
+  ui.flags = flags;
+  storeFlags(flags);
+  if (account.hasQuests()) account.saveProfile({ flags });
+}
+/** After signing in: the flags of the account and of this browser together, none twice. */
+export function mergeFlags(): void {
+  const key = (f: Flag) => JSON.stringify(f);
+  const theirs = checkedFlags(ui.profile?.flags);
+  const mine = $state.snapshot(ui.flags) as Flag[];
+  // A self-made flag from before there were slots moves into the first one.
+  if (!ui.nation.flag.preset) mine.push(...checkedFlags([$state.snapshot(ui.nation.flag)]));
+  const merged = [...new Map([...theirs, ...mine].map((f) => [key(f), f])).values()].slice(0, MAX_SLOTS);
+  if (merged.map(key).join() !== ui.flags.map(key).join() || merged.length !== theirs.length) setFlags(merged);
 }
 
 /** Only the host of a room picks map, level and opponents; while a map loads, nobody does. */

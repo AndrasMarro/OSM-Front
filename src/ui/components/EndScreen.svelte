@@ -4,8 +4,11 @@
   import { Tween } from 'svelte/motion';
   import defeat from '../../assets/3d/defeat.webp';
   import victory from '../../assets/3d/victory.webp';
+  import { vision } from '../../render/vision';
+  import { locale, t, tn } from '../../i18n';
   import * as account from '../../net/account';
   import { achievement } from '../achievements';
+  import { QUESTS, questText } from '../quests';
   import { actions, ui, type GameEnd } from '../store.svelte';
   import FlagView from './FlagView.svelte';
   import Icon from './Icon.svelte';
@@ -26,7 +29,7 @@
   let confetti = $state<HTMLCanvasElement>();
   /** How far the figures have counted up, 0..1. */
   let counted = $state(still ? 1 : 0);
-  const shown = (v: number | string) => (typeof v === 'number' ? (Number.isInteger(v) ? Math.round(v * counted) : v * counted).toLocaleString('de-DE', { maximumFractionDigits: 1 }) : v);
+  const shown = (v: number | string) => (typeof v === 'number' ? (Number.isInteger(v) ? Math.round(v * counted) : v * counted).toLocaleString(locale, { maximumFractionDigits: 1 }) : v);
 
   onMount(() => {
     dialog.showModal();
@@ -71,6 +74,7 @@
   const left = 40;
   const right = $derived(width < 480 ? 108 : 180);
   const top = 8;
+  const DASHES = ['7 4', '2 3', '12 4 2 4', '4 4', '16 5'];
   const bottom = 24;
   const samples = $derived(Math.max(0, ...end.history.map((s) => s.points.length)));
   const yMax = $derived.by(() => {
@@ -86,7 +90,7 @@
     const step = [0.5, 1, 2, 5, 10, 15, 30, 60].find((s) => minutes / s <= most) ?? 120;
     return Array.from({ length: Math.floor(minutes / step) + 1 }, (_, i) => i * step);
   });
-  const percent = (v: number) => `${v.toLocaleString('de-DE', { maximumFractionDigits: v < 10 ? 1 : 0 })} %`;
+  const percent = (v: number) => t('{n} %', { n: v.toLocaleString(locale, { maximumFractionDigits: v < 10 ? 1 : 0 }) });
   /** The names at the line ends, pushed apart until none covers another. */
   const labels = $derived.by(() => {
     const gap = 15;
@@ -106,7 +110,7 @@
     const s = Math.round((end.seconds * i) / Math.max(1, samples - 1));
     return `${Math.floor(s / 60)}:${`${s % 60}`.padStart(2, '0')} min`;
   };
-  const readout = $derived(cursor === null ? '' : `${clock(cursor)}: ${end.history.map((s) => `${s.name} ${percent(s.points[cursor!] ?? 0)}`).join(', ')}`);
+  const readout = $derived(cursor === null ? '' : `${clock(cursor)}: ${end.history.map((s) => `${tn(s.name)} ${percent(s.points[cursor!] ?? 0)}`).join(', ')}`);
   const clampSample = (i: number) => Math.max(0, Math.min(samples - 1, i));
   function point(e: PointerEvent) {
     const box = (e.currentTarget as Element).getBoundingClientRect();
@@ -135,22 +139,28 @@
         {#if end.won}<div class="rays" aria-hidden="true"></div>{/if}
         <img src={end.won ? victory : defeat} alt="" width="520" height="520" />
       </div>
-      <h1 id="end-title">{end.won ? 'Sieg' : 'Niederlage'}</h1>
+      <h1 id="end-title">{end.won ? t('Sieg') : t('Niederlage')}</h1>
       <p class="nation">{#if end.kind === 'provinces'}<i class="token" style:background={end.nation.color} aria-hidden="true"></i>{:else}<FlagView flag={end.nation.flag} width={48} />{/if} <strong>{end.nation.name}</strong></p>
       <p class="why">{end.text}</p>
       {#if reward === 'pending' || earned}
         <div class="reward" role="status">
           <p class="coins">
-            <Icon name="paid" size="1.3em" />
-            {#if earned}<strong>+{Math.round(coins.current).toLocaleString('de-DE')}</strong> Münzen{:else}<span>Münzen werden gezählt …</span>{/if}
+            <Icon name="gold" size="1.9em" />
+            {#if earned}<strong>+{Math.round(coins.current).toLocaleString(locale)}</strong> {t('Gold')}{:else}<span>{t('Gold wird gezählt …')}</span>{/if}
           </p>
-          {#if earned && !earned.coins}<small>{end.seconds < 60 ? 'Spiele unter einer Minute bringen keine Münzen.' : 'Dieses Spiel brachte keine Münzen mehr.'}</small>{/if}
-          {#if earned?.achievements.length}
+          {#if earned && !earned.coins}<small>{end.seconds < 60 ? t('Spiele unter einer Minute bringen kein Gold.') : t('Dieses Spiel brachte kein Gold mehr.')}</small>{/if}
+          {#if earned?.achievements.length || earned?.quests?.length}
             <ul>
+              {#each earned.quests ?? [] as id (id)}
+                {@const quest = ui.quests?.quests.find((x) => x.id === id)}
+                {#if quest}
+                  <li><Icon name={QUESTS[id]?.icon ?? 'task_alt'} size="1.6em" /><span><strong>{questText(quest)}</strong><small>{quest.period === 'day' ? t('Aufgabe des Tages') : t('Aufgabe der Woche')}</small></span><b>+{quest.reward}</b></li>
+                {/if}
+              {/each}
               {#each earned.achievements as id (id)}
                 {@const a = achievement(id)}
                 {#if a}
-                  <li><Icon name={a.icon} size="1.6em" /><span><strong>{a.name}</strong><small>{a.description}</small></span><b>+{a.coins}</b></li>
+                  <li><Icon name={a.icon} size="1.6em" /><span><strong>{t(a.name)}</strong><small>{t(a.description)}</small></span><b>+{a.coins}</b></li>
                 {/if}
               {/each}
             </ul>
@@ -159,9 +169,9 @@
       {:else if reward}
         {@const game = reward.guest}
         <p class="guest">
-          Mit einem Konto sammelst du Münzen und Erfolge.
+          {t('Mit einem Konto sammelst du Gold und Erfolge.')}
           <!-- Signing in reloads the page: not in a room, where others are still playing. -->
-          {#if ui.room === null}<button type="button" onclick={() => account.signIn(game)} title="Das Spielergebnis wird dabei gespeichert, das Spiel selbst endet.">Anmelden</button>{/if}
+          {#if ui.room === null}<button type="button" onclick={() => account.signIn(game)} title={t('Das Spielergebnis wird dabei gespeichert, das Spiel selbst endet.')}>{t('Anmelden')}</button>{/if}
         </p>
       {/if}
     </section>
@@ -171,14 +181,14 @@
         {#each end.stats as s (s.label)}
           <div>
             <dt><Icon name={s.icon} size="1.4em" /> {s.label}</dt>
-            <dd>{shown(s.value)}{#if s.unit}<small>&nbsp;{s.unit}</small>{/if}</dd>
+            <dd>{shown(s.value)}{#if s.unit}<small>{`\u00a0${s.unit}`}</small>{/if}</dd>
           </div>
         {/each}
       </dl>
 
       {#if samples > 1}
         <figure>
-          <figcaption>{end.kind === 'provinces' ? 'Provinzen' : 'Landanteil'} im Verlauf</figcaption>
+          <figcaption>{end.kind === 'provinces' ? t('Provinzen im Verlauf') : t('Landanteil im Verlauf')}</figcaption>
           <div class="chart" bind:clientWidth={width}>
             {#if width}
               <svg
@@ -186,7 +196,7 @@
                 {height}
                 role="slider"
                 tabindex="0"
-                aria-label="Zeitpunkt im Diagramm, Pfeiltasten verschieben ihn"
+                aria-label={t('Zeitpunkt im Diagramm, Pfeiltasten verschieben ihn')}
                 aria-valuemin="0"
                 aria-valuemax={samples - 1}
                 aria-valuenow={cursor ?? samples - 1}
@@ -200,10 +210,10 @@
               >
                 {#each [0, 0.5, 1] as k (k)}
                   <line class="grid" x1={left} x2={width - right} y1={y(yMax * k)} y2={y(yMax * k)} />
-                  <text class="axis" x={left - 6} y={y(yMax * k)} text-anchor="end">{yMax * k} %</text>
+                  <text class="axis" x={left - 6} y={y(yMax * k)} text-anchor="end">{t('{n} %', { n: yMax * k })}</text>
                 {/each}
                 {#each xTicks as m, i (m)}
-                  <text class="axis" x={left + ((width - left - right) * m) / minutes} y={height - 8} text-anchor="middle">{m.toLocaleString('de-DE')}{i === xTicks.length - 1 ? ' min' : ''}</text>
+                  <text class="axis" x={left + ((width - left - right) * m) / minutes} y={height - 8} text-anchor="middle">{m.toLocaleString(locale)}{i === xTicks.length - 1 ? ' min' : ''}</text>
                 {/each}
                 {#each end.history as s, i (i)}
                   {#if s.mine}
@@ -212,11 +222,12 @@
                 {/each}
                 <!-- The player's line last, so it lies on top. -->
                 {#each [...end.history].sort((a, b) => +a.mine - +b.mine) as s, i (i)}
-                  <path d={path(s.points)} fill="none" stroke={s.color} stroke-width={s.mine ? 3.5 : 1.5} stroke-linejoin="round" />
+                  <!-- In a colour vision mode the others' lines differ by their dashes too. -->
+                  <path d={path(s.points)} fill="none" stroke={s.color} stroke-dasharray={s.mine || vision() === 'normal' ? null : DASHES[i % DASHES.length]} stroke-width={s.mine ? 3.5 : 1.5} stroke-linejoin="round" />
                 {/each}
                 {#each labels as l, i (i)}
                   <path class="leader" d="M{width - right} {l.at}L{width - right + 8} {l.ly}" stroke={l.color} />
-                  <text class="label" class:mine={l.mine} x={width - right + 11} y={l.ly} fill={l.color}>{short(l.name)} {percent(l.value)}</text>
+                  <text class="label" class:mine={l.mine} x={width - right + 11} y={l.ly} fill={l.color}>{short(tn(l.name))} {percent(l.value)}</text>
                 {/each}
                 {#if cursor !== null}
                   <line class="cursor" x1={x(cursor)} x2={x(cursor)} y1={top} y2={height - bottom} />
@@ -229,7 +240,7 @@
                 <ul class="readout" style:left={x(cursor) < width / 2 ? `${x(cursor) + 10}px` : null} style:right={x(cursor) < width / 2 ? null : `${width - x(cursor) + 10}px`} aria-hidden="true">
                   <li>{clock(cursor)}</li>
                   {#each end.history as s, i (i)}
-                    <li><i style:background={s.color}></i>{short(s.name)} <b>{percent(s.points[cursor] ?? 0)}</b></li>
+                    <li><i style:background={s.color}></i>{short(tn(s.name))} <b>{percent(s.points[cursor] ?? 0)}</b></li>
                   {/each}
                 </ul>
               {/if}
@@ -240,13 +251,13 @@
     </section>
 
     <div class="buttons">
-      {#if waiting}<p class="waiting">Der Host entscheidet, ob es weitergeht.</p>{/if}
-      <button type="button" class="primary" onclick={() => actions.endMenu()}><Icon name="home" /> Zum Menü</button>
+      {#if waiting}<p class="waiting">{t('Der Host entscheidet, ob es weitergeht.')}</p>{/if}
+      <button type="button" class="primary" onclick={() => actions.endMenu()}><Icon name="home" /> {t('Zum Menü')}</button>
       {#if end.control === 'player'}
-        <button type="button" onclick={() => actions.endAgain()}><Icon name="restart_alt" /> Nochmal spielen</button>
+        <button type="button" onclick={() => actions.endAgain()}><Icon name="restart_alt" /> {t('Nochmal spielen')}</button>
       {/if}
       {#if !waiting}
-        <button type="button" onclick={() => actions.endContinue()}><Icon name="play_arrow" /> {end.won ? 'Weiterspielen' : 'Weiter zuschauen'}</button>
+        <button type="button" onclick={() => actions.endContinue()}><Icon name="play_arrow" /> {end.won ? t('Weiterspielen') : t('Weiter zuschauen')}</button>
       {/if}
     </div>
   </div>

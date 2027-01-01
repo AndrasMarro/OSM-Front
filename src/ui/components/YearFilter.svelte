@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n';
   import { formatSpan, formatYear, PERIODS, yearStops, type Span } from '../years';
 
   /** From/to filter over the years that occur; `range` null means all of them. */
@@ -26,17 +27,17 @@
   }
 </script>
 
-<div class="years" role="group" aria-label="Nach Jahreszahl filtern">
+<div class="years" role="group" aria-label={t('Nach Jahreszahl filtern')}>
   <div class="quick">
-    <button type="button" aria-pressed={range === null} onclick={() => (range = null)}>Alle</button>
+    <button type="button" aria-pressed={range === null} onclick={() => (range = null)}>{t('Alle')}</button>
     {#each periods as [label, from, to] (label)}
       <button type="button" aria-pressed={same(clamp([from, to]))} onclick={() => (range = clamp([from, to]))}>{label}</button>
     {/each}
   </div>
   <div class="slider">
     <div class="track"><i style="left: {pct(lo)}%; right: {100 - pct(hi)}%"></i></div>
-    <input type="range" min="0" max={last} value={lo} aria-label="Von Jahr" aria-valuetext={formatYear(stops[lo])} style:z-index={lo === last ? 2 : 1} oninput={(e) => move(0, e.currentTarget)} />
-    <input type="range" min="0" max={last} value={hi} aria-label="Bis Jahr" aria-valuetext={formatYear(stops[hi])} style:z-index="1" oninput={(e) => move(1, e.currentTarget)} />
+    <input type="range" min="0" max={last} value={lo} aria-label={t('Von Jahr')} aria-valuetext={formatYear(stops[lo])} style:z-index={lo === last ? 2 : 1} oninput={(e) => move(0, e.currentTarget)} />
+    <input type="range" min="0" max={last} value={hi} aria-label={t('Bis Jahr')} aria-valuetext={formatYear(stops[hi])} style:z-index="1" oninput={(e) => move(1, e.currentTarget)} />
   </div>
   <output aria-live="polite">{formatSpan(span)}</output>
 </div>

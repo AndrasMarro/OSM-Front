@@ -40,7 +40,7 @@
       </details>
     </div>
     <details id="ranking" class="panel" open hidden>
-      <summary><span class="only-campaign">Rangliste</span><span class="only-board">Herrscher</span> <small><span class="only-campaign">Land</span><span class="only-board">Provinzen</span> · Truppen</small></summary>
+      <summary><span class="only-campaign">Rangliste</span><span class="only-board">Rangliste der Herrscher</span> <small><span class="only-campaign">Land</span><span class="only-board">Provinzen</span> · Truppen</small></summary>
       <div id="team-summary" hidden></div>
       <div id="leaderboard" aria-label="Rangliste"></div>
       <button id="rank-more" type="button" aria-expanded="false">Alle anzeigen</button>
@@ -59,6 +59,13 @@
               <button type="button" data-mode="own">Nur eigene</button>
               <button type="button" data-mode="off">Aus</button>
             </div>
+            <label for="vision"><span data-icon="visibility"></span> Farbsehen</label>
+            <select id="vision">
+              <option value="normal">Normal</option>
+              <option value="protan">Protanopie (Rot)</option>
+              <option value="deutan">Deuteranopie (Grün)</option>
+              <option value="tritan">Tritanopie (Blau)</option>
+            </select>
             <button id="perf-toggle" type="button" aria-pressed="false"><span data-icon="speed"></span> Leistungsanzeige</button>
             <button id="settings-reset" type="button"><span data-icon="restart_alt"></span> Zurücksetzen</button>
             <button id="help-open" type="button"><span data-icon="help"></span> Hilfe <kbd>H</kbd></button>

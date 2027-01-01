@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n';
   import * as account from '../../net/account';
   import { ui } from '../store.svelte';
   import Avatar from './Avatar.svelte';
@@ -20,9 +21,9 @@
 {#if invite}
   <aside class="panel" class:menu={ui.menu} role="status">
     <Avatar picture={invite.avatar} url={invite.avatar_url} size={36} />
-    <strong>Einladung von {invite.name}</strong>
-    <button type="button" class="primary" onclick={() => join(invite)}>{armed === invite.from ? 'Spiel verlassen?' : 'Beitreten'}</button>
-    <button type="button" onclick={() => account.dropInvite(invite.from)}>Ablehnen</button>
+    <strong>{t('Einladung von {name}', { name: invite.name })}</strong>
+    <button type="button" class="primary" onclick={() => join(invite)}>{armed === invite.from ? t('Spiel verlassen?') : t('Beitreten')}</button>
+    <button type="button" onclick={() => account.dropInvite(invite.from)}>{t('Ablehnen')}</button>
   </aside>
 {/if}
 

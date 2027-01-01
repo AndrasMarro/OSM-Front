@@ -1,5 +1,6 @@
 <script lang="ts">
   import { RETREAT_LOSS_PCT } from '../../core/game';
+  import { t } from '../../i18n';
   import { actions, ui } from '../store.svelte';
   import FlagView from './FlagView.svelte';
   import Icon from './Icon.svelte';
@@ -15,27 +16,27 @@
 <svelte:window bind:innerWidth={width} />
 
 {#if ui.fronts.length}
-  <section class="fronts panel" aria-label="Laufende Angriffe">
+  <section class="fronts panel" aria-label={t('Laufende Angriffe')}>
     {#each visible as f (f.target)}
       <div class="front">
-        <button type="button" class="where" title="Zur Front: {f.name}" onclick={() => actions.showFront(f.target)}>
+        <button type="button" class="where" title={t('Zur Front: {name}', { name: f.name })} onclick={() => actions.showFront(f.target)}>
           {#if f.flag}<FlagView flag={f.flag} width={24} />{:else if f.icon}<span class="mark">{f.icon}</span>{:else}<Icon name="landscape" size="1.3em" />{/if}
           <span class="name">{f.name}</span>
         </button>
-        <span class="troops" title="Truppen im Angriff">{f.troops}</span>
+        <span class="troops" title={t('Truppen im Angriff')}>{f.troops}</span>
         <button
           type="button"
           class="back"
-          aria-label="Angriff auf {f.name} zurückziehen"
-          title={f.target === 0 ? 'Zurückziehen ohne Verlust' : `Zurückziehen: ${RETREAT_LOSS_PCT} % Verlust`}
+          aria-label={t('Angriff auf {name} zurückziehen', { name: f.name })}
+          title={f.target === 0 ? t('Zurückziehen ohne Verlust') : t('Zurückziehen: {pct} % Verlust', { pct: RETREAT_LOSS_PCT })}
           onclick={() => actions.retreat(f.target, f.name)}
         >
-          {#if narrow}<Icon name="undo" />{:else}Zurückziehen{/if}
+          {#if narrow}<Icon name="undo" />{:else}{t('Zurückziehen')}{/if}
         </button>
       </div>
     {/each}
     {#if narrow && ui.fronts.length > 2}
-      <button type="button" class="more" onclick={() => (all = !all)}>{all ? 'weniger zeigen' : `+${ui.fronts.length - 2} weitere`}</button>
+      <button type="button" class="more" onclick={() => (all = !all)}>{all ? t('weniger zeigen') : t('+{n} weitere', { n: ui.fronts.length - 2 })}</button>
     {/if}
   </section>
 {/if}

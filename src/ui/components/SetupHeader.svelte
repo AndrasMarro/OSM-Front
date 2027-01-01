@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n';
   import { GAMES } from '../games';
   import { ui } from '../store.svelte';
   import Icon from './Icon.svelte';
@@ -10,14 +11,14 @@
 
 <header>
   <div class="bar">
-    <button type="button" class="ghost back" onclick={() => (ui.screen = 'title')}><Icon name="arrow_back" size="1.4em" /> Spiel wählen</button>
+    <button type="button" class="ghost back" onclick={() => (ui.screen = 'title')}><Icon name="arrow_back" size="1.4em" /> {t('Spiel wählen')}</button>
   </div>
   {#if ui.room}<RoomPanel compact />{/if}
   <div class="band {ui.game}">
     <img src={game.picture} alt="" width="600" height="440" />
     <div>
-      <h1>{game.name}{#if game.beta}{" "}<span class="beta" title="In Entwicklung" aria-label="Beta, in Entwicklung">Beta</span>{/if}</h1>
-      <p>{game.tagline}</p>
+      <h1>{t(game.name)}{#if game.beta}{" "}<span class="beta" title={t('In Entwicklung')} aria-label={t('Beta, in Entwicklung')}>Beta</span>{/if}</h1>
+      <p>{t(game.tagline)}</p>
     </div>
   </div>
 </header>

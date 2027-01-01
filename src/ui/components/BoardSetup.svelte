@@ -4,6 +4,7 @@
   import infantry from '../../assets/3d/infantry.webp';
   import type { Difficulty } from '../../core/game';
   import { MAX_SEATS, rulerRegistry, type Temper } from '../../core/rulers';
+  import { locale, t, tn } from '../../i18n';
   import { actions, boardIdentity, boardRules, currentMapId, currentRules, defaultProvinces, locked, playersFor, storeProvinces, ui } from '../store.svelte';
   import Icon from './Icon.svelte';
   import MapPicker from './MapPicker.svelte';
@@ -14,18 +15,18 @@
    * the rules. In a room only the host decides; everybody else sees the choices as they stand and picks a ruler.
    */
   const LEVELS: [Difficulty, string][] = [
-    ['easy', 'Leicht'],
-    ['normal', 'Normal'],
-    ['hard', 'Schwer'],
-    ['impossible', 'Unmöglich'],
+    ['easy', tn('Leicht')],
+    ['normal', tn('Normal')],
+    ['hard', tn('Schwer')],
+    ['impossible', tn('Unmöglich')],
   ];
   const TEMPERS: [Temper, string][] = [
-    ['calm', 'Ruhig'],
-    ['balanced', 'Ausgewogen'],
-    ['fierce', 'Angriffslustig'],
+    ['calm', t('Ruhig')],
+    ['balanced', t('Ausgewogen')],
+    ['fierce', t('Angriffslustig')],
   ];
-  const temperName = (t: Temper) => TEMPERS.find(([id]) => id === t)![1];
-  const rulers = rulerRegistry.list().toSorted((a, b) => a.name.localeCompare(b.name, 'de'));
+  const temperName = (temper: Temper) => TEMPERS.find(([id]) => id === temper)![1];
+  const rulers = rulerRegistry.list().toSorted((a, b) => tn(a.name).localeCompare(tn(b.name), locale));
 
   const pack = $derived(ui.maps.find((p) => p.id === currentMapId()));
   const isLocked = $derived(locked());
@@ -33,7 +34,7 @@
   // As it will be played: in a room a turn always has a limit.
   const rules = $derived(boardRules(currentRules()));
   const me = $derived(boardIdentity());
-  const playLabel = $derived(ui.room === null ? 'Provinzen starten' : ui.lobby?.isHost ? 'Provinzen für alle starten' : 'Warte auf den Host');
+  const playLabel = $derived(ui.room === null ? t('Provinzen starten') : ui.lobby?.isHost ? t('Provinzen für alle starten') : t('Warte auf den Host'));
   let choosing = $state(false);
 
   const save = () => {
@@ -76,78 +77,78 @@
     <SetupHeader />
 
     <div class="content">
-      {#if guest}<p class="note"><Icon name="info" /> Spielart, Gegner, Brett und Regeln legt der Host fest. Deinen Herrscher wählst du selbst.</p>{/if}
+      {#if guest}<p class="note"><Icon name="info" /> {t('Spielart, Gegner, Brett und Regeln legt der Host fest. Deinen Herrscher wählst du selbst.')}</p>{/if}
 
-      <h2>Spielart</h2>
-      <div class="styles" role="radiogroup" aria-label="Spielart">
+      <h2>{t('Spielart')}</h2>
+      <div class="styles" role="radiogroup" aria-label={t('Spielart')}>
         <button type="button" role="radio" aria-checked={!rules.turns} disabled={isLocked} onclick={() => set({ turns: false })}>
-          <strong><Icon name="bolt" /> Echtzeit</strong><small>Alle spielen gleichzeitig, Verstärkung kommt nach der Uhr.</small>
+          <strong><Icon name="bolt" /> {t('Echtzeit')}</strong><small>{t('Alle spielen gleichzeitig, Verstärkung kommt nach der Uhr.')}</small>
         </button>
         <button type="button" role="radio" aria-checked={rules.turns} disabled={isLocked} onclick={() => set({ turns: true })}>
-          <strong><Icon name="casino" /> Klassisch</strong><small>Zug um Zug wie am Tisch: setzen, angreifen, verschieben.</small>
+          <strong><Icon name="casino" /> {t('Klassisch')}</strong><small>{t('Zug um Zug wie am Tisch: setzen, angreifen, verschieben.')}</small>
         </button>
       </div>
       {#if rules.turns}
-        <h3>Bedenkzeit je Zug</h3>
-        {@render choice('Bedenkzeit je Zug', [...(ui.room === null ? [[0, 'Ohne'] as [number, string]] : []), [60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']], rules.turnSeconds, (v) => set({ turnSeconds: v }))}
+        <h3>{t('Bedenkzeit je Zug')}</h3>
+        {@render choice(t('Bedenkzeit je Zug'), [...(ui.room === null ? [[0, t('Ohne')] as [number, string]] : []), [60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']], rules.turnSeconds, (v) => set({ turnSeconds: v }))}
       {:else}
-        <h3>Verstärkung alle</h3>
-        {@render choice('Verstärkung alle', [[15, '15 s'], [30, '30 s'], [45, '45 s'], [60, '60 s'], [90, '90 s']], rules.roundSeconds, (v) => set({ roundSeconds: v }))}
+        <h3>{t('Verstärkung alle')}</h3>
+        {@render choice(t('Verstärkung alle'), [[15, '15 s'], [30, '30 s'], [45, '45 s'], [60, '60 s'], [90, '90 s']], rules.roundSeconds, (v) => set({ roundSeconds: v }))}
       {/if}
       <ol class="how">
-        <li><span class="piece" style:--art="url({infantry})"></span><p><strong>Setzen</strong> {rules.turns ? 'Jeder Zug beginnt mit Verstärkung.' : `Alle ${rules.roundSeconds} Sekunden kommt Verstärkung.`}</p></li>
-        <li><span class="die" style:background-image="url({dice})"></span><p><strong>Würfeln</strong> Eigene Provinz wählen, Nachbarn angreifen.</p></li>
-        <li><span class="piece" style:--art="url({cavalry})" style:--tint="#2f6fc4"></span><p><strong>Halten</strong> Eine ganze Großregion bringt Bonustruppen.</p></li>
+        <li><span class="piece" style:--art="url({infantry})"></span><p><strong>{t('Setzen')}</strong> {rules.turns ? t('Jeder Zug beginnt mit Verstärkung.') : t('Alle {n} Sekunden kommt Verstärkung.', { n: rules.roundSeconds })}</p></li>
+        <li><span class="die" style:background-image="url({dice})"></span><p><strong>{t('Würfeln')}</strong> {t('Eigene Provinz wählen, Nachbarn angreifen.')}</p></li>
+        <li><span class="piece" style:--art="url({cavalry})" style:--tint="#2f6fc4"></span><p><strong>{t('Halten')}</strong> {t('Eine ganze Großregion bringt Bonustruppen.')}</p></li>
       </ol>
 
-      <h2>Du spielst als</h2>
+      <h2>{t('Du spielst als')}</h2>
       <div class="seat">
         <i class="token" style:background={me.color} aria-hidden="true"></i>
-        <select aria-label="Dein Herrscher" value={ui.prov.me} disabled={ui.busy} onchange={(e) => play(e.currentTarget.value)}>
-          <option value="">{ui.prov.me ? 'Eigener Name' : `${me.name} (eigener Name)`}</option>
-          {#each rulers as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
+        <select aria-label={t('Dein Herrscher')} value={ui.prov.me} disabled={ui.busy} onchange={(e) => play(e.currentTarget.value)}>
+          <option value="">{ui.prov.me ? t('Eigener Name') : t('{name} (eigener Name)', { name: tn(me.name) })}</option>
+          {#each rulers as r (r.id)}<option value={r.id}>{tn(r.name)}</option>{/each}
         </select>
-        <button type="button" disabled={ui.busy} onclick={() => ((ui.prov.me = ''), storeProvinces($state.snapshot(ui.prov)), (ui.dialog = 'nation'))}><Icon name="edit" /> Name und Farbe</button>
+        <button type="button" disabled={ui.busy} onclick={() => ((ui.prov.me = ''), storeProvinces($state.snapshot(ui.prov)), (ui.dialog = 'nation'))}><Icon name="edit" /> {t('Name und Farbe')}</button>
       </div>
 
-      <h2>Gegner <output>{rules.rulers.length}</output></h2>
+      <h2>{t('Gegner')} <output>{rules.rulers.length}</output></h2>
       <ul class="seats">
         {#each rules.rulers as s, i (i)}
           {@const r = rulerRegistry.get(s.ruler)}
           <li class="seat">
             <i class="token" class:random={!r} style:background={r?.color} aria-hidden="true">{r ? '' : '?'}</i>
-            <select aria-label="Gegner {i + 1}" value={s.ruler} disabled={isLocked} onchange={(e) => seat(i, e.currentTarget.value)}>
-              <option value="">Zufälliger Herrscher</option>
-              {#each rulers.filter((o) => o.id !== ui.prov.me) as o (o.id)}<option value={o.id}>{o.name}</option>{/each}
+            <select aria-label={t('Gegner {n}', { n: i + 1 })} value={s.ruler} disabled={isLocked} onchange={(e) => seat(i, e.currentTarget.value)}>
+              <option value="">{t('Zufälliger Herrscher')}</option>
+              {#each rulers.filter((o) => o.id !== ui.prov.me) as o (o.id)}<option value={o.id}>{tn(o.name)}</option>{/each}
             </select>
-            <select aria-label="Wesen von Gegner {i + 1}" value={s.temper ?? ''} disabled={isLocked} onchange={(e) => setTemper(i, e.currentTarget.value)}>
-              <option value="">{r ? `${temperName(r.temper)} (typisch)` : 'Typisches Wesen'}</option>
+            <select aria-label={t('Wesen von Gegner {n}', { n: i + 1 })} value={s.temper ?? ''} disabled={isLocked} onchange={(e) => setTemper(i, e.currentTarget.value)}>
+              <option value="">{r ? t('{temper} (typisch)', { temper: temperName(r.temper) }) : t('Typisches Wesen')}</option>
               {#each TEMPERS as [id, text] (id)}<option value={id}>{text}</option>{/each}
             </select>
-            <button type="button" class="ghost icon" aria-label="Gegner {i + 1} entfernen" title="Entfernen" disabled={isLocked || (ui.room === null && rules.rulers.length < 2)} onclick={() => set({ rulers: ui.prov.rulers.filter((_, k) => k !== i) })}><Icon name="close" /></button>
+            <button type="button" class="ghost icon" aria-label={t('Gegner {n} entfernen', { n: i + 1 })} title={t('Entfernen')} disabled={isLocked || (ui.room === null && rules.rulers.length < 2)} onclick={() => set({ rulers: ui.prov.rulers.filter((_, k) => k !== i) })}><Icon name="close" /></button>
           </li>
         {/each}
       </ul>
-      <button type="button" class="add" disabled={isLocked || rules.rulers.length >= MAX_SEATS} onclick={() => set({ rulers: [...ui.prov.rulers, { ruler: '' }] })}><Icon name="add" /> Gegner hinzufügen</button>
-      <h3>Schwierigkeit</h3>
-      {@render choice('Schwierigkeit', LEVELS, ui.prov.difficulty, (v) => actions.setDifficulty(v))}
+      <button type="button" class="add" disabled={isLocked || rules.rulers.length >= MAX_SEATS} onclick={() => set({ rulers: [...ui.prov.rulers, { ruler: '' }] })}><Icon name="add" /> {t('Gegner hinzufügen')}</button>
+      <h3>{t('Schwierigkeit')}</h3>
+      {@render choice(t('Schwierigkeit'), LEVELS, ui.prov.difficulty, (v) => actions.setDifficulty(v))}
 
-      <h2>Spielbrett</h2>
+      <h2>{t('Spielbrett')}</h2>
       <button type="button" class="chosen" aria-expanded={choosing} onclick={() => (choosing = !choosing)}>
         <Icon name="map" size="1.5em" />
-        <span><strong>{pack?.name ?? '–'}</strong>{#if pack}<small>Empfohlen für {playersFor(pack)} Spieler</small>{/if}</span>
-        <em>{choosing ? 'Schließen' : 'Andere Karte'}</em>
+        <span><strong>{pack ? tn(pack.name) : '–'}</strong>{#if pack}<small>{t('Empfohlen für {players} Spieler', { players: playersFor(pack) })}</small>{/if}</span>
+        <em>{choosing ? t('Schließen') : t('Andere Karte')}</em>
       </button>
       {#if choosing}<div class="maps"><MapPicker cities={false} onpick={() => (choosing = false)} /></div>{/if}
 
-      <h2>Regeln</h2>
-      <h3>Siegziel: Anteil aller Provinzen</h3>
-      {@render choice('Siegziel', [50, 60, 70, 80, 90, 100].map((v): [number, string] => [v, `${v} %`]), rules.victoryPct, (v) => set({ victoryPct: v }))}
-      <h3>Truppen am Start</h3>
-      {@render choice('Truppen am Start', [3, 5, 8, 12, 20].map((v): [number, string] => [v, `${v}`]), rules.startTroops, (v) => set({ startTroops: v }))}
-      <h3>Besatzung freier Provinzen</h3>
-      {@render choice('Besatzung freier Provinzen', [['weak', 'Schwach (1)'], ['normal', 'Normal (1–3)'], ['strong', 'Stark (2–5)']], rules.garrison, (v) => set({ garrison: v }))}
-      <button type="button" class="reset" disabled={isLocked || isStandard} onclick={() => set(standardRules)}><Icon name="restart_alt" /> Standard wiederherstellen</button>
+      <h2>{t('Regeln')}</h2>
+      <h3>{t('Siegziel: Anteil aller Provinzen')}</h3>
+      {@render choice(t('Siegziel'), [50, 60, 70, 80, 90, 100].map((v): [number, string] => [v, t('{n} %', { n: v })]), rules.victoryPct, (v) => set({ victoryPct: v }))}
+      <h3>{t('Truppen am Start')}</h3>
+      {@render choice(t('Truppen am Start'), [3, 5, 8, 12, 20].map((v): [number, string] => [v, `${v}`]), rules.startTroops, (v) => set({ startTroops: v }))}
+      <h3>{t('Besatzung freier Provinzen')}</h3>
+      {@render choice(t('Besatzung freier Provinzen'), [['weak', t('Schwach (1)')], ['normal', t('Normal (1–3)')], ['strong', t('Stark (2–5)')]], rules.garrison, (v) => set({ garrison: v }))}
+      <button type="button" class="reset" disabled={isLocked || isStandard} onclick={() => set(standardRules)}><Icon name="restart_alt" /> {t('Standard wiederherstellen')}</button>
     </div>
 
     <footer>

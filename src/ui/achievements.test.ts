@@ -2,18 +2,41 @@ import { describe, expect, it } from 'vitest';
 import sql from '../../supabase/schema.sql?raw';
 import { friendStatus, parseFriendHash, type Friend, type GameRow } from '../net/account';
 import { ACHIEVEMENTS, gameFacts, progress, totals } from './achievements';
-import { SHOP_ITEMS } from './shop';
+import { checkedFlags } from './flags';
+import { QUESTS } from './quests';
+import { DOCTRINE_KEY, doctrineOpen, flagSlots, nextSlot, SHOP_ITEMS } from './shop';
 
 const game = (over: Partial<GameRow> = {}): GameRow => ({ map: 'Europe', difficulty: 'normal', won: false, multiplayer: false, seconds: 300, peak_share: 10, mode: 'main', conquered: 0, facts: [], ...over });
 
 describe('achievements and shop', () => {
   it('have the ids and coins of the database', () => {
     const inSql = [...sql.matchAll(/^\s*\('([\w-]+)', (\d+), /gm)].map((m) => `${m[1]} ${m[2]}`);
-    expect(inSql).toEqual(ACHIEVEMENTS.map((a) => `${a.id} ${a.coins}`));
+    expect(inSql.sort()).toEqual(ACHIEVEMENTS.map((a) => `${a.id} ${a.coins}`).sort());
   });
-  it('have the shop ids and prices of the database', () => {
-    const list = sql.slice(sql.indexOf('insert into public.shop_items'), sql.indexOf('on conflict (id) do update set price'));
-    expect([...list.matchAll(/\('(\w+)', (\d+)\)/g)].map((m) => `${m[1]} ${m[2]}`)).toEqual(SHOP_ITEMS.map((i) => `${i.id} ${i.price}`));
+  it('have the shop ids, kinds and prices of the database', () => {
+    const list = sql.slice(sql.indexOf('insert into public.shop_items'), sql.indexOf('on conflict (id) do update set kind'));
+    expect([...list.matchAll(/\('([\w-]+)', '(\w+)', (\d+)\)/g)].map((m) => `${m[1]} ${m[2]} ${m[3]}`)).toEqual(SHOP_ITEMS.map((i) => `${i.id} ${i.kind} ${i.price}`));
+  });
+  it('have the quests of the database', () => {
+    const list = sql.slice(sql.indexOf('insert into public.quests'), sql.indexOf('on conflict (id) do update set period'));
+    expect([...list.matchAll(/\('([\w-]+)', '(day|week)'/g)].map((m) => m[1]).sort()).toEqual(Object.keys(QUESTS).sort());
+  });
+  it('unlock doctrines and flag slots', () => {
+    const own = { items: ['flag-slot-4'], achievements: [] as string[] };
+    expect(doctrineOpen('industry', own)).toBe(true);
+    expect(doctrineOpen('airpower', own)).toBe(false);
+    expect(doctrineOpen('airpower', { ...own, achievements: [DOCTRINE_KEY.airpower] })).toBe(true);
+    expect(doctrineOpen('airpower', { ...own, items: ['doctrine-airpower'] })).toBe(true);
+    expect(doctrineOpen('airpower', { ...own, all: true })).toBe(true);
+    expect([flagSlots({ items: [], achievements: [] }), flagSlots(own), nextSlot(own)?.id]).toEqual([3, 4, 'flag-slot-5']);
+    for (const key of Object.values(DOCTRINE_KEY)) expect(ACHIEVEMENTS.map((a) => a.id)).toContain(key);
+  });
+  it('keep only sound flags, and no more than the shop sells', () => {
+    const flag = { layout: 'triH', colors: ['#111111', '#222222', '#333333'], emblem: 'none', emblemColor: '#444444', preset: 'n-DE' };
+    expect(checkedFlags(Array(12).fill(flag))).toHaveLength(8);
+    expect(checkedFlags([flag])[0]).not.toHaveProperty('preset');
+    expect(checkedFlags([{ layout: '<svg>', colors: 'x' }])[0].layout).not.toBe('<svg>');
+    expect(checkedFlags('x')).toEqual([]);
   });
   it('adds up finished games', () => {
     const t = totals([game({ won: true, difficulty: 'hard', conquered: 2, facts: ['historic'] }), game({ won: true, facts: ['historic'] }), game({ map: 'World', multiplayer: true, conquered: 1, facts: ['mirv'] })]);

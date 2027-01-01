@@ -7,6 +7,7 @@
   import { GridProjection } from '../../core/maps/projection';
   import { generatePlanet } from '../../core/maps/planets';
   import { hash } from '../../core/maps/synth';
+  import { t, tn } from '../../i18n';
   import { silhouette } from '../../osm/countries';
   import { paintGround, themeOf } from '../../render/themes';
   import { optionsFor, playersFor, ui } from '../store.svelte';
@@ -87,10 +88,10 @@
     {/await}
     {/if}
   </div>
-  <strong>{pack.name}</strong>
+  <strong>{tn(pack.name)}</strong>
   {#if pack.year !== undefined}<small>{formatYear(pack.year)}</small>{/if}
-  {#if ui.game === 'main'}<small>{opts.nations} Nationen{opts.tribes ? ` · ${opts.tribes} Stämme` : ''}</small>{/if}
-  <small><Icon name="groups" /> {playersFor(pack)} Spieler empfohlen</small>
+  {#if ui.game === 'main'}<small>{opts.nations === 1 ? t('1 Nation') : t('{n} Nationen', { n: opts.nations })}{opts.tribes ? ` · ${opts.tribes === 1 ? t('1 Stamm') : t('{n} Stämme', { n: opts.tribes })}` : ''}</small>{/if}
+  <small><Icon name="groups" /> {t('{players} Spieler empfohlen', { players: playersFor(pack) })}</small>
 </button>
 
 <style>

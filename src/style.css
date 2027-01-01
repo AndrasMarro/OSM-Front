@@ -56,6 +56,37 @@ body.board {
   --land: #efe0bd;
   color: var(--text);
 }
+/*
+ * Colour vision modes (render/vision.ts): good and bad part in lightness as well as hue, on both tables. Vermilion
+ * against green says nothing to red-blind eyes: there it is light blue against orange.
+ */
+:root:is([data-vision='protan'], [data-vision='deutan']),
+:root:is([data-vision='protan'], [data-vision='deutan']) body.board {
+  --attack: #f28c00;
+  --bad: #f28c00;
+  --bad-text: #ffa62b;
+  --ok: #cfe8ff;
+  --gold: #ffe566;
+  --team-1: #e68a00;
+  --team-2: #5b93f0;
+  --team-3: #fff3a8;
+  --team-4: #d3ddff;
+}
+:root[data-vision='tritan'],
+:root[data-vision='tritan'] body.board {
+  --attack: #ff6478;
+  --bad: #ff6478;
+  --bad-text: #ff8594;
+  --ok: #c4fff4;
+  --gold: #ffdcc2;
+  --team-1: #ff6478;
+  --team-2: #2fb4ac;
+  --team-3: #f4f4f4;
+  --team-4: #b79bff;
+}
+#game-menu select {
+  width: 100%;
+}
 /* Each game on its own ground, on its title tile and on the band of its setup: the plotting table and the wooden board. */
 .games .main,
 .band.main {
@@ -314,6 +345,12 @@ h4 {
   box-sizing: border-box;
   border-color: var(--paper);
 }
+@media (min-width: 1151px) {
+  /* Between the lists on both sides, which keep their width. */
+  #guide {
+    width: min(520px, max(340px, calc(100vw / var(--ui, 1.22) - 680px)));
+  }
+}
 #guide[hidden],
 #troops[hidden] {
   display: none;
@@ -327,12 +364,12 @@ h4 {
   font: 700 1.25em/1.1 var(--font-display);
 }
 #guide p {
-  grid-column: 1;
+  grid-column: 1 / 3;
   margin: 0;
 }
 #guide button {
   grid-column: 2;
-  grid-row: 1 / 4;
+  grid-row: 1 / 3;
 }
 #guide.finished button {
   border-color: var(--paper);

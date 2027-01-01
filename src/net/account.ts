@@ -2,10 +2,11 @@ import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type { Difficulty } from '../core/game';
 import type { MapPackDefinition } from '../core/maps/types';
 import type { NationProfile } from '../core/nation';
+import { t } from '../i18n';
 
 /**
  * The player's account: Google sign-in through Supabase, and what is kept with it - nation, settings,
- * own maps, finished games, coins, achievements, shop, friends. Everything here is optional: without the build variables
+ * own maps, finished games, gold, achievements, quests, shop, friends. Everything here is optional: without the build variables
  * VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY, or signed out, the game works as before from localStorage.
  * The tables and their access rules are in supabase/schema.sql.
  */
@@ -23,6 +24,8 @@ export interface Profile {
   coins?: number;
   /** Id of the shop picture worn; null: the Google picture. */
   avatar?: string | null;
+  /** The self-made flags, unchecked. Missing while the database has no quests yet (see `hasQuests`). */
+  flags?: unknown;
 }
 export interface Settings {
   difficulty?: Difficulty;
@@ -54,6 +57,25 @@ export interface Reward {
   bonus: number;
   total: number;
   achievements: string[];
+  quests?: string[];
+}
+export interface QuestState {
+  id: string;
+  period: 'day' | 'week';
+  goal: number;
+  reward: number;
+  progress: number;
+  /** When new ones come. */
+  ends: string;
+}
+/** The running quests and the reward of the week: `games` of `needed` played, then `gold` or one of the `items`. */
+export interface Quests {
+  quests: QuestState[];
+  games: number;
+  needed: number;
+  gold: number;
+  items: string[];
+  choice: string | null;
 }
 export interface Invite {
   from: string;
@@ -104,6 +126,8 @@ let profile: Profile | null = null;
 export const currentProfile = () => profile;
 /** True if the signed-in player's database knows coins, achievements, shop and invitations. */
 export const upgraded = () => profile?.coins !== undefined;
+/** True if it also knows quests, colours, doctrines and flag slots. */
+export const hasQuests = () => profile?.flags !== undefined;
 
 let sessionKnown = () => {};
 /** Resolves once it is known whether somebody is signed in. */
@@ -175,7 +199,7 @@ export async function signOut(): Promise<void> {
 /** Writes part of the profile. Calls in quick succession are merged into one write. */
 let pending: Partial<Profile> = {};
 let flushTimer = 0;
-export function saveProfile(patch: Partial<Pick<Profile, 'nation' | 'settings' | 'display_name' | 'room'>>): void {
+export function saveProfile(patch: Partial<Pick<Profile, 'nation' | 'settings' | 'display_name' | 'room' | 'flags'>>): void {
   if (!client || !profile) return;
   Object.assign(profile, patch);
   pending = { ...pending, ...patch };
@@ -314,7 +338,7 @@ export async function recordGame(game: GameRecord): Promise<Reward | null> {
   return reward('finish_game', Object.fromEntries(Object.entries(game).map(([k, v]) => [`p_${k}`, v])));
 }
 
-/** Awards what past games and friendships have earned without a new game. */
+/** Awards what past games and friendships have earned without a new game: achievements and quests. */
 export const claimAchievements = (): Promise<Reward | null> => (upgraded() ? reward('claim_achievements') : Promise.resolve(null));
 
 async function reward(fn: string, args?: Record<string, unknown>): Promise<Reward | null> {
@@ -352,18 +376,36 @@ export async function purchases(): Promise<string[]> {
   return data.map((row) => row.item as string);
 }
 
-const SHOP_ERRORS: Record<string, string> = {
-  not_signed_in: 'Bitte zuerst anmelden.',
-  unknown_item: 'Dieses Bild gibt es nicht.',
-  owned: 'Das Bild gehört dir schon.',
-  too_poor: 'Dafür reichen deine Münzen nicht.',
-  not_owned: 'Dieses Bild gehört dir noch nicht.',
-};
-const shopError = (message: string) => SHOP_ERRORS[message] ?? 'Das hat nicht geklappt. Versuch es gleich noch einmal.';
+export async function myQuests(): Promise<Quests | null> {
+  if (!client || !hasQuests()) return null;
+  const { data, error } = await client.rpc('my_quests');
+  if (error) throw error;
+  return data as Quests;
+}
 
-/** Buys a picture. Returns what went wrong, or null. */
+/** Takes the reward of the week: 'gold' or a shop item. Returns what went wrong, or null. */
+export async function chooseWeekly(choice: string): Promise<string | null> {
+  if (!client || !profile) return shopError('not_signed_in');
+  const { data, error } = await client.rpc('choose_weekly', { p_choice: choice });
+  if (error) return shopError(error.message);
+  setCoins(data as number);
+  return null;
+}
+
+const SHOP_ERRORS: Record<string, () => string> = {
+  not_signed_in: () => t('Bitte zuerst anmelden.'),
+  unknown_item: () => t('Das gibt es im Shop nicht.'),
+  owned: () => t('Das gehört dir schon.'),
+  too_poor: () => t('Dafür reicht dein Gold nicht.'),
+  not_owned: () => t('Das gehört dir noch nicht.'),
+  chosen: () => t('Die Belohnung dieser Woche hast du schon.'),
+  too_few_games: () => t('Dafür fehlen dir diese Woche noch Spiele.'),
+};
+const shopError = (message: string) => SHOP_ERRORS[message]?.() ?? t('Das hat nicht geklappt. Versuch es gleich noch einmal.');
+
+/** Buys something from the shop. Returns what went wrong, or null. */
 export async function buyItem(item: string): Promise<string | null> {
-  if (!client || !profile) return SHOP_ERRORS.not_signed_in;
+  if (!client || !profile) return shopError('not_signed_in');
   const { data, error } = await client.rpc('buy_item', { p_item: item });
   if (error) return shopError(error.message);
   setCoins(data as number);
@@ -372,7 +414,7 @@ export async function buyItem(item: string): Promise<string | null> {
 
 /** Wears a picture (null: the Google one). Returns what went wrong, or null. */
 export async function wearAvatar(item: string | null): Promise<string | null> {
-  if (!client || !profile) return SHOP_ERRORS.not_signed_in;
+  if (!client || !profile) return shopError('not_signed_in');
   const { error } = await client.rpc('wear_avatar', { p_item: item });
   if (error) return shopError(error.message);
   profile = { ...profile, avatar: item };
@@ -425,25 +467,29 @@ export const isOnline = (f: Friend, now = Date.now()): boolean => !!f.profile.se
 /** "Online", "Im Raum abc" or when the friend was last here. */
 export function friendStatus(f: Friend, now = Date.now()): string {
   const room = friendRoom(f, now);
-  if (room) return `Im Raum ${room}`;
+  if (room) return t('Im Raum {room}', { room });
   if (isOnline(f, now)) return 'Online';
   if (!f.profile.seen_at) return 'Offline';
   const min = Math.max(1, Math.floor((now - Date.parse(f.profile.seen_at)) / 60_000));
-  return `Zuletzt vor ${min < 60 ? `${min} Min.` : min < 1440 ? `${Math.floor(min / 60)} Std.` : min < 2880 ? '1 Tag' : `${Math.floor(min / 1440)} Tagen`}`;
+  if (min < 60) return t('Zuletzt vor {n} Min.', { n: min });
+  if (min < 1440) return t('Zuletzt vor {n} Std.', { n: Math.floor(min / 60) });
+  return min < 2880 ? t('Zuletzt vor 1 Tag') : t('Zuletzt vor {n} Tagen', { n: Math.floor(min / 1440) });
 }
 
 /** Sends a friend request to the player with this code. Returns what to tell the player. */
 export async function addFriend(code: string): Promise<string> {
-  if (!client || !profile) return 'Bitte zuerst anmelden.';
+  if (!client || !profile) return t('Bitte zuerst anmelden.');
   const clean = code.trim().toUpperCase();
-  if (clean === profile.friend_code) return 'Das ist dein eigener Code.';
+  if (clean === profile.friend_code) return t('Das ist dein eigener Code.');
   const { data } = await client.from('profiles').select('id,display_name').eq('friend_code', clean).maybeSingle();
-  if (!data) return `Niemand hat den Code ${clean}.`;
+  if (!data) return t('Niemand hat den Code {code}.', { code: clean });
   // If they already asked me, adding them back accepts.
   const back = await client.from('friends').update({ accepted: true }).eq('requester', data.id).eq('addressee', profile.id).select();
-  if (back.data?.length) return `Du und ${data.display_name} seid jetzt befreundet.`;
+  const name = String(data.display_name);
+  if (back.data?.length) return t('Du und {name} seid jetzt befreundet.', { name });
   const { error } = await client.from('friends').insert({ requester: profile.id, addressee: data.id });
-  return error ? (error.code === '23505' ? `Anfrage an ${data.display_name} läuft schon.` : 'Anfrage fehlgeschlagen.') : `Anfrage an ${data.display_name} gesendet.`;
+  if (error) return error.code === '23505' ? t('Anfrage an {name} läuft schon.', { name }) : t('Anfrage fehlgeschlagen.');
+  return t('Anfrage an {name} gesendet.', { name });
 }
 
 export async function acceptFriend(id: string): Promise<void> {

@@ -2,6 +2,32 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.16.0] – 2027-01-01 · Gold, Aufgaben, Englisch und Farbsehen
+
+- **Farbsehen:** Für Protanopie, Deuteranopie und Tritanopie gibt es eigene Farben. Nachbarn, freies Land, Fronten und
+  Großregionen lassen sich damit gut unterscheiden, Muster und Zeichen helfen zusätzlich. Umstellen kannst du es unter
+  Einstellungen und mitten im Spiel.
+- **Englisch als zweite Sprache:** Menüs, Spiel, Tutorials, Karten, Länder und Patch Notes. Beim ersten Besuch entscheidet die
+  Sprache deines Browsers, danach deine Einstellung.
+- **Gold statt Münzen:** Die Währung heißt jetzt Gold und hat einen Goldbarren als Zeichen. Dein Guthaben bleibt.
+- **Aufgaben für Tag und Woche:** Jeden Tag und jede Woche warten neue Aufgaben, die Gold bringen.
+- **Belohnung der Woche:** Nach fünf Spielen suchst du dir einmal pro Woche etwas aus: Gold oder einen Artikel aus dem Shop.
+- **Shop mit vier Regalen:** Neben Profilbildern gibt es jetzt Farben, Doktrinen und Flaggenplätze. Shop, Erfolge und Aufgaben
+  haben je ein eigenes Fenster auf der Startseite statt im Konto.
+- **Doktrinen freischalten:** Luftmacht, Raketenprogramm und Handelsmacht bekommst du über einen Erfolg oder im Shop. Vier
+  Doktrinen sind von Anfang an frei. Wer eine gesperrte schon trägt, behält sie, bis er wechselt.
+- **Drei Plätze für eigene Flaggen:** Selbst gebaute Flaggen werden gespeichert und lassen sich jederzeit wieder wählen. Weitere
+  Plätze gibt es für Gold.
+- **Erfolge nach Spiel getrennt:** Feldzug, Provinzen und beide Spiele haben je einen Reiter, dazu kommen fünf neue Erfolge.
+- **Startseite:** Neue 3D-Grafik unter dem Titel, und dein Konto mit dem Gold steht oben rechts.
+- **Mehrspieler im eigenen Fenster:** Du öffnest es mit einem Klick oder mit `R`. Bist du in einem Raum, bleibt er sichtbar.
+- **Profilbilder:** Der dunkle Rand ist weg, und der Totenkopf ist neu modelliert.
+- **Behoben:**
+  - Beim Wechsel zwischen Feldzug und Provinzen verrutschte die Karte mit deiner Nation. Jetzt bleibt alles stehen.
+  - Lange Namen wie „Heiliges Römisches Reich“ wurden abgeschnitten. Gespeicherte Namen werden repariert.
+  - Der Tutorial-Kasten verdeckte auf kleineren Bildschirmen die Rangliste.
+  - Leerte man das Namensfeld der Nation, stand sofort wieder ein Name darin.
+
 ## [1.15.2] – 2026-12-31 · Klare Meldung statt endlosem Laden
 
 - **Hilfe, wenn das Spiel nicht startet:** Stellt der Browser keine 3D-Grafik bereit, etwa nach einem Absturz des Grafiktreibers,

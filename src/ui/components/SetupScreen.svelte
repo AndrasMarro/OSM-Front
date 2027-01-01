@@ -1,6 +1,7 @@
 <script lang="ts">
   import { buildingRegistry } from '../../core/buildings';
   import type { Difficulty } from '../../core/game';
+  import { locale, t, tn } from '../../i18n';
   import { unitRegistry } from '../../core/units';
   import { buildingIconUrl, unitIconUrl } from '../../render/icons';
   import type { GameMode } from '../../core/game';
@@ -18,25 +19,25 @@
    */
   type Step = 'map' | 'opponents' | 'rules' | 'start';
   const STEPS: [Step, string, string][] = [
-    ['map', 'Karte', 'map'],
-    ['opponents', 'Gegner', 'swords'],
-    ['rules', 'Regeln', 'tune'],
-    ['start', 'Start', 'play_arrow'],
+    ['map', t('Karte'), 'map'],
+    ['opponents', t('Gegner'), 'swords'],
+    ['rules', t('Regeln'), 'tune'],
+    ['start', t('Start'), 'play_arrow'],
   ];
   let step = $state<Step>('map');
 
   const LEVELS: [Difficulty, string][] = [
-    ['easy', 'Leicht'],
-    ['normal', 'Normal'],
-    ['hard', 'Schwer'],
-    ['impossible', 'Unmöglich'],
+    ['easy', tn('Leicht')],
+    ['normal', tn('Normal')],
+    ['hard', tn('Schwer')],
+    ['impossible', tn('Unmöglich')],
   ];
   const GOLD = [0, 1000, 3000, 10000];
   const PERCENT = [50, 75, 100, 150, 200, 300];
   // What can be switched off: every building, and the weapons that end games.
   const SWITCHES = [
-    ...buildingRegistry.list().map((d) => ({ id: d.id, label: d.name, art: buildingIconUrl(d.id) })),
-    ...['Bomber', 'Paratrooper', 'Missile', 'Nuke', 'MIRV'].map((id) => ({ id, label: unitRegistry.get(id)!.name, art: unitIconUrl(id) })),
+    ...buildingRegistry.list().map((d) => ({ id: d.id, label: tn(d.name), art: buildingIconUrl(d.id) })),
+    ...['Bomber', 'Paratrooper', 'Missile', 'Nuke', 'MIRV'].map((id) => ({ id, label: tn(unitRegistry.get(id)!.name), art: unitIconUrl(id) })),
   ];
 
   const pack = $derived(ui.maps.find((p) => p.id === currentMapId()));
@@ -65,16 +66,16 @@
   const guest = $derived(ui.room !== null && !ui.lobby?.isHost);
   const toggle = (id: string) => setRule({ disabled: ui.rules.disabled.includes(id) ? ui.rules.disabled.filter((d) => d !== id) : [...ui.rules.disabled, id] });
   const index = $derived(STEPS.findIndex(([s]) => s === step));
-  const playLabel = $derived(ui.room === null ? 'Feldzug starten' : ui.lobby?.isHost ? 'Feldzug für alle starten' : 'Warte auf den Host');
+  const playLabel = $derived(ui.room === null ? t('Feldzug starten') : ui.lobby?.isHost ? t('Feldzug für alle starten') : t('Warte auf den Host'));
   const level = $derived(LEVELS.find(([l]) => l === currentDifficulty())![1]);
   const victory = $derived(ui.rules.victoryPct ?? 80);
-  const pct = (v: number) => `${v} %`;
+  const pct = (v: number) => t('{n} %', { n: v });
   const mode = $derived(ui.rules.mode ?? 'ffa');
   const MODES: { id: GameMode; label: string; icon: string; text: string }[] = [
-    { id: 'ffa', label: 'Jeder gegen jeden', icon: 'swords', text: 'Klassisch: Wer zuerst das Siegziel erreicht, gewinnt.' },
-    { id: 'teams', label: 'Teams', icon: 'diversity_3', text: 'Feste Bündnisse: Das Team mit dem größten Reich gewinnt.' },
-    { id: 'capitals', label: 'Hauptstadt', icon: 'crown', text: 'Fällt deine Hauptstadt, fällt dein Reich.' },
-    { id: 'timed', label: 'Zeitlimit', icon: 'timer', text: 'Nach Ablauf der Zeit gewinnt das größte Reich.' },
+    { id: 'ffa', label: t('Jeder gegen jeden'), icon: 'swords', text: t('Klassisch: Wer zuerst das Siegziel erreicht, gewinnt.') },
+    { id: 'teams', label: t('Teams'), icon: 'diversity_3', text: t('Feste Bündnisse: Das Team mit dem größten Reich gewinnt.') },
+    { id: 'capitals', label: t('Hauptstadt'), icon: 'crown', text: t('Fällt deine Hauptstadt, fällt dein Reich.') },
+    { id: 'timed', label: t('Zeitlimit'), icon: 'timer', text: t('Nach Ablauf der Zeit gewinnt das größte Reich.') },
   ];
 </script>
 
@@ -82,7 +83,7 @@
   <aside class="panel">
     <SetupHeader />
 
-    <nav class="steps" aria-label="Schritte">
+    <nav class="steps" aria-label={t('Schritte')}>
       {#each STEPS as [s, label, ic], i (s)}
         <button type="button" class:on={step === s} class:done={i < index} onclick={() => (step = s)} aria-current={step === s ? 'step' : undefined}>
           <Icon name={ic} />
@@ -91,14 +92,14 @@
       {/each}
     </nav>
 
-    {#if guest}<p class="note"><Icon name="info" /> Vom Host festgelegt: Karte, Schwierigkeit, Gegner und Regeln.</p>{/if}
+    {#if guest}<p class="note"><Icon name="info" /> {t('Vom Host festgelegt: Karte, Schwierigkeit, Gegner und Regeln.')}</p>{/if}
 
     <div class="content">
       {#if step === 'map'}
         <MapPicker />
       {:else if step === 'opponents'}
-        <h2>Schwierigkeit</h2>
-        <div class="levels" role="radiogroup" aria-label="Schwierigkeit">
+        <h2>{t('Schwierigkeit')}</h2>
+        <div class="levels" role="radiogroup" aria-label={t('Schwierigkeit')}>
           {#each LEVELS as [l, label] (l)}
             <button type="button" role="radio" class="level {l}" aria-checked={currentDifficulty() === l} disabled={isLocked} onclick={() => actions.setDifficulty(l)}>
               <DifficultyIcon level={l} />
@@ -107,21 +108,21 @@
           {/each}
         </div>
         {#if pack && opts && max}
-          <h2>Gegner auf {pack.name}</h2>
+          <h2>{t('Gegner auf {map}', { map: tn(pack.name) })}</h2>
           <label class="slider">
-            <span><Icon name="flag" /> KI-Nationen <output>{opts.nations}</output></span>
+            <span><Icon name="flag" /> {t('KI-Nationen')} <output>{opts.nations}</output></span>
             <input type="range" min="0" max={max.nations} value={opts.nations} disabled={isLocked} oninput={(e) => setOpt('nations', +e.currentTarget.value)} />
           </label>
           <label class="slider">
-            <span><Icon name="castle" /> Stämme <output>{opts.tribes}</output></span>
+            <span><Icon name="castle" /> {t('Stämme')} <output>{opts.tribes}</output></span>
             <input type="range" min="0" max={max.tribes} value={opts.tribes} disabled={isLocked} oninput={(e) => setOpt('tribes', +e.currentTarget.value)} />
           </label>
-          <p class="muted"><Icon name="groups" /> Empfohlen für {playersFor(pack)} Spieler.</p>
-          <button type="button" class="reset" disabled={isLocked || !ui.options[pack.id]} onclick={resetOpts}><Icon name="restart_alt" /> Standard wiederherstellen</button>
+          <p class="muted"><Icon name="groups" /> {t('Empfohlen für {players} Spieler.', { players: playersFor(pack) })}</p>
+          <button type="button" class="reset" disabled={isLocked || !ui.options[pack.id]} onclick={resetOpts}><Icon name="restart_alt" /> {t('Standard wiederherstellen')}</button>
         {/if}
       {:else if step === 'rules'}
-        <h2><Icon name="stadia_controller" /> Spielmodus</h2>
-        <div class="modes" role="radiogroup" aria-label="Spielmodus">
+        <h2><Icon name="stadia_controller" /> {t('Spielmodus')}</h2>
+        <div class="modes" role="radiogroup" aria-label={t('Spielmodus')}>
           {#each MODES as m (m.id)}
             <button type="button" role="radio" class="mode" aria-checked={mode === m.id} disabled={isLocked} onclick={() => setRule({ mode: m.id })}>
               <Icon name={m.icon} size="1.6em" />
@@ -131,68 +132,68 @@
           {/each}
         </div>
         {#if mode === 'teams'}
-          <div class="segmented" role="group" aria-label="Anzahl der Teams">
+          <div class="segmented" role="group" aria-label={t('Anzahl der Teams')}>
             {#each [2, 3, 4] as v (v)}
-              <button type="button" aria-pressed={ui.rules.teams === v} disabled={isLocked} onclick={() => setRule({ teams: v })}>{v} Teams</button>
+              <button type="button" aria-pressed={ui.rules.teams === v} disabled={isLocked} onclick={() => setRule({ teams: v })}>{t('{n} Teams', { n: v })}</button>
             {/each}
           </div>
         {:else if mode === 'timed'}
-          <div class="segmented" role="group" aria-label="Spieldauer">
+          <div class="segmented" role="group" aria-label={t('Spieldauer')}>
             {#each [10, 20, 30, 45] as v (v)}
-              <button type="button" aria-pressed={ui.rules.minutes === v} disabled={isLocked} onclick={() => setRule({ minutes: v })}>{v} min</button>
+              <button type="button" aria-pressed={ui.rules.minutes === v} disabled={isLocked} onclick={() => setRule({ minutes: v })}>{t('{n} min', { n: v })}</button>
             {/each}
           </div>
         {/if}
-        <h2><Icon name="target" /> Siegziel</h2>
-        <div class="segmented" role="group" aria-label="Siegziel">
+        <h2><Icon name="target" /> {t('Siegziel')}</h2>
+        <div class="segmented" role="group" aria-label={t('Siegziel')}>
           {#each [50, 60, 70, 80, 90, 100] as v (v)}
-            <button type="button" aria-pressed={victory === v} disabled={isLocked} onclick={() => setRule({ victoryPct: v })}>{v} %</button>
+            <button type="button" aria-pressed={victory === v} disabled={isLocked} onclick={() => setRule({ victoryPct: v })}>{pct(v)}</button>
           {/each}
         </div>
-        <p class="muted">Anteil der Landfläche, ab dem das Spiel entschieden ist.</p>
-        <h2><Icon name="paid" /> Startgold für jede Nation</h2>
+        <p class="muted">{t('Anteil der Landfläche, ab dem das Spiel entschieden ist.')}</p>
+        <h2><Icon name="paid" /> {t('Startgold für jede Nation')}</h2>
         <div class="segmented">
           {#each GOLD as v (v)}
-            <button type="button" aria-pressed={ui.rules.startGold === v} disabled={isLocked} onclick={() => setRule({ startGold: v })}>{v === 0 ? 'Normal' : `+${v.toLocaleString('de-DE')}`}</button>
+            <button type="button" aria-pressed={ui.rules.startGold === v} disabled={isLocked} onclick={() => setRule({ startGold: v })}>{v === 0 ? t('Normal') : `+${v.toLocaleString(locale)}`}</button>
           {/each}
         </div>
-        <h2><Icon name="trending_up" /> Einkommen</h2>
+        <h2><Icon name="trending_up" /> {t('Einkommen')}</h2>
         <div class="segmented">
           {#each PERCENT as v (v)}
             <button type="button" aria-pressed={ui.rules.incomePct === v} disabled={isLocked} onclick={() => setRule({ incomePct: v })}>{pct(v)}</button>
           {/each}
         </div>
-        <h2><Icon name="groups" /> Bevölkerungswachstum</h2>
+        <h2><Icon name="groups" /> {t('Bevölkerungswachstum')}</h2>
         <div class="segmented">
           {#each PERCENT as v (v)}
             <button type="button" aria-pressed={ui.rules.growthPct === v} disabled={isLocked} onclick={() => setRule({ growthPct: v })}>{pct(v)}</button>
           {/each}
         </div>
-        <h2><Icon name="block" /> Gebäude und Waffen</h2>
+        <h2><Icon name="block" /> {t('Gebäude und Waffen')}</h2>
         <div class="toggles">
           {#each SWITCHES as s (s.id)}
             <Toggle on={!ui.rules.disabled.includes(s.id)} art={s.art} label={s.label} disabled={isLocked} ontoggle={() => toggle(s.id)} />
           {/each}
         </div>
-        <button type="button" class="reset" disabled={isLocked || !custom} onclick={() => setRule(defaultRules())}><Icon name="restart_alt" /> Standard wiederherstellen</button>
+        <button type="button" class="reset" disabled={isLocked || !custom} onclick={() => setRule(defaultRules())}><Icon name="restart_alt" /> {t('Standard wiederherstellen')}</button>
       {:else}
-        <h2>Bereit?</h2>
-        {#if custom}<p class="custom"><Icon name="tune" /> Eigene Regeln aktiv</p>{/if}
+        <h2>{t('Bereit?')}</h2>
+        {#if custom}<p class="custom"><Icon name="tune" /> {t('Eigene Regeln aktiv')}</p>{/if}
         <dl class="summary">
-          <dt><Icon name="map" /> Karte</dt>
-          <dd>{pack?.name ?? '–'}</dd>
-          <dt><Icon name="military_tech" /> Schwierigkeit</dt>
+          <dt><Icon name="map" /> {t('Karte')}</dt>
+          <dd>{pack ? tn(pack.name) : '–'}</dd>
+          <dt><Icon name="military_tech" /> {t('Schwierigkeit')}</dt>
           <dd>{level}</dd>
-          <dt><Icon name="swords" /> Gegner</dt>
-          <dd>{opts?.nations ?? 0} Nationen, {opts?.tribes ?? 0} Stämme</dd>
-          <dt><Icon name="stadia_controller" /> Modus</dt>
-          <dd>{MODES.find((m) => m.id === mode)?.label}{mode === 'teams' ? ` (${ui.rules.teams})` : mode === 'timed' ? ` (${ui.rules.minutes} min)` : ''} · Ziel {victory} %</dd>
-          <dt><Icon name="paid" /> Startgold</dt>
-          <dd>{ui.rules.startGold ? `+${ui.rules.startGold.toLocaleString('de-DE')}` : 'normal'}</dd>
-          <dt><Icon name="trending_up" /> Einkommen · Wachstum</dt>
+          <dt><Icon name="swords" /> {t('Gegner')}</dt>
+          <dd>{(opts?.nations ?? 0) === 1 ? t('1 Nation') : t('{n} Nationen', { n: (opts?.nations ?? 0) })}, {(opts?.tribes ?? 0) === 1 ? t('1 Stamm') : t('{n} Stämme', { n: (opts?.tribes ?? 0) })}</dd>
+          <dt><Icon name="stadia_controller" /> {t('Modus')}</dt>
+          <dd>{MODES.find((m) => m.id === mode)?.label}{mode === 'teams' ? ` (${ui.rules.teams})` : mode === 'timed' ? ` (${ui.rules.minutes} min)` : ''} · {t('Ziel {n} %', { n: victory })}</dd>
+          <dt><Icon name="paid" /> {t('Startgold')}</dt>
+          <dd>{ui.rules.startGold ? `+${ui.rules.startGold.toLocaleString(locale)}` : t('normal')}</dd>
+          <dt><Icon name="trending_up" /> {t('Einkommen · Wachstum')}</dt>
           <dd>{pct(ui.rules.incomePct)} · {pct(ui.rules.growthPct)}</dd>
-          <dt><Icon name="block" /> Ausgeschaltet</dt>
-          <dd>{ui.rules.disabled.length ? ui.rules.disabled.map((id) => SWITCHES.find((s) => s.id === id)?.label ?? id).join(', ') : 'nichts'}</dd>
+          <dt><Icon name="block" /> {t('Ausgeschaltet')}</dt>
+          <dd>{ui.rules.disabled.length ? ui.rules.disabled.map((id) => SWITCHES.find((s) => s.id === id)?.label ?? id).join(', ') : t('nichts')}</dd>
         </dl>
       {/if}
     </div>
@@ -202,7 +203,7 @@
       {#if ui.status}<p class="status" role="status">{ui.status}</p>{/if}
       <div class="actions">
         {#if index < STEPS.length - 1}
-          <button type="button" onclick={() => (step = STEPS[index + 1][0])}>Weiter <Icon name="arrow_forward" /></button>
+          <button type="button" onclick={() => (step = STEPS[index + 1][0])}>{t('Weiter')} <Icon name="arrow_forward" /></button>
         {/if}
         <button type="button" class="primary start" disabled={isLocked || !pack} onclick={() => actions.play()}><Icon name="play_arrow" size="1.4em" /> {playLabel}</button>
       </div>

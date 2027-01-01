@@ -1,12 +1,13 @@
 <script lang="ts">
   import { packFromBBox } from '../../core/maps/custom';
   import type { BBox } from '../../core/maps/types';
+  import { t, tn } from '../../i18n';
   import { MAX_FILE_BYTES } from '../custom-maps';
   import { actions, locked, picker, ui } from '../store.svelte';
   import Icon from './Icon.svelte';
 
   const editable = $derived(ui.mapId.startsWith('custom-edit-') && ui.maps.some((p) => p.id === ui.mapId));
-  let name = $state('Meine Karte');
+  let name = $state(tn('Meine Karte'));
   let box = $state<BBox>([5, 45, 17, 55]);
   let width = $state(768);
   let tribes = $state(120);
@@ -25,42 +26,42 @@
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    if (file.size > MAX_FILE_BYTES) return void (ui.status = 'Die Datei ist zu groß für eine Karte.');
+    if (file.size > MAX_FILE_BYTES) return void (ui.status = t('Die Datei ist zu groß für eine Karte.'));
     try {
       actions.addMap(JSON.parse(await file.text()));
     } catch {
-      ui.status = 'Die Datei enthält kein gültiges JSON.';
+      ui.status = t('Die Datei enthält kein gültiges JSON.');
     }
   };
 </script>
 
 <div class="editor-row">
-  <button type="button" class="primary" disabled={locked()} onclick={() => (ui.editor = '')}><Icon name="brush" /> Karte erstellen</button>
-  {#if editable}<button type="button" disabled={locked()} onclick={() => (ui.editor = ui.mapId)}><Icon name="edit" /> Bearbeiten</button>{/if}
+  <button type="button" class="primary" disabled={locked()} onclick={() => (ui.editor = '')}><Icon name="brush" /> {t('Karte erstellen')}</button>
+  {#if editable}<button type="button" disabled={locked()} onclick={() => (ui.editor = ui.mapId)}><Icon name="edit" /> {t('Bearbeiten')}</button>{/if}
 </div>
 <details class="custom">
-  <summary><Icon name="add" /> Neue Karte anlegen oder importieren</summary>
+  <summary><Icon name="add" /> {t('Neue Karte anlegen oder importieren')}</summary>
   <form onsubmit={create}>
-    <label class="wide">Name <input bind:value={name} required maxlength="40" /></label>
+    <label class="wide">{t('Name')} <input bind:value={name} required maxlength="40" /></label>
     <fieldset>
-      <legend>Ausschnitt in Grad <button type="button" class="link" onclick={pick}>auf der Karte wählen</button></legend>
-      <label>West <input type="number" step="any" min="-180" max="180" bind:value={box[0]} required /></label>
-      <label>Süd <input type="number" step="any" min="-85" max="85" bind:value={box[1]} required /></label>
-      <label>Ost <input type="number" step="any" min="-180" max="180" bind:value={box[2]} required /></label>
-      <label>Nord <input type="number" step="any" min="-85" max="85" bind:value={box[3]} required /></label>
+      <legend>{t('Ausschnitt in Grad')} <button type="button" class="link" onclick={pick}>{t('auf der Karte wählen')}</button></legend>
+      <label>{t('West')} <input type="number" step="any" min="-180" max="180" bind:value={box[0]} required /></label>
+      <label>{t('Süd')} <input type="number" step="any" min="-85" max="85" bind:value={box[1]} required /></label>
+      <label>{t('Ost')} <input type="number" step="any" min="-180" max="180" bind:value={box[2]} required /></label>
+      <label>{t('Nord')} <input type="number" step="any" min="-85" max="85" bind:value={box[3]} required /></label>
     </fieldset>
-    <label>Auflösung
+    <label>{t('Auflösung')}
       <select bind:value={width}>
-        <option value={512}>512 Zellen breit</option>
-        <option value={768}>768 Zellen breit</option>
-        <option value={1024}>1024 Zellen breit</option>
+        <option value={512}>{t('{n} Zellen breit', { n: 512 })}</option>
+        <option value={768}>{t('{n} Zellen breit', { n: 768 })}</option>
+        <option value={1024}>{t('{n} Zellen breit', { n: 1024 })}</option>
       </select>
     </label>
-    <label>Zufällige Stämme <input type="number" min="0" max="300" bind:value={tribes} required /></label>
+    <label>{t('Zufällige Stämme')} <input type="number" min="0" max="300" bind:value={tribes} required /></label>
     <div class="buttons">
-      <button type="submit" class="primary">Karte anlegen</button>
-      <label class="file">JSON importieren <input type="file" accept="application/json,.json" onchange={importFile} /></label>
-      <button type="button" class="danger" onclick={() => actions.clearMaps()}>Eigene Karten löschen</button>
+      <button type="submit" class="primary">{t('Karte anlegen')}</button>
+      <label class="file">{t('JSON importieren')} <input type="file" accept="application/json,.json" onchange={importFile} /></label>
+      <button type="button" class="danger" onclick={() => actions.clearMaps()}>{t('Eigene Karten löschen')}</button>
     </div>
   </form>
 </details>

@@ -2,16 +2,17 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { TICKS_PER_SECOND } from '../../core/game';
   import type { Treaty } from '../../core/diplomacy';
+  import { t } from '../../i18n';
   import { actions, ui, type OfferView } from '../store.svelte';
   import FlagView from './FlagView.svelte';
   import Icon from './Icon.svelte';
 
   /** Offers from other factions: cards under the ranking at the right edge, never in the way of the map. */
-  const SHORT: Record<Treaty, string> = { NonAggressionPact: 'Nichtangriffspakt', Alliance: 'Bündnis', TradeAgreement: 'Handelsabkommen' };
+  const SHORT: Record<Treaty, string> = { NonAggressionPact: t('Nichtangriffspakt'), Alliance: t('Bündnis'), TradeAgreement: t('Handelsabkommen') };
   const TEXT: Record<Treaty, string> = {
-    NonAggressionPact: 'Keine Angriffe aufeinander, solange er gilt.',
-    Alliance: 'Gemeinsame Verteidigung; ein Bruch macht dich zum Verräter.',
-    TradeAgreement: 'Gold für beide Seiten, solange es gilt.',
+    NonAggressionPact: t('Keine Angriffe aufeinander, solange er gilt.'),
+    Alliance: t('Gemeinsame Verteidigung; ein Bruch macht dich zum Verräter.'),
+    TradeAgreement: t('Gold für beide Seiten, solange es gilt.'),
   };
   const declined = new SvelteSet<string>();
   let all = $state(false);
@@ -32,7 +33,7 @@
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
 {#if offers.length}
-  <section class="offers" aria-label="Diplomatische Angebote" aria-live="polite">
+  <section class="offers" aria-label={t('Diplomatische Angebote')} aria-live="polite">
     {#each visible as o (o.key)}
       <article class="offer">
         <header>
@@ -44,14 +45,14 @@
         </header>
         <p>{TEXT[o.treaty]}</p>
         <div class="acts">
-          <button type="button" class="yes" aria-label="{SHORT[o.treaty]} mit {o.name} annehmen" onclick={() => actions.acceptOffer(o)}><Icon name="check" /> Annehmen</button>
-          <button type="button" class="no" aria-label="{SHORT[o.treaty]} von {o.name} ablehnen" onclick={() => declined.add(o.key)}>Ablehnen</button>
+          <button type="button" class="yes" aria-label={t('{treaty} mit {name} annehmen', { treaty: SHORT[o.treaty], name: o.name })} onclick={() => actions.acceptOffer(o)}><Icon name="check" /> {t('Annehmen')}</button>
+          <button type="button" class="no" aria-label={t('{treaty} von {name} ablehnen', { treaty: SHORT[o.treaty], name: o.name })} onclick={() => declined.add(o.key)}>{t('Ablehnen')}</button>
         </div>
         <i class="time" style:--left="{Math.min(1, left(o) / 30)}"></i>
       </article>
     {/each}
     {#if offers.length > shown}
-      <button type="button" class="more" onclick={() => (all = !all)}>{all ? 'weniger zeigen' : `+${offers.length - shown} weitere`}</button>
+      <button type="button" class="more" onclick={() => (all = !all)}>{all ? t('weniger zeigen') : t('+{n} weitere', { n: offers.length - shown })}</button>
     {/if}
   </section>
 {/if}
