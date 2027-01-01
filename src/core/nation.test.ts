@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { build, buildingRegistry, canBuild, price } from './buildings';
 import { execute } from './commands';
 import { RALLY_RADIUS, type Game } from './game';
-import { DEFAULT_NATION, doctrineRegistry, sanitizeNation } from './nation';
+import { DEFAULT_NATION, doctrineRegistry, MAX_NAME, sanitizeNation } from './nation';
+import { healName, NATION_PRESETS } from './nation-presets';
 import { Terrain } from './terrain';
 import { at, run, world, buildPort } from './testkit';
 import { launch, unitCost, unitRegistry } from './units';
@@ -38,13 +39,24 @@ describe('nation profiles', () => {
       flag: { layout: 'spiral', colors: ['#000000', 'blue'], emblem: 'skull', emblemColor: '#12345' },
       doctrine: 'omnipotence',
     });
-    expect(n.name).toBe('Viel zu langer Name für eine Nation aus alten Ze');
-    expect(n.name.length).toBeLessThanOrEqual(48);
+    expect(n.name).toBe('Viel zu langer Name für eine Nation aus al');
+    expect(n.name.length).toBeLessThanOrEqual(42);
     expect(n.ruler).toBe(DEFAULT_NATION.ruler);
     expect(n.primary).toBe('#abcdef');
     expect(n.secondary).toBe(DEFAULT_NATION.secondary);
     expect(n.flag).toEqual({ ...DEFAULT_NATION.flag, colors: ['#000000', DEFAULT_NATION.flag.colors[1], DEFAULT_NATION.flag.colors[2]] });
     expect(n.doctrine).toBe(DEFAULT_NATION.doctrine);
+  });
+});
+
+describe('long names', () => {
+  it('fit every nation of the library', () => {
+    expect(Math.max(...NATION_PRESETS.map((p) => p.name.length))).toBeLessThanOrEqual(MAX_NAME);
+  });
+  it('get back what the old limit of 20 cut off', () => {
+    const flag = { ...DEFAULT_NATION.flag, preset: NATION_PRESETS.find((p) => p.name === 'Heiliges Römisches Reich')!.id };
+    expect(healName({ ...DEFAULT_NATION, flag, name: 'Heiliges Römisches R' }).name).toBe('Heiliges Römisches Reich');
+    expect(healName({ ...DEFAULT_NATION, flag, name: 'Mein Reich' }).name).toBe('Mein Reich');
   });
 });
 

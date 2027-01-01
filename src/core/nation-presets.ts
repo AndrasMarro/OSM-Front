@@ -355,3 +355,12 @@ export function applyPreset(p: NationPreset, current: NationProfile = DEFAULT_NA
     flag: { layout: 'triH', colors: [p.primary, p.secondary, p.primary], emblem: 'none', emblemColor: p.secondary, preset: p.id },
   };
 }
+
+/**
+ * Names were cut at 20 characters once, and profiles keep what they were saved with: "Heiliges Römisches R" gets the
+ * rest of its name back. Only for a name that is exactly the cut one of its own flag; anything typed stays.
+ */
+export function healName(n: NationProfile): NationProfile {
+  const full = NATION_PRESETS.find((p) => p.id === n.flag.preset)?.name;
+  return full && full.length > 20 && n.name === full.slice(0, 20).trim() ? { ...n, name: full } : n;
+}
