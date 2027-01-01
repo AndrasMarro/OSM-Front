@@ -57,8 +57,8 @@ function room() {
   const play = (n: number) => {
     for (let i = 0; i < n; i++) {
       host.turn(1);
-      ann.pump();
-      bob.pump();
+      ann.pump(Infinity);
+      bob.pump(Infinity);
     }
   };
   return { net, host, ann, bob, all, play };
@@ -71,8 +71,8 @@ describe('lockstep', () => {
     ann.issue({ type: 'spawn', cell: at(10, 10), nation: nation('Ann') });
     bob.issue({ type: 'spawn', cell: at(75, 10), nation: nation('Bob') });
     host.turn(0); // the world stands still while players pick their start
-    ann.pump();
-    bob.pump();
+    ann.pump(Infinity);
+    bob.pump(Infinity);
     for (const peer of all) {
       expect(peer.game.tick).toBe(0);
       expect([...peer.players]).toEqual([...host.players]);
@@ -201,7 +201,7 @@ describe('lockstep', () => {
     const { net, host, bob, play } = room();
     play(3);
     net.host.send('turn', { n: 7, steps: 1, cmds: [] }, 'bob');
-    bob.pump();
+    bob.pump(Infinity);
     expect(bob.desynced).toBe(false);
     expect(bob.game.tick).toBe(3);
     expect(bob.behind).toBe(1);
@@ -214,11 +214,11 @@ describe('lockstep', () => {
     const real = net.host.send;
     net.host.send = (type, data, to, meta) => (type === 'turn' && log.push(structuredClone(data)), real(type, data, to, meta));
     for (let i = 0; i < 20; i++) host.turn(1);
-    bob.pump();
+    bob.pump(Infinity);
     expect(bob.game.tick).toBe(20);
     for (const t of [...log]) real('turn', t, 'bob'); // the whole log again
     for (let i = 0; i < 5; i++) host.turn(1);
-    bob.pump();
+    bob.pump(Infinity);
     expect(bob.desynced).toBe(false);
     expect(bob.game.tick).toBe(25);
     expect(bob.game.hash()).toBe(host.game.hash());
@@ -233,7 +233,7 @@ describe('lockstep', () => {
     const late = new Lockstep(newGame(), net.bob, 'host'); // a reloaded page: same peer, no game yet
     for (const t of [...log].reverse()) net.host.send('turn', t, 'bob');
     for (const t of log.slice(0, 5)) net.host.send('turn', t, 'bob'); // and some twice
-    late.pump();
+    late.pump(Infinity);
     expect(late.desynced).toBe(false);
     expect(late.game.tick).toBe(30);
     expect(late.game.hash()).toBe(host.game.hash());
@@ -377,7 +377,7 @@ describe('game speed', () => {
     const play = (n: number) => {
       for (let i = 0; i < n; i++) {
         host.turn(1);
-        ann.pump();
+        ann.pump(Infinity);
       }
     };
     ann.issue({ type: 'spawn', cell: 20 * 60 + 5, nation: nation('Ann') });
