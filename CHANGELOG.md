@@ -2,6 +2,34 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.19.0] – 2027-01-02 · Musik, schwächere MIRV, Schiffe auf Streife
+
+- **Musik im Hintergrund:** Vier eigene Stücke, abwechselnd oder dein liebstes in Schleife: Aufbruch, Vormarsch, Hohe See und
+  Stille Front. Zwischen zwei Stücken ist kurz Ruhe.
+- **Ton-Einstellungen im Konto:** Lautstärke, Musik und Stück stellst du im Spielmenü oder in den Einstellungen ein. Mit Konto
+  gelten sie auf jedem Gerät.
+- **Weniger Lärm im Feldzug:** Im Kampf spielen nur noch wenige Klänge zugleich, und sie wiederholen sich seltener. Fremde Kriege
+  außerhalb des Bilds sind still. Angriff, Eroberung, Landung und Abwehr klingen jedes Mal etwas anders.
+- **MIRV deutlich schwächer:** Sie verbrennt rund 30 statt 70 % des Landes und kostet 35 statt 75 % der Truppen. SAM-Stellungen
+  schießen jetzt auch die einzelnen Sprengköpfe in ihrer Nähe ab, schnell hintereinander.
+- **Raketen und Flugzeuge in Bögen:** Sie fliegen in einer Kurve zum Ziel statt schnurgerade.
+- **Schiffe fahren flüssig:** Sie gleiten ohne Ruckeln um die Kurven und sind beim Hineinzoomen kleiner. Es sind mehr
+  Handelsschiffe unterwegs, auf verschiedenen Routen.
+- **Kriegsschiffe auf Patrouille:** Sie fahren ständig Streife und jagen Kriegsschiffe, Handelsschiffe und Truppentransporter. Land
+  greifen sie nicht mehr an.
+- **Große Länder sind zäher:** Je größer das angegriffene Reich im Vergleich zu deinem ist, desto mehr kostet jedes Feld, bis zu
+  60 %.
+- **Diplomatie auf einen Blick:** Mit `B` oder dem Handschlag oben bietest du Pakt, Bündnis und Handel an. Goldene Knöpfe nimmt die
+  Nation sofort an.
+- **Mehr los im Norden:** In Grönland, Nunavut, Alaska und Jakutien leben auf der Weltkarte jetzt eigene Nationen, und Stämme in
+  leeren Gegenden nehmen mehr Land ein.
+- **Kleinere Antarktis:** Auf der Weltkarte sind nur noch ihre Küsten übrig.
+- **Neues Profilbild der Hitler-Figur:** Sie trägt eine Schirmmütze ohne Abzeichen und ein schlichtes Eisernes Kreuz, keine
+  NS-Zeichen.
+- **Behoben:**
+  - In Chrome sahen die Farben der Karte auf manchen Bildschirmen anders aus als in Firefox.
+  - Das Spielmenü verschwand teilweise hinter dem Hinweis am unteren Rand.
+
 ## [1.18.0] – 2027-01-02 · Truppen ziehen, Belohnungen abholen, Willkommenstruhe
 
 - **Truppen ziehen (Provinzen):** Zieh Truppen mit der Maus oder dem Finger aus der Reserve auf deine Provinz, von dort weiter

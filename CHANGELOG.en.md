@@ -2,6 +2,34 @@
 
 All versions of OSM-Front. A tag `vX.Y.Z` publishes the matching section as a GitHub release.
 
+## [1.19.0] – 2027-01-02 · Music, a weaker MIRV, ships on patrol
+
+- **Background music:** Four pieces of our own, in turn or your favourite on repeat: Departure, Advance, High Seas and
+  Silent Front. Between two pieces there is a short silence.
+- **Sound settings in your account:** Set volume, music and piece in the game menu or in the settings. With an account they
+  apply on every device.
+- **Less noise in the Campaign:** In battle only a few sounds play at once, and they repeat less often. Other people's wars
+  off screen are silent. Attack, conquest, landing and interception sound a little different every time.
+- **Much weaker MIRV:** It burns about 30 instead of 70% of the land and costs 35 instead of 75% of the troops. SAM sites
+  now also shoot down the single warheads near them, in quick succession.
+- **Missiles and aircraft in arcs:** They fly to their target in a curve instead of dead straight.
+- **Ships sail smoothly:** They glide around bends without jerking and are smaller when you zoom in. More trade ships are
+  under way, on different routes.
+- **Warships on patrol:** They cruise all the time and hunt warships, trade ships and troop transports. They no longer
+  attack land.
+- **Large countries are tougher:** The larger the empire you attack is compared with yours, the more every cell costs, up to
+  60%.
+- **Diplomacy at a glance:** With `B` or the handshake at the top you offer pacts, alliances and trade. The nation accepts
+  golden buttons at once.
+- **More going on in the north:** On the world map, Greenland, Nunavut, Alaska and Yakutia now have nations of their own, and
+  tribes in empty regions take more land.
+- **Smaller Antarctica:** Only its coasts are left on the world map.
+- **New profile picture of the Hitler figure:** It wears a peaked cap without a badge and a plain Iron Cross, no Nazi
+  symbols.
+- **Fixed:**
+  - In Chrome the colours of the map looked different from Firefox on some screens.
+  - The game menu partly vanished behind the hint at the bottom.
+
 ## [1.18.0] – 2027-01-02 · Drag troops, collect rewards, welcome chest
 
 - **Drag troops (Provinces):** Drag troops with the mouse or a finger from the reserve onto your province, on from there, or

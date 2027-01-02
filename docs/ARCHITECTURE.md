@@ -166,7 +166,7 @@ jederzeit per Konfiguration hinzukommen können.
 | `City` | Versorgungszentrum: erhöht Max-Pop und Wachstum | – |
 | `Factory` | Generiert Gold/Einkommen; aufrüstbar für vernetzte Logistik-Boni entlang von OSM-Straßen/Schienen | – |
 | `Bunker` / `DefensePost` | Verlangsamt feindliches Zellen-Fluten im Radius drastisch | – |
-| `Port` | Muss an `WATER` grenzen; ermöglicht Marine und schickt von selbst Handelsschiffe | `Warship` (Küstenbombardierung, Seeherrschaft, Kapern), `TransportShip` (amphibische Landungen), `TradeShip` (automatisch, nicht käuflich) |
+| `Port` | Muss an `WATER` grenzen; ermöglicht Marine und schickt von selbst Handelsschiffe | `Warship` (Patrouille, Jagd auf Schiffe, Kapern), `TransportShip` (amphibische Landungen), `TradeShip` (automatisch, nicht käuflich) |
 | `Airfield` | Fliegerhorst; ermöglicht Luftwaffe | `Fighter` (Luftraumüberwachung/Abfangen), `Bomber` (taktische Schläge gegen Gebäude/Fabriken), `Paratrooper` (Luftlandungen hinter feindlichen Linien) |
 | `MissileSilo` | Rakete, Wasserstoffbombe, MIRV: verbrennen Land zu freiem Land und zerstören Gebäude; billiger als die SAM-Stellung | – |
 | `SAMSite` | Fängt feindliche Raketen und Bomber im Radius ab | – |
@@ -185,9 +185,9 @@ liest optionale Felder der Definition – ein neuer Typ ist ein `register({...})
 | `carriesTroops` | landet den gewählten Truppenanteil am Ziel an | `TransportShip`, `Paratrooper` (Reichweite 70) |
 | `blast` | Gebäudeschaden, Truppenverlust; `neutralize` macht das Land frei und verbrannt (`Game.scorched`, dunkel mit Asche, bis jemand es nimmt), `fallout` verstrahlt 60 s | `Bomber` (nur Schaden), `Missile` (Radius 3, 250), `Nuke` = Wasserstoffbombe (Radius 9, 1500, mit Fallout), `Warhead` (Radius 2) |
 | `interceptPct` | Anteil der normalen Abfangchance | `Nuke` 35 %, `MIRV` 25 % (Rakete und Sprengköpfe 100 %) |
-| `mirv` | zielt auf eine Fraktion; nach 60 % des Wegs (`MIRV_SPLIT`) trennt sie sich in 24 bis 160 Sprengköpfe (`mirvWarheads`: 1 je 50 Zellen), die binnen 4,5 s über das ganze Reich fallen; der Kraterradius (`mirvRadius`) ist so gewählt, dass die Salve rund 70 % des Landes verbrennt und verstrahlt und 75 % der Truppen tötet; jeder ist einzeln abfangbar (`child`-Einheiten sind nicht käuflich). Reichweite unbegrenzt | `MIRV`: 5000 + 2500 je bisher von irgendwem gestarteter (`MIRV_SURCHARGE`, `Game.mirvsLaunched`) |
-| `guns` | Patrouille: beschießt feindliche Schiffe und Küsten; kapert feindliche (Krieg oder Embargo) Handelsschiffe samt Ladung und ruht danach `captureCooldown` Ticks; jedes versenkte Kriegsschiff hebt die Stufe (bis `maxLevel`, je `hpPerLevel` Trefferpunkte mehr) | `Warship`: 10 s Ruhe, Stufe 4, +2 |
-| `trade` | fährt zum nächsten fremden Hafen (kein Krieg, kein Embargo), Gold an beide Enden, dann ist die Fahrt vorbei | `TradeShip` |
+| `mirv` | zielt auf eine Fraktion; nach 60 % des Wegs (`MIRV_SPLIT`) trennt sie sich in 12 bis 80 Sprengköpfe (`mirvWarheads`: 1 je 100 Zellen), die binnen 4,5 s über das ganze Reich fallen; der Kraterradius (`mirvRadius`) ist so gewählt, dass die Salve rund 30 % des Landes verbrennt und verstrahlt und 35 % der Truppen tötet (`MIRV_COVERAGE_PCT`, `MIRV_KILL_PCT`); jeder ist einzeln abfangbar, SAM-Stellungen schießen alle 0,4 s auf einen (`FLAK_COOLDOWN`, neben dem großen Werfer; `child`-Einheiten sind nicht käuflich). Reichweite unbegrenzt | `MIRV`: 5000 + 2500 je bisher von irgendwem gestarteter (`MIRV_SURCHARGE`, `Game.mirvsLaunched`) |
+| `guns` | Patrouille ohne Halt: beschießt feindliche Schiffe, nie Land; kapert feindliche (Krieg oder Embargo) Handelsschiffe samt Ladung und ruht danach `captureCooldown` Ticks; jedes versenkte Kriegsschiff hebt die Stufe (bis `maxLevel`, je `hpPerLevel` Trefferpunkte mehr) | `Warship`: 10 s Ruhe, Stufe 4, +2 |
+| `trade` | fährt zu einem der vier nächsten fremden Häfen (kein Krieg, kein Embargo) bis `reach` Zellen, Gold an beide Enden, dann ist die Fahrt vorbei; je Hafen höchstens 1 + Stufe zugleich auf See (`auto`) | `TradeShip`: 20 + 0,6 je Zelle, alle 12 s |
 | `arming` | Ticks nach dem Bau, bis es wirkt | `SAMSite`, `Port`: 150 (15 s) |
 | `magazine` | Schüsse je Ladung = Stufe; `reload` Ticks nach dem ersten Schuss einer vollen Ladung ist sie wieder voll | `MissileSilo`: 300 |
 | `supply` | versorgt eigene Gebäude im Radius (+2 je Stufe): Wirkung +`pct` %, Nachlade- und Abklingzeiten entsprechend kürzer; Linie auf der Karte | `Factory`: Radius 10, +25 % |
@@ -445,13 +445,13 @@ läuft alles wie bisher aus dem `localStorage`.
 | `src/osm/` | Terrain-Ableitung aus OSM-Kacheln und aus PNG-Masken; `countries.ts` (Ländermaske, Grenzlinien) |
 | `src/render/` | Territory-Canvas, Labels, `flag.ts` (Flaggen), `flag-library.ts` (Bilder der Flaggen-Bibliothek), `themes.ts` (Welten: Palette, Geländenamen, Boden), `basemap.ts` (Farben und Namen der Basiskarte), `overlay.ts` (Gebäude-Icons, Einheiten, Flugbahnen, Effekte, Fronten, Gefahrenzonen, Bau-Ghost), `modes.ts` (Spielbrett der Provinzen: Grenzen, Figuren, Namen), `pieces.ts` (eingefärbte Figuren), `preview.ts` (Brett in der Vorbereitung), `ties.ts` (Linien kleiner Inseln zu ihrer Provinz), `sizes.ts` (Größen je Zoom), `largest-piece.ts` (Ziel des Ranglisten-Klicks) |
 | `src/i18n/` | Deutsch ist die Quelle: `t('Text', { n })` schlägt in `en/*.ts` nach, `tn(name)` übersetzt Namen aus den Daten (`names.en.ts`, Orte aus `src/assets/places-en.json`). `setLang` lädt neu. `src/core/` kennt nur die deutschen Namen, damit Spieler verschiedener Sprachen denselben Stand haben |
-| `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, laufende Angriffe, Dialog, Karten-Editor), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (spielt `src/assets/sounds/`, gebaut mit `scripts/audio/render-sounds.py`), `history.ts` (Landanteil im Verlauf), `tutorial.ts` (Zustandsautomaten der Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
+| `src/ui/` | `App.svelte`, `store.svelte.ts` (Zustand und Aktionen zwischen UI und Spiel), `components/` (Startmenü, Kartenkachel, eigene Karten, Nation, Flaggen-Designer, Farbwähler, Lobby, Konto, Angebote, laufende Angriffe, Dialog, Karten-Editor), `radial.ts` (Kontextmenü), `cursors.ts`, `sound.ts` (spielt `src/assets/sounds/` und `src/assets/music/`, gebaut mit `scripts/audio/render-sounds.py` und `render-music.py`), `history.ts` (Landanteil im Verlauf), `tutorial.ts` (Zustandsautomaten der Tutorials), `custom-maps.ts` (Speicher und Export eigener Karten) |
 | `src/main.ts` | Karte, Start-Bildschirm, Lobby, HUD, Maus- und Tastensteuerung, Radialmenü, Tutorial-Führung, Alarme, Angebote, Spielschleife |
 | `.claude/commands/` | Projekt-Skills: `/verify` (Tests, Build, Browser, Doku, Commit) und `/add-content` (neue Gebäude/Einheiten/Karten) |
 
 Im Browser liegt unter `window.osmFront` ein Handle (`map`, `mapRegistry`, `session()`, `lobby()`) für Konsole und
 Browser-Tests. `session()` liefert u. a. `game`, `proj`, `pack`, `lockstep` und `me` (die eigene Fraktion);
-`mode()` und `ghost()` zeigen Bau-/Zielmodus und Vorschau, `sounds` listet die zuletzt ausgelösten Effekte,
+`mode()` und `ghost()` zeigen Bau-/Zielmodus und Vorschau, `sounds` listet die zuletzt ausgelösten Effekte, `music()` nennt das laufende Stück,
 `tutorial()` den Schritt des laufenden Tutorials, `cityMarks()` die Stadt-Marker im Bau-Ghost.
 
 ## Vorgehensweise
@@ -1022,6 +1022,25 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       gefallen), Kuba, Kartenränder der Welt, Ranglisten-Klick auf 5 Felder; je Spiel zwei Tabs mit gleichem Spielstand über Bau,
       MIRV, Verkauf, Ende und Neustart, 0 Konsolenfehler. Nicht geprüft: Klang mit dem Ohr, echte Handys, Raster-Ebene ohne WebGL2
       (dort ohne Frontlinien).
+
+### Version 1.19 – Musik, schwächere MIRV, Schiffe auf Streife (abgeschlossen)
+
+- [x] **Musik** (`sound.ts`): vier Stücke, mit Blender-Python selbst erzeugt (`render-music.py`, je 75 bis 81 s, rund 750 kB, erst beim Abspielen
+      geladen). Ein `<audio>`-Element hängt am Bus der Effekte; 8 bis 20 s Ruhe zwischen zwei Stücken, still im Hintergrund-Tab und bei 0 %.
+      `osm-front:music`, `osm-front:track`; mit Konto in `settings` (`volume`, `music`, `track`), auch für Gäste eines Raums.
+- [x] **Weniger Lärm:** höchstens drei Kampfgeräusche in 2,5 s (`crowded`), längere Abstände (`GAPS`), stärkere Abnutzung (`worn`, bis ein Viertel),
+      mehr Varianten. Fremdes außerhalb des Bilds ist still, im Bild halb so laut (`hearEvents`).
+- [x] **Tiefe:** Wer ein größeres Reich angreift, zahlt je Zelle 20 % mehr für jedes Mal, das es größer ist, höchstens 60 %
+      (`DEPTH_DEFENSE_PCT`). Die Angriffsvorschau rechnet das mit.
+- [x] **Schiffe und Flüge** (`overlay.ts`, `flightPoint`): Schiffe gleiten zwischen den Schritten auf gerundeten Wegen, Flüge beschreiben einen Bogen
+      (`BOW` = 18 % der Strecke). Die Simulation rechnet mit demselben Bogen, die Abwehr sieht also, was man sieht.
+- [x] **Diplomatie-Fenster** (`DiplomacyDialog.svelte`, Taste `B`): Pakt, Bündnis, Handel, Geschenk je Nation; golden ist, was sie sofort annimmt.
+- [x] **Weltkarte:** `WORLD` = [-180, -74, 180, 85], Gitter 1024 × 830; die Antarktis ist noch 11 % des Landes. Sechs Nationen im Norden (`NORTH`),
+      friedliche Stämme in leeren Gegenden bis dreimal so groß (`WIDE`). Brett der Welt neu: 51 Provinzen, 8 Großregionen.
+- [x] **Farben:** Auf Bildschirmen mit großem Farbraum deutete Chrome die Flächen als sRGB; `main.ts` setzt `drawingBufferColorSpace` auf `display-p3`.
+- [x] Geprüft: 712 Vitest-Tests; im Browser Musik, Wechsel, Stumm und Neuladen, Ton-Einstellungen auf einem zweiten Gerät gegen eine nachgestellte API,
+      Diplomatie, Weltkarte und Britisches Weltreich, 1280 und 375 px; Feldzug mit zwei Tabs über den echten Relay-Server, Provinzen mit zwei Tabs, je mit
+      gleichem Spielstand; Firefox und Chrome; 0 Konsolenfehler. Nicht geprüft: Klänge und Musik mit dem Ohr, echte Handys, ein echtes angemeldetes Konto.
 
 ### Version 1.18 – Ziehen, Abholen, Willkommenstruhe (abgeschlossen)
 

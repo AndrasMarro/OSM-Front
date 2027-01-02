@@ -91,7 +91,7 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
   Kantonen, Bundesländern und Staaten ziehen, mit Würfeln angreifen, Großregionen für Verstärkung halten. In Echtzeit oder klassisch Zug um Zug, als
   Herrscher gegen Kleopatra, Saladin, Maria Theresia und 17 weitere. Allein oder im Raum.
 - **Hausregeln:** Startgold, Einkommen, Bevölkerungswachstum; einzelne Gebäude und Waffen ausschalten.
-- **Drei Raketen:** billige Rakete, Wasserstoffbombe und MIRV mit 24 bis 160 Sprengköpfen über einer ganzen Nation –
+- **Drei Raketen:** billige Rakete, Wasserstoffbombe und MIRV mit 12 bis 80 Sprengköpfen über einer ganzen Nation –
   getroffenes Land brennt und muss neu erobert werden. Jede MIRV macht die nächste für alle teurer.
 - **Flaggen-Designer:** Grundmuster, Auflage und Emblem in Ebenen – oder eine der über 350 Vorlagen.
 - **Konto (optional):** Anmeldung mit Google; Nation, Einstellungen und eigene Karten auf jedem Gerät, Statistik,

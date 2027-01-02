@@ -11,6 +11,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 const ICONS: [RegExp, string][] = [
   // Single subjects that a broader row below would catch.
   [/Patch Notes/u, 'campaign'],
+  [/^Musik/u, 'music_note'],
+  [/^Ton-|^Weniger Lärm/u, 'volume_up'],
+  [/in Bögen/u, 'flight'],
+  [/^Große Länder/u, 'castle'],
+  [/^Neues Profilbild/u, 'palette'],
+  [/im Norden|Antarktis/u, 'public'],
   [/^(\d+ )?Erfolge/u, 'trophy'],
   [/^Farbsehen|^Profilbilder/u, 'palette'],
   [/^Englisch/u, 'public'],

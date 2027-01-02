@@ -24,18 +24,17 @@ Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach den Arbeiten an 1.
 - [ ] **KI hortet Gold**, sobald alle Bauziele erreicht sind.
 - [ ] **Balance durch echte Partien prüfen:** Truppen-Knie, Stadtwert 25 000, Abbau über der Obergrenze. Die KI
       baut eine Stadt je 900 Zellen (auf der Weltkarte über 100); eventuell seltener.
-- [ ] **Antarktis:** riesige Eisfläche mit Stämmen; prüfen, ob sie das Spiel bremst oder zu viel Kapazität bringt.
 - [ ] **Spielmodi durch echte Partien abstimmen:** Provinzen-Größe, Verstärkung, Regionsbonus, Hauptstadt-Verteidigung.
 - [ ] **Führungsmächte abstimmen:** Startstärke 4 und +60 % Wachstum sind nur ohne Mitspieler gemessen; auf Karten mit
       Kolonien (Spanien, Frankreich) fällt das kleine Mutterland trotzdem zurück.
-- [ ] **MIRV-Balance:** 5000 Gold + 2500 je Start, rund 70 % Land und 75 % Truppen. In echten Partien prüfen, ob der Aufpreis
-      reicht. Sehr schmale Länder verlieren weniger (4 Zellen breit: 54 %).
+- [ ] **MIRV-Balance:** 5000 Gold + 2500 je Start, rund 30 % Land und 35 % Truppen. In echten Partien prüfen, ob der Aufpreis
+      reicht.
 - [ ] **Welt (echte Größen):** Balance und Leistung in echten Partien prüfen (1200 × 584 Zellen).
 - [ ] **Provinzen, Ecken:** Großregionen in einer Ecke (Alaska, Sizilien, Westösterreich) gewinnen in KI-Spielen öfter als andere.
 - [ ] **Provinzen:** die KI nimmt dort Verträge an oder lehnt sie ab, schlägt aber selbst keine vor.
 - [ ] **KI ist schwächer geworden:** ihre zehn stärksten Nationen haben nach 10 Minuten rund ein Drittel weniger Truppen-Obergrenze
       (weniger Städte). Falls zu leicht: Wunschkurve für Städte in `ai.ts` anheben.
-- [ ] **Klänge anhören:** bisher nur nach Messwerten und Spektrogramm geprüft.
+- [ ] **Klänge und Musik anhören:** bisher nur nach Messwerten und Spektrogramm geprüft.
 - [ ] **Kleine Eroberungen:** ein Stamm mit 37 Feldern fiel mit einer Pause von 0,4 s (Ziel 0,3 s).
 - [ ] **Teams und Hauptstadt im Mehrspieler** mit echten Spielern testen (nur Provinzen mit zwei Tabs geprüft).
 - [ ] **Kriegsschiff-Routen mit mehreren Wegpunkten** und Befehle für mehrere Schiffe auf einmal (jetzt: ein
