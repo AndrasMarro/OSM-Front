@@ -61,6 +61,8 @@ export interface Building {
   interceptors: number;
   /** Tick from which the air defence can fire again. */
   readyAt: number;
+  /** Air defence: tick of the next shot at a warhead of a salvo. */
+  flakAt: number;
   /** The real city this building has merged with, if any. */
   city: RealCity | null;
   /** Tick from which it works at all (`def.arming`); before that its air defence is silent. */
@@ -207,6 +209,7 @@ export function build(g: Game, factionId: number, defId: string, cell: number): 
   const b: Building = { id: g.nextId++, def, owner: factionId, cell, hp: def.hp, linked: false, intercept: def.intercept, interceptors: def.intercept ? 1 : 0,
     // A battery that has to be set up first is not ready until then.
     readyAt: def.arming ? g.tick + def.arming : 0,
+    flakAt: 0,
     armedAt: def.arming ? g.tick + def.arming : 0,
     city: def.settles ? g.realCityNear(cell) : null,
     level: 1,

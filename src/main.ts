@@ -2106,7 +2106,7 @@ function renderHover(): void {
   const b = game.buildingAt.get(cell);
   let text = `${who}${tn(terrainNames()[game.terrain[cell]])}${b ? ` · ${b.city ? `${tn(b.city.name)} (${tn(CITY_TIERS[b.city.tier].label)})` : tn(b.def.name)} ${t('Stufe {level}', { level: b.level })}${b.armedAt > game.tick ? ` (${t('aktiv in {s} s', { s: Math.ceil((b.armedAt - game.tick) / TICKS_PER_SECOND) })})` : ''}${b.supplier >= 0 ? ` · ${t('versorgt')}` : ''}` : ''}${game.fallout[cell] > game.tick ? ` · ${t('verstrahlt')}` : ''}`;
   if (mine?.alive && land && f !== mine && (f.id === NEUTRAL ? mine.bordersNeutral : mine.neighbors.includes(f.id) && !hasTreaty(game, mine.id, f.id))) {
-    const cost = game.cost(cell, f.id, mine.troops);
+    const cost = game.cost(cell, f.id, mine.troops, mine.cells);
     const cells = Math.floor((mine.troops * Number(strength.value)) / 100 / cost);
     text += ` · ${t('etwa {cost} Mann je Feld, reicht für ~{cells} Felder', { cost: Math.round(cost).toLocaleString(locale), cells: cells.toLocaleString(locale) })}`;
   }

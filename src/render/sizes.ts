@@ -10,7 +10,7 @@ export const DOT_BELOW_CELL_PX = 1.6;
 export const badgeSize = (cellPx: number): number => (cellPx < DOT_BELOW_CELL_PX ? 0 : Math.min(34, 2 * Math.floor((4 * cellPx - 1) / 2)));
 
 /** Length of a ship or aircraft: full size close up, a small mark on a map seen as a whole. */
-export const craftSize = (cellPx: number): number => Math.max(16, Math.min(44, 12 + 8 * cellPx));
+export const craftSize = (cellPx: number): number => Math.max(11, Math.min(30, 8 + 3.5 * cellPx));
 
 /** Length of a MIRV carrier. */
 export const carrierSize = (cellPx: number): number => Math.max(14, Math.min(30, cellPx * 5));

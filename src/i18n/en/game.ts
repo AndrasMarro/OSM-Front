@@ -511,9 +511,6 @@ export const GAME: Record<string, string> = {
   'Bauzeit': 'Build time',
   'Häfen und SAM-Stellungen arbeiten erst 15 s nach dem Bau.': 'Ports and SAM sites only start working 15 s after being built.',
   'Rechtsklick auf ein eigenes Gebäude oder Kriegsschiff → Verkaufen: Du bekommst die Hälfte des Wertes zurück.': 'Right-click your own building or warship → Sell: you get half its value back.',
-  'Trifft das ganze Land einer Nation. Jeder Start, egal von wem, macht den nächsten um 2 500 Gold teurer.': 'Hits a nation’s whole country. Every launch, whoever makes it, makes the next one 2,500 gold dearer.',
-  'Kriegsschiff anklicken, dann Wasser anklicken: Das ist sein neues Patrouillengebiet. Es jagt feindliche Schiffe in der Nähe; Rechtsklick auf das Schiff schickt es zurück in den Hafen.':
-    'Click a warship, then click water: that is its new patrol area. It hunts enemy ships nearby; a right click on the ship sends it back to port.',
   'Seehandel': 'Sea trade',
   'Häfen schicken von selbst Handelsschiffe zu fremden Häfen. Kriegsschiffe kapern feindliche Handelsschiffe und steigen auf, wenn sie Kriegsschiffe versenken.':
     'Ports send trade ships to foreign ports on their own. Warships capture enemy trade ships and gain levels by sinking warships.',
@@ -543,4 +540,18 @@ export const GAME: Record<string, string> = {
   'Loslassen schickt {n} los': 'Let go to send {n}',
   'Zieh Reserve oder Truppen auf das Ziel': 'Drag reserve or troops onto the target',
   'Verschieben kommt nach dem Angreifen': 'Moving comes after attacking',
+  'Abkommen mit dir': 'Treaties with you',
+  'Nachbarn': 'Neighbours',
+  'Weitere Nationen': 'Other nations',
+  'gilt': 'in force',
+  'entscheidet selbst': 'decides for themselves',
+  'würde annehmen': 'would accept',
+  'würde ablehnen': 'would refuse',
+  'Biete Nachbarn einen Pakt oder ein Bündnis an, damit sie dich nicht angreifen. Goldene Knöpfe nimmt die Nation sofort an. Lehnt sie ab, hebt ein Goldgeschenk die Beziehung.': 'Offer your neighbours a pact or an alliance so that they do not attack you. A nation accepts golden buttons at once. If it refuses, a gift of gold improves relations.',
+  'Wähle zuerst dein Startgebiet.': 'Choose your starting area first.',
+  '100 Gold schenken: hebt die Beziehung': 'Give 100 gold: improves relations',
+  'Taste {key} · auch per Rechtsklick auf ein Land': 'Key {key} · also by right-clicking a country',
+  'Pakt, Bündnis oder Handel mit einem Klick anbieten. Der Handschlag oben neben dem Spieltempo öffnet dasselbe Fenster.': 'Offer a pact, an alliance or trade in one click. The handshake at the top, next to the game speed, opens the same window.',
+  'Ihre Sprengköpfe fallen über das ganze Land einer Nation und kosten sie etwa ein Drittel der Truppen. SAM-Stellungen schießen Sprengköpfe in ihrer Nähe ab. Jeder Start, egal von wem, macht den nächsten um 2 500 Gold teurer.': 'Its warheads fall all over a nation’s land and cost it about a third of its troops. SAM sites shoot down warheads near them. Every launch, no matter whose, makes the next one 2,500 gold dearer.',
+  'Kriegsschiff anklicken, dann Wasser anklicken: Das ist sein neues Patrouillengebiet. Es fährt dort Streife und jagt feindliche Kriegsschiffe, Handelsschiffe und Truppentransporter; Land greift es nicht an. Rechtsklick auf das Schiff schickt es zurück in den Hafen.': 'Click a warship, then click water: that is its new patrol area. It cruises there and hunts enemy warships, trade ships and troop transports; it does not attack land. Right-clicking the ship sends it back to port.',
 };

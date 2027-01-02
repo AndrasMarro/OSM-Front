@@ -112,13 +112,33 @@ describe('warships', () => {
     expect(seen.size).toBeGreaterThan(5);
     // A hostile transport sails by out of gun range: the warship turns towards it.
     const transport: Unit = { ...tradeShipOf(g, b.id, 31), def: unitRegistry.get('TransportShip')!, path: [at(g, 49, 4), at(g, 49, 5)], x: 49, y: 4, progress: 0 };
-    w.centre = at(g, 45, 10);
-    execute(g, a.id, { type: 'moveWarship', unit: w.id, cell: at(g, 45, 10) });
-    run(g, 80);
+    Object.assign(w, { x: 45, y: 10, centre: at(g, 45, 10), path: [at(g, 45, 10)], progress: 0, to: at(g, 45, 10) });
     g.units.push(transport);
     transport.path = Array.from({ length: 12 }, (_, i) => at(g, 49 - i, 4));
     run(g, 12);
     expect(w.hunt === transport.id || transport.hp <= 0).toBe(true);
+  });
+
+  it('never lies idle on patrol, and leaves the enemy shore alone', () => {
+    const { g, a, b } = harbours();
+    g.diplo.hostile(g, a.id, b.id);
+    expect(launch(g, a.id, 'Warship', at(g, 48, 15))).toBe('ok');
+    const w = g.units[0];
+    run(g, 80);
+    b.lastAttacker = 0;
+    const port = g.buildingAt.get(at(g, 50, 15))!;
+    let still = 0;
+    let longest = 0;
+    let last = w.progress;
+    for (let i = 0; i < 400; i++) {
+      g.step();
+      still = w.progress === last ? still + 1 : 0;
+      last = w.progress;
+      longest = Math.max(longest, still);
+      expect(g.events.some((e) => e.type === 'hit')).toBe(false);
+    }
+    expect(longest).toBeLessThan(25);
+    expect(port.hp).toBe(port.def.hp);
   });
 
   it('is re-stationed by moveWarship, which only accepts own warships and water', () => {

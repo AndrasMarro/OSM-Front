@@ -4,7 +4,7 @@ import { NEUTRAL, RALLY_RADIUS, type Attack, type Game, type GameEvent } from '.
 import { landMasses } from '../core/maps/edit';
 import type { GridProjection } from '../core/maps/projection';
 import { Terrain } from '../core/terrain';
-import { etaTicks, type Unit } from '../core/units';
+import { etaTicks, flightPoint, type Unit } from '../core/units';
 import { t, tn } from '../i18n';
 import { buildingImage, hasBuildingArt, unitImage } from './icons';
 import { formatTroops, sizeOf, underName } from './labels';
@@ -123,37 +123,75 @@ export interface View {
   alpha?: number;
 }
 
-/** A unit's positions at the last two ticks, for drawing it between them. */
+/** Where a ship is drawn: it eases towards its place on the route and turns into its heading like something heavy. */
 interface Track {
-  tick: number;
-  px: number;
-  py: number;
-  cx: number;
-  cy: number;
+  x: number;
+  y: number;
+  /** Heading in radians. */
+  turn: number;
+  at: number;
   seen: number;
 }
 const tracks = new Map<number, Track>();
 let trackFrame = 0;
 let trackGame: Game | null = null;
-/** A unit that moved farther than this in one tick was teleported or just appeared: it is not slid across the map. */
-const GLIDE_MAX_CELLS = 4;
+/** A ship farther than this from where it was drawn has been moved, not sailed: it is not slid across the map. */
+const GLIDE_MAX_CELLS = 6;
+/** Time constants in ms for closing in on the place on the route and on the heading. */
+const EASE_MS = 220;
+const TURN_MS = 420;
+/** Cells of the route before and behind a ship that its place is averaged over: takes the corners off the grid route. */
+const ROUND_CELLS = 3;
 /** Radius in cells of a warship's patrol area (the same as the engine's). */
 const PATROL_RADIUS = 20;
 
-/** Where to draw a unit: its previous tick's position moved `alpha` of the way to the current one. */
-function glide(game: Game, u: Unit, alpha: number): { x: number; y: number } {
-  let t = tracks.get(u.id);
-  if (!t) tracks.set(u.id, (t = { tick: game.tick, px: u.x, py: u.y, cx: u.x, cy: u.y, seen: 0 }));
-  if (t.tick !== game.tick) {
-    const jump = Math.abs(u.x - t.cx) > GLIDE_MAX_CELLS || Math.abs(u.y - t.cy) > GLIDE_MAX_CELLS;
-    t.px = jump ? u.x : t.cx;
-    t.py = jump ? u.y : t.cy;
-    t.cx = u.x;
-    t.cy = u.y;
-    t.tick = game.tick;
+/** The place `at` steps along a ship's route, its corners rounded off. */
+function onRoute(game: Game, path: number[], at: number): { x: number; y: number } {
+  const w = game.width;
+  const end = path.length - 1;
+  let x = 0;
+  let y = 0;
+  for (let d = -ROUND_CELLS; d <= ROUND_CELLS; d++) {
+    // Evenly to both sides, so that the average is exact at the ends of the route.
+    const q = at + (d * Math.min(ROUND_CELLS, at, end - at)) / ROUND_CELLS;
+    const i = Math.min(end, Math.floor(q));
+    const j = Math.min(end, i + 1);
+    const f = q - i;
+    x += (path[i] % w) * (1 - f) + (path[j] % w) * f;
+    y += Math.floor(path[i] / w) * (1 - f) + Math.floor(path[j] / w) * f;
   }
+  const n = 2 * ROUND_CELLS + 1;
+  return { x: x / n, y: y / n };
+}
+
+/** Where to draw a unit and which way it points, between its last two ticks. */
+function glide(game: Game, u: Unit, alpha: number, now: number): { x: number; y: number; turn: number } {
+  if (!u.path) {
+    const p = Math.min(1, Math.max(0, (u.progress - 1 + alpha) / u.steps));
+    const here = flightPoint(game, u, p);
+    const next = flightPoint(game, u, p + 0.01);
+    return { ...here, turn: Math.atan2(next.y - here.y, next.x - here.x) };
+  }
+  const end = u.path.length - 1;
+  const at = Math.min(end, u.progress + (alpha - 1) * u.def.speed);
+  const goal = onRoute(game, u.path, Math.max(0, at));
+  const next = onRoute(game, u.path, Math.min(end, Math.max(0, at) + 1.5));
+  const sails = Math.abs(next.x - goal.x) + Math.abs(next.y - goal.y) > 0.05;
+  let t = tracks.get(u.id);
+  if (!t || Math.abs(goal.x - t.x) > GLIDE_MAX_CELLS || Math.abs(goal.y - t.y) > GLIDE_MAX_CELLS) {
+    tracks.set(u.id, (t = { ...goal, turn: Math.atan2(next.y - goal.y, next.x - goal.x), at: now, seen: 0 }));
+  }
+  const dt = Math.max(0, now - t.at);
+  t.at = now;
   t.seen = trackFrame;
-  return { x: t.px + (t.cx - t.px) * alpha, y: t.py + (t.cy - t.py) * alpha };
+  const k = 1 - Math.exp(-dt / EASE_MS);
+  t.x += (goal.x - t.x) * k;
+  t.y += (goal.y - t.y) * k;
+  if (sails) {
+    const off = Math.atan2(next.y - goal.y, next.x - goal.x) - t.turn;
+    t.turn += Math.atan2(Math.sin(off), Math.cos(off)) * (1 - Math.exp(-dt / TURN_MS)); // the short way round
+  }
+  return t;
 }
 
 /** The factory whose lines to highlight for a cell: the building there (or next to it) if it is a factory or is supplied by one; else -1. */
@@ -485,20 +523,17 @@ function drawPill(ctx: CanvasRenderingContext2D, x: number, y: number, attack: s
   ctx.stroke();
 }
 
-/** The last cell a unit's straight flight is drawn from, towards where it is now: a streak `length` pixels long at most. */
-function tailOf(from: { x: number; y: number }, to: { x: number; y: number }, length: number): { x: number; y: number } {
-  const dx = from.x - to.x;
-  const dy = from.y - to.y;
-  const k = Math.min(1, length / (Math.hypot(dx, dy) || 1));
-  return { x: to.x + dx * k, y: to.y + dy * k };
-}
-
 /** A MIRV carrier: a long smoke trail back towards the silo, a flickering flame and the big missile itself. */
-function drawCarrier(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null, from: { x: number; y: number }, p: { x: number; y: number }, ahead: { x: number; y: number }, now: number, size: number): void {
-  const heading = Math.atan2(ahead.y - p.y, ahead.x - p.x);
+function drawCarrier(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null, way: (share: number) => { x: number; y: number }, done: number, heading: number, now: number, size: number): void {
+  const p = way(done);
   // Everything is designed for a 72 px missile and shrunk with it.
   const s = size / 72;
-  const tail = tailOf(from, p, 360 * s);
+  // The smoke hangs along the way it has come: as many steps back as fit into the trail.
+  const from = way(0);
+  const to = way(1);
+  const step = Math.min(0.1, (18 * s) / Math.max(1, Math.hypot(to.x - from.x, to.y - from.y)));
+  const oldest = Math.max(0, done - 20 * step);
+  const tail = way(oldest);
   const smoke = ctx.createLinearGradient(tail.x, tail.y, p.x, p.y);
   smoke.addColorStop(0, 'rgb(110 118 130 / 0%)');
   smoke.addColorStop(1, 'rgb(120 128 140 / 80%)');
@@ -506,21 +541,23 @@ function drawCarrier(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null
   ctx.lineCap = 'round';
   ctx.strokeStyle = smoke;
   ctx.beginPath();
-  ctx.moveTo(tail.x, tail.y);
-  ctx.lineTo(p.x, p.y);
+  ctx.moveTo(p.x, p.y);
+  for (let i = 1; i <= 20 && done - i * step > 0; i++) {
+    const q = way(done - i * step);
+    ctx.lineTo(q.x, q.y);
+  }
   ctx.lineWidth = 9 * s;
   ctx.stroke();
   ctx.strokeStyle = 'rgb(240 243 246 / 55%)';
   ctx.lineWidth = Math.max(0.8, 2.5 * s);
   ctx.stroke();
   // Puffs that swell and thin out the older they are; they stand still while the missile moves on.
-  const length = Math.hypot(p.x - tail.x, p.y - tail.y);
-  const travelled = Math.hypot(p.x - from.x, p.y - from.y);
-  for (let d = 26 * s + (travelled % (18 * s)); d < length; d += 18 * s) {
-    const k = d / length;
+  for (let i = Math.floor(done / step) - 1; i * step > oldest; i--) {
+    const q = way(i * step);
+    const k = (done - i * step) / (20 * step);
     ctx.fillStyle = `rgb(150 157 168 / ${0.6 * (1 - k)})`;
     ctx.beginPath();
-    ctx.arc(p.x + ((tail.x - p.x) * d) / length, p.y + ((tail.y - p.y) * d) / length, (4 + 8 * k) * s, 0, Math.PI * 2);
+    ctx.arc(q.x, q.y, (4 + 8 * k) * s, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.translate(p.x, p.y);
@@ -540,14 +577,15 @@ function drawCarrier(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null
 }
 
 /** One warhead on re-entry: a short thin streak. Two plain strokes, so 160 cost next to nothing. */
-function drawWarhead(ctx: CanvasRenderingContext2D, from: { x: number; y: number }, p: { x: number; y: number }): void {
+function drawWarhead(ctx: CanvasRenderingContext2D, from: { x: number; y: number }, p: { x: number; y: number }, heading: number): void {
+  const flown = Math.hypot(p.x - from.x, p.y - from.y);
   ctx.lineCap = 'round';
   for (const [length, width, color] of [[18, 2.5, 'rgb(255 130 40 / 55%)'], [6, 1.5, 'rgb(255 244 214)']] as const) {
-    const tail = tailOf(from, p, length);
+    const back = Math.min(length, flown);
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.beginPath();
-    ctx.moveTo(tail.x, tail.y);
+    ctx.moveTo(p.x - Math.cos(heading) * back, p.y - Math.sin(heading) * back);
     ctx.lineTo(p.x, p.y);
     ctx.stroke();
   }
@@ -839,14 +877,14 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
   /** The whole map in view: ships are marks, without ranks and without the numbers of others. */
   const afar = cellPx < DOT_BELOW_CELL_PX;
   for (const u of game.units) {
-    const g = glide(game, u, alpha);
+    const g = glide(game, u, alpha, now);
     const p = at(g.x, g.y);
     const end = ofCell(u.path ? u.path[u.path.length - 1] : u.to);
     if (!visible(p, 200) && !visible(end, 200)) continue;
     const color = rgb(u.owner);
     if (u.def.id === 'Warhead') {
       const from = ofCell(u.from);
-      drawWarhead(ctx, from, p);
+      drawWarhead(ctx, from, p, g.turn);
       const age = (u.progress + alpha) / 9;
       const k = carrierSize(cellPx) / 30;
       if (age < 1 && u.from !== flashFrom) {
@@ -882,16 +920,25 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
         ctx.stroke();
       }
     }
-    let ahead = end;
+    /** A flight's share of its way done, and the place on its arc after any share. */
+    const done = u.path ? 0 : Math.min(1, Math.max(0, (u.progress - 1 + alpha) / u.steps));
+    const way = (share: number) => {
+      const q = flightPoint(game, u, share);
+      return at(q.x, q.y);
+    };
     // Trade ships are many and go about their business: no route for them.
     const quiet = !!u.def.trade;
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
     if (u.path) {
-      const from = Math.floor(u.progress) + 1;
-      if (from < u.path.length) ahead = ofCell(u.path[from]);
-      for (let i = from; i < u.path.length; i += 3) {
-        const q = ofCell(u.path[i]);
+      for (let i = Math.floor(u.progress) + 2; i < u.path.length; i += 2) {
+        const q = onRoute(game, u.path, i);
+        const c = at(q.x, q.y);
+        ctx.lineTo(c.x, c.y);
+      }
+    } else {
+      for (let i = 1; i < 24; i++) {
+        const q = way(done + ((1 - done) * i) / 24);
         ctx.lineTo(q.x, q.y);
       }
     }
@@ -925,13 +972,13 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, map: MapLibreMap, gam
     }
     if (u.def.mirv) {
       const long = carrierSize(cellPx);
-      drawCarrier(ctx, unitImage(u.def.id, hexOf(color)), ofCell(u.from), p, ahead, now, long);
+      drawCarrier(ctx, unitImage(u.def.id, hexOf(color)), way, done, g.turn, now, long);
       if (incoming) warnings.push([`MIRV · ${Math.ceil(etaTicks(u) / 10)} s`, p.x, p.y - long / 2 - 16]);
       continue;
     }
     ctx.save();
     ctx.translate(p.x, p.y);
-    if (ahead.x !== p.x || ahead.y !== p.y) ctx.rotate(Math.atan2(ahead.y - p.y, ahead.x - p.x));
+    ctx.rotate(g.turn);
     // Trade ships are small; a warship grows with every level it has earned.
     const scale = quiet ? 0.65 : 1 + (u.level - 1) * 0.22;
     ctx.scale(scale, scale);

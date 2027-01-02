@@ -4,7 +4,7 @@ import { build, upgrade } from './buildings';
 import { Game, NEUTRAL } from './game';
 import { Terrain } from './terrain';
 import { at, human, run, world, buildPort } from './testkit';
-import { FALLOUT_TICKS, launch, MIRV_SPLIT, mirvWarheads, MIRV_SURCHARGE, unitCost, unitRegistry } from './units';
+import { FALLOUT_TICKS, flightPoint, launch, MIRV_SPLIT, mirvWarheads, MIRV_SURCHARGE, unitCost, unitRegistry } from './units';
 
 const { WATER, PLAINS } = Terrain;
 
@@ -155,7 +155,7 @@ describe('air force and missiles', () => {
     const { g, a, b, city } = duel(true);
     const troops = b.troops;
     expect(launch(g, a.id, 'Missile', city.cell)).toBe('ok');
-    run(g, 15);
+    run(g, 20);
     expect(types(g)).toEqual(['intercept']);
     expect(city.hp).toBe(5);
     expect(b.troops).toBeGreaterThanOrEqual(troops);
@@ -217,14 +217,14 @@ describe('air force and missiles', () => {
   }
 
   it('sizes the MIRV salvo by the nation', () => {
-    expect([0, 1200, 1201, 2000, 4800, 100_000].map(mirvWarheads)).toEqual([24, 24, 25, 40, 96, 160]);
+    expect([0, 1200, 1201, 2000, 4800, 100_000].map(mirvWarheads)).toEqual([12, 12, 13, 20, 48, 80]);
   });
 
   it('separates a MIRV on the approach into warheads over all of the aimed nation', () => {
     const { g, a, b } = mirv();
     b.gold = 100_000;
     const cities = [[130, 10], [170, 10], [130, 50], [170, 50], [150, 20]].map(([x, y]) => (expect(build(g, b.id, 'City', at(g, x, y))).toBe('ok'), at(g, x, y)));
-    for (let y = 2; y < 8; y++) for (let x = 190; x < 196; x++) g.setOwner(at(g, x, y), b.id); // a far-off possession
+    for (let y = 2; y < 14; y++) for (let x = 185; x < 197; x++) g.setOwner(at(g, x, y), b.id); // a far-off possession
     expect(launch(g, a.id, 'MIRV', at(g, 80, 30))).toBe('target'); // free land is no target
     expect(launch(g, a.id, 'MIRV', at(g, 150, 30))).toBe('ok');
     const cells = b.cells;
@@ -241,7 +241,7 @@ describe('air force and missiles', () => {
       expect(w.steps).toBeLessThanOrEqual(60);
     }
     expect(new Set(warheads.map((w) => w.to)).size).toBe(count);
-    expect(warheads.some((w) => w.to % g.width >= 190)).toBe(true);
+    expect(warheads.some((w) => w.to % g.width >= 185)).toBe(true);
     let nukes = 0;
     for (let t = 0; t < 70; t++) {
       g.step();
@@ -249,9 +249,9 @@ describe('air force and missiles', () => {
     }
     expect(warheadsOf(g)).toHaveLength(0);
     expect(nukes).toBe(0); // every impact is an 'explosion' to see and hear
-    // Fatal: most of the land and the army, every building hit is gone.
-    expect(1 - b.cells / cells).toBeGreaterThan(0.6);
-    expect(1 - b.cells / cells).toBeLessThan(0.85);
+    // A heavy blow, not the end: about a third of the land, and every building hit is gone.
+    expect(1 - b.cells / cells).toBeGreaterThan(0.2);
+    expect(1 - b.cells / cells).toBeLessThan(0.4);
     expect(cities.filter((c) => g.scorched[c] === 1 && g.buildingAt.has(c))).toHaveLength(0);
   });
 
@@ -264,15 +264,15 @@ describe('air force and missiles', () => {
     expect(targets(121, 6)).toBe(targets(178, 53));
   });
 
-  it('kills about three quarters of the army, compared with the same game in peace', () => {
+  it('kills about a third of the army, compared with the same game in peace', () => {
     const troops = (fire: boolean) => {
       const { g, a, b } = mirv();
       if (fire) expect(launch(g, a.id, 'MIRV', at(g, 150, 30))).toBe('ok');
       run(g, 100);
       return b.troops;
     };
-    expect(troops(true) / troops(false)).toBeLessThan(0.45);
-    expect(troops(true) / troops(false)).toBeGreaterThan(0.15);
+    expect(troops(true) / troops(false)).toBeLessThan(0.8);
+    expect(troops(true) / troops(false)).toBeGreaterThan(0.55);
   });
 
   it('gets dearer for everybody with every launch, but not with a refused one', () => {
@@ -285,8 +285,9 @@ describe('air force and missiles', () => {
     expect(g.mirvsLaunched).toBe(1);
   });
 
-  it('lets SAM sites pick off some warheads', () => {
+  it('lets SAM sites pick off most of the warheads near them', () => {
     let fell = 0;
+    let all = 0;
     for (let seed = 1; seed <= 5; seed++) {
       const { g, a, b } = mirv(seed);
       b.gold = 100_000;
@@ -301,8 +302,19 @@ describe('air force and missiles', () => {
       }
       expect(shot).toBeLessThan(count);
       fell += shot;
+      all += count;
     }
-    expect(fell).toBeGreaterThan(5);
+    expect(fell / all).toBeGreaterThan(0.5);
+  });
+
+  it('flies in an arc that starts at the base and ends on the target', () => {
+    const g = world(90, 30);
+    const u = { from: at(g, 10, 20), to: at(g, 70, 20) };
+    expect(flightPoint(g, u, 0)).toEqual({ x: 10, y: 20 });
+    expect(flightPoint(g, u, 1)).toEqual({ x: 70, y: 20 });
+    expect(flightPoint(g, u, 0.5).y).toBeLessThan(12); // bows upwards, both ways
+    expect(flightPoint(g, { from: u.to, to: u.from }, 0.5).y).toBeLessThan(12);
+    expect(flightPoint(g, { from: at(g, 0, 2), to: at(g, 89, 2) }, 0.5).y).toBe(0); // never leaves the map
   });
 
   it('plays a MIRV the same way twice', () => {

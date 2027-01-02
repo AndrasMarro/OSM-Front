@@ -160,7 +160,7 @@ describe('navy: trade, capture and veteran warships', () => {
     return { g, a, b };
   }
 
-  it('sends trade ships more often from a port of a higher level, but never more at sea than its level', () => {
+  it('sends trade ships more often from a port of a higher level, and never more at sea than one and its level', () => {
     const runs = (level: number) => {
       const { g, a } = harbours();
       for (let i = 1; i < level; i++) upgrade(g, a.id, at(g, 29, 15));
@@ -176,10 +176,10 @@ describe('navy: trade, capture and veteran warships', () => {
     };
     const one = runs(1);
     const three = runs(3);
-    expect(one.runs).toBe(12); // every 200 ticks
+    expect(one.runs).toBe(20); // every 120 ticks
     expect(three.runs).toBeGreaterThanOrEqual(one.runs * 2.5);
-    expect(one.most).toBe(1);
-    expect(three.most).toBeLessThanOrEqual(3);
+    expect(one.most).toBeLessThanOrEqual(2);
+    expect(three.most).toBeLessThanOrEqual(4);
   });
 
   it('lets a warship seize an enemy trade ship - the cargo is the captor\'s - and then rest', () => {

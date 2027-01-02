@@ -36,6 +36,9 @@ const SETTLE_COST = 10;
 /** Around its rally point (within this many cells) a faction's land costs attackers this much more. */
 export const RALLY_RADIUS = 8;
 const RALLY_DEFENSE_PCT = 50;
+/** Extra defence for every time a faction is larger than its attacker beyond once, and the most of it: 4 times the land and more. */
+const DEPTH_DEFENSE_PCT = 20;
+const DEPTH_DEFENSE_MAX_PCT = 60;
 /** A tribe that pays tribute to a nation defends this much better. */
 const PROTECTED_DEFENSE_PCT = 115;
 /** Events older than this many ticks are dropped. */
@@ -595,7 +598,7 @@ export class Game {
       this.repel = { owner: attackerId, troops, aborted: true };
       return false;
     }
-    const cost = this.cost(cell, target, att.troops + troops);
+    const cost = this.cost(cell, target, att.troops + troops, att.cells);
     if (troops < cost) {
       this.repel = { owner: attackerId, attack: Math.floor(troops), defense: Math.ceil(cost) };
       return false;
@@ -630,7 +633,7 @@ export class Game {
     for (let i = 0; i < queue.length; i++) {
       this.eachNeighbor(queue[i], (n) => {
         if (!this.isTarget(n, target)) return;
-        const cost = this.cost(n, target, att.troops + troops) / 2;
+        const cost = this.cost(n, target, att.troops + troops, att.cells) / 2;
         if (troops < cost) return;
         troops -= cost;
         this.take(n, attacker, target);
@@ -1006,9 +1009,10 @@ export class Game {
 
   /**
    * Troops the attacker pays for one cell: terrain plus the defenders standing on it. `force` is all the
-   * attacker has, at home and in the attack; against a collapsing defender the defenders count half.
+   * attacker has, at home and in the attack; against a collapsing defender the defenders count half. `cells` is the
+   * attacker's land: the larger the defender next to it, the deeper its hinterland (0 = leave that out).
    */
-  cost(cell: number, target: number, force = 0): number {
+  cost(cell: number, target: number, force = 0, cells = 0): number {
     const t = this.terrain[cell];
     // Free land is not free: settling it takes troops, so expansion is a choice and not a formality.
     let cost = this.delay[t] * 2 + (target === NEUTRAL ? SETTLE_COST : 0);
@@ -1028,6 +1032,7 @@ export class Game {
         const dy = Math.floor(cell / this.width) - Math.floor(def.capital / this.width);
         if (dx * dx + dy * dy <= CAPITAL_RADIUS * CAPITAL_RADIUS) pct += CAPITAL_DEFENSE_PCT;
       }
+      if (cells > 0 && def.cells > cells) pct += Math.min(DEPTH_DEFENSE_MAX_PCT, (DEPTH_DEFENSE_PCT * (def.cells - cells)) / cells);
       if (def.traitorUntil > this.tick) pct = (pct * TRAITOR_DEFENSE_PCT) / 100;
       if (def.protected) pct = (pct * PROTECTED_DEFENSE_PCT) / 100;
       if (this.collapsing(def, force)) pct /= 2;
@@ -1151,7 +1156,7 @@ export class Game {
           atk.pending++;
           continue;
         }
-        const cost = this.cost(cell, atk.target, att.troops + atk.troops);
+        const cost = this.cost(cell, atk.target, att.troops + atk.troops, att.cells);
         if (atk.troops < cost) {
           // Too dear for now: the rest of the front goes on, this one comes up again.
           atk.buckets[(slot + RETRY_TICKS) % RING].push(cell);
@@ -1179,7 +1184,7 @@ export class Game {
   private canAfford(atk: Attack, att: Faction): boolean {
     for (const bucket of atk.buckets) {
       for (const cell of bucket) {
-        if (this.isTarget(cell, atk.target) && this.touches(cell, atk.attacker) && this.cost(cell, atk.target, att.troops + atk.troops) <= atk.troops) return true;
+        if (this.isTarget(cell, atk.target) && this.touches(cell, atk.attacker) && this.cost(cell, atk.target, att.troops + atk.troops, att.cells) <= atk.troops) return true;
       }
     }
     return false;

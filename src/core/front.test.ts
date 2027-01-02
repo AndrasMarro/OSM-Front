@@ -250,6 +250,9 @@ describe('a flowing conquest', () => {
     for (const c of cells.slice(110)) g.setOwner(c, a.id);
     d.troops = 1100;
     const full = g.cost(cells[0], d.id);
+    // A larger country has depth: an attacker with a third of its land pays more, one of its own size does not.
+    expect(g.cost(cells[0], d.id, 0, d.cells / 3)).toBeGreaterThan(full);
+    expect(g.cost(cells[0], d.id, 0, d.cells)).toBe(full);
     expect(g.cost(cells[0], d.id, 5000)).toBe(full); // above a quarter
     for (const c of cells.slice(90, 110)) g.setOwner(c, a.id);
     d.troops = 900;
