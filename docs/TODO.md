@@ -31,6 +31,7 @@ Offene Punkte, die nicht direkt umgesetzt wurden. Stand: nach den Arbeiten an 1.
 - [ ] **MIRV-Balance:** 5000 Gold + 2500 je Start, rund 70 % Land und 75 % Truppen. In echten Partien prüfen, ob der Aufpreis
       reicht. Sehr schmale Länder verlieren weniger (4 Zellen breit: 54 %).
 - [ ] **Welt (echte Größen):** Balance und Leistung in echten Partien prüfen (1200 × 584 Zellen).
+- [ ] **Provinzen, Ecken:** Großregionen in einer Ecke (Alaska, Sizilien, Westösterreich) gewinnen in KI-Spielen öfter als andere.
 - [ ] **Provinzen:** die KI nimmt dort Verträge an oder lehnt sie ab, schlägt aber selbst keine vor.
 - [ ] **KI ist schwächer geworden:** ihre zehn stärksten Nationen haben nach 10 Minuten rund ein Drittel weniger Truppen-Obergrenze
       (weniger Städte). Falls zu leicht: Wunschkurve für Städte in `ai.ts` anheben.

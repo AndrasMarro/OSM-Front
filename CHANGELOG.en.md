@@ -2,6 +2,22 @@
 
 All versions of OSM-Front. A tag `vX.Y.Z` publishes the matching section as a GitHub release.
 
+## [1.17.0] – 2027-01-02 · Provinces along real borders
+
+- **Provinces along real borders:** On 32 maps the provinces now follow cantons, federal states, states and countries.
+  Large areas are split and very small ones joined with a neighbour, so that all are worth about the same. Switzerland has
+  six regions, from the Lake Geneva region to Grisons and Ticino.
+- **Balanced regions:** The bonus depends on the number of provinces and on how many of them lie on the border. Fixed sea
+  routes connect coasts that were too remote before.
+- **Regions shown more clearly:** Each row has the bonus in the colour of the region and one field per province in the colour
+  of its owner. Regions with provinces of yours are on top, fully conquered ones are golden. The header has your bonus per round.
+- **A calm info box:** In Provinces the box at the top left and the bar at the bottom always keep their size. Nothing moves
+  any more when you point across the map.
+- **Choose your own keys:** In the settings and in the game menu you give every action a key of your own. If it is taken, the
+  two swap. Help, buttons and tutorial always show your keys.
+- **Fixed:**
+  - In a window, `Esc` only closes the window and no longer clears the selection on the map.
+
 ## [1.16.0] – 2027-01-01 · Gold, quests, English and colour vision
 
 - **Colour vision:** There are separate colours for protanopia, deuteranopia and tritanopia. Neighbours, free land, fronts and

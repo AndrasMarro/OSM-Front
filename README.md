@@ -87,8 +87,8 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
   Cloudflare, mit Peer-to-Peer (WebRTC) als Rückfall.
 - **Gegner nach Maß:** wie viele KI-Nationen und Stämme mitspielen, stellst du je Karte ein.
 - **Spielmodi:** jeder gegen jeden, Teams, Hauptstadt und Zeitlimit, mit einstellbarem Siegziel.
-- **Provinzen:** ein zweites Spiel auf denselben Karten, als Brettspiel mit 3D-Figuren – Truppen auf Provinzen mit echten
-  Namen setzen, mit Würfeln angreifen, Großregionen für Verstärkung halten. In Echtzeit oder klassisch Zug um Zug, als
+- **Provinzen:** ein zweites Spiel auf denselben Karten, als Brettspiel mit 3D-Figuren – Truppen auf Provinzen nach
+  Kantonen, Bundesländern und Staaten setzen, mit Würfeln angreifen, Großregionen für Verstärkung halten. In Echtzeit oder klassisch Zug um Zug, als
   Herrscher gegen Kleopatra, Saladin, Maria Theresia und 17 weitere. Allein oder im Raum.
 - **Hausregeln:** Startgold, Einkommen, Bevölkerungswachstum; einzelne Gebäude und Waffen ausschalten.
 - **Drei Raketen:** billige Rakete, Wasserstoffbombe und MIRV mit 24 bis 160 Sprengköpfen über einer ganzen Nation –
@@ -102,6 +102,8 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 - **Farbsehen:** eigene Farben für Protanopie, Deuteranopie und Tritanopie.
 
 ## Steuerung
+
+Alle Tasten außer Pfeiltasten und `Esc` lassen sich in den Einstellungen ändern.
 
 | Eingabe | Wirkung |
 | --- | --- |
@@ -323,5 +325,5 @@ veröffentlicht.
   historische aus [Wikimedia Commons](https://commons.wikimedia.org/wiki/Historical_flags) (gemeinfrei bzw. CC BY-SA);
   Einzelnachweise in `docs/flaggen-quellen.md`.
 - Ländergrenzen: [Natural Earth](https://www.naturalearthdata.com/) über `world-atlas`; Städte und Ortsnamen der Provinzen: [GeoNames](https://www.geonames.org/) (CC BY 4.0).
-- Namen der Großregionen: Verwaltungsgebiete aus [Natural Earth](https://www.naturalearthdata.com/) (gemeinfrei), zusammengestellt mit `scripts/build-places.mjs`.
+- Grenzen und Namen der Provinzen und Großregionen: Verwaltungsgebiete aus [Natural Earth](https://www.naturalearthdata.com/) (gemeinfrei), zusammengestellt mit `scripts/build-boards.mjs` und `scripts/build-places.mjs`.
 - [MapLibre GL JS](https://maplibre.org/), [Trystero](https://github.com/dmotz/trystero).

@@ -2,6 +2,22 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.17.0] – 2027-01-02 · Provinzen nach echten Grenzen
+
+- **Provinzen nach echten Grenzen:** Auf 32 Karten folgen die Provinzen jetzt Kantonen, Bundesländern, Bundesstaaten und
+  Ländern. Große Gebiete sind geteilt, sehr kleine mit ihrem Nachbarn vereint, damit alle ähnlich viel wert sind. Die Schweiz
+  hat sechs Großregionen von der Genferseeregion bis Graubünden und Tessin.
+- **Ausgewogene Großregionen:** Der Bonus richtet sich nach der Zahl der Provinzen und danach, wie viele davon an der Grenze
+  liegen. Feste Seewege verbinden Küsten, die vorher zu abgelegen waren.
+- **Großregionen schöner dargestellt:** Jede Zeile zeigt den Bonus in der Farbe der Region und je Provinz ein Feld in der Farbe
+  des Besitzers. Regionen mit eigenen Provinzen stehen oben, ganz eroberte sind golden. Im Kopf steht dein Bonus je Runde.
+- **Ruhige Infobox:** Das Feld oben links und die Leiste unten behalten in Provinzen immer dieselbe Größe. Nichts verschiebt
+  sich mehr, wenn du über die Karte fährst.
+- **Tasten frei belegen:** In den Einstellungen und im Spielmenü gibst du jeder Aktion deine eigene Taste. Ist sie schon
+  vergeben, tauschen die beiden. Hilfe, Knöpfe und Tutorial zeigen immer deine Tasten.
+- **Behoben:**
+  - `Esc` schließt in einem Fenster nur noch das Fenster und hebt nicht mehr die Auswahl auf der Karte auf.
+
 ## [1.16.0] – 2027-01-01 · Gold, Aufgaben, Englisch und Farbsehen
 
 - **Farbsehen:** Für Protanopie, Deuteranopie und Tritanopie gibt es eigene Farben. Nachbarn, freies Land, Fronten und

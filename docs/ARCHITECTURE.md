@@ -309,8 +309,8 @@ angespartes Vermögen nicht als eine Salve ankommt und SAM-Stellungen nachladen 
 - **Spielende (`EndScreen.svelte`, `history.ts`):** `endGame()` füllt `ui.end` und hält das Spiel an – allein sofort, im Raum erst,
   wenn die Partie entschieden ist. Nur der Host kann weiterspielen oder neu starten. Der Landanteil wird laufend mitgeschrieben
   (`recordShares`); ist der Verlauf zu lang, wird er ausgedünnt.
-- **Vorschau der Provinzen (`render/preview.ts`):** Die Vorbereitung lädt das Gelände, teilt es wie im Spiel (nur vom Gelände
-  abhängig, nicht vom Seed) und zeigt das Brett. Der Spielstart übernimmt das geladene Gelände (`terrainFor`).
+- **Vorschau der Provinzen (`render/preview.ts`):** Die Vorbereitung lädt das Gelände und die Teilung der Karte, baut das Brett wie
+  im Spiel (nicht vom Seed abhängig) und zeigt es. Der Spielstart übernimmt das geladene Gelände (`terrainFor`).
 - **Tutorials (`src/ui/tutorial.ts`):** ein Zustandsautomat ohne DOM, je Spiel sechs Schritte (`TUTORIALS`): im Feldzug Start,
   Angriff, Wirtschaft, Diplomatie, Verteidigung; in Provinzen Start, Setzen, Angreifen, Großregionen, Verlegen (Schweiz). Er sieht das Ergebnis jedes eigenen Kommandos und schaltet nur weiter,
   wenn die verlangte Aktion wirklich ausgeführt wurde. Der Feldzug läuft auf dem Balkan auf „Leicht“, beide nur im Einzelspiel;
@@ -901,8 +901,8 @@ Bekannte Grenzen nach Version 1.7:
       (`Diplomacy.teamUp`). Hauptstadt: `Faction.capital`, +100 % Verteidigung im Radius 3, Fall annektiert das Reich
       (Ereignis `capital`).
 - [x] **Provinzen** (`src/core/provinces.ts`): Provinzen aus einem gejitterten Saat-Raster (ca. Landzellen/3000, 16–64)
-      und einer Flutung über Land; kleine Provinzen werden verschmolzen, kleine Inseln bleiben frei. Seeverbindungen bis
-      10 Wasserzellen. Großregionen per Farthest-Point, Bonus = max(1, n/2). Befehle `place`, `strike` (Würfel 3 gegen 2,
+      und einer Flutung über Land; kleine Provinzen werden verschmolzen, kleine Inseln bleiben frei. Seit 1.17 nur noch ohne Teilung. Seeverbindungen bis
+      10 Wasserzellen. Großregionen per Farthest-Point (Bonus: siehe 1.17). Befehle `place`, `strike` (Würfel 3 gegen 2,
       Gleichstand für den Verteidiger), `shift`; Verstärkung alle `Rules.roundSeconds` (üblich 30 s). Zellbefehle sind in diesem Modus
       `disabled`. Darstellung in `src/render/modes.ts` (Grenzen als Path2D, Truppen-Plaketten, Kronen).
 - [x] **Weiche Gebiete** (`src/render/territory-layer.ts`): MapLibre-Custom-Layer (WebGL2). Der Shader wählt je Pixel die
@@ -1020,6 +1020,28 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       gefallen), Kuba, Kartenränder der Welt, Ranglisten-Klick auf 5 Felder; je Spiel zwei Tabs mit gleichem Spielstand über Bau,
       MIRV, Verkauf, Ende und Neustart, 0 Konsolenfehler. Nicht geprüft: Klang mit dem Ohr, echte Handys, Raster-Ebene ohne WebGL2
       (dort ohne Frontlinien).
+
+### Version 1.17 – Provinzen nach echten Grenzen (abgeschlossen)
+
+- [x] **Teilung** (`MapPackDefinition.division`, `core/maps/division.ts`): je Karte ein Gitter mit der Provinz jeder Zelle, dazu Namen,
+      Großregionen und feste Seewege (`sea`). 32 Karten haben eine (`src/assets/boards/*.json`, erzeugt von `scripts/build-boards.mjs` aus
+      Natural Earth admin-1, geladen bei Bedarf von `osm/places.ts` `loadDivision`). Der Host schickt sie im Pack mit. `decodeDivision`
+      prüft sie; eine ungültige lehnt jeder Mitspieler gleich ab, und es gilt die erzeugte Teilung. Diese haben auch historische Karten,
+      Städte, Planeten, die Antarktis und eigene Karten.
+- [x] **Bonus** für alle Bretter: `max(1, floor((Provinzen + Grenzprovinzen + 1) / 3))`. Eine Großregion liegt auf der Landmasse, auf der der
+      größte Teil ihrer Provinzen liegt.
+- [x] **Ausgewogenheit**, nur KI, sechs Herrscher: Welt (20 Spiele) Siege Ozeanien 5, Nordamerika 4, Südamerika 4, Europa 4, Antarktis 3; Schweiz (40)
+      im Mittel 16 statt 21 Minuten, Führungswechsel 6,7 statt 6,0. Regionen in einer Ecke bleiben im Vorteil: Alaska 7 von 16, Sizilien 8 von 16,
+      Westösterreich 10 von 20.
+- [x] **Infobox** (`#tile`, `renderTile`): in Provinzen immer drei Zeilen, ohne Provinz unter dem Zeiger ein Platzhalter; `#next` hat feste Höhe.
+- [x] **Großregionen** (`renderRegions`): Bonus-Feld, Balken mit einem Feld je Provinz, Stand in Worten; eigene oben, ganze golden.
+- [x] **Tasten** (`ui/keys.ts`, `KeyBindings.svelte`, `osm-front:keys`): je Aktion eine Taste, gespeichert nur die Abweichung. `actionOf(e)` sagt, was eine
+      Taste bedeutet, `bind` tauscht bei Doppelbelegung. Wo eine Taste genannt wird, steht `data-key="<Aktion>"`, in Tutorial-Texten `{Aktion}`.
+      Pfeiltasten und `Esc` sind fest. Der Karten-Editor hat eigene, feste Tasten.
+
+- [x] Geprüft: 673 Vitest-Tests; im Browser Europa, Schweiz und Deutschland, sechs Zeigerpositionen ohne Verschiebung (1400×900, 1280×720, 375 px),
+      Umlegen, Tauschen, Zurücksetzen und Neuladen der Tasten; Firefox; je Spiel zwei Tabs (deutsch und englisch) mit gleichem Spielstand,
+      0 Konsolenfehler. Nicht geprüft: echte Handys.
 
 ### Version 1.16 – Gold, Aufgaben, Englisch und Farbsehen (abgeschlossen)
 
