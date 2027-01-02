@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findOnset, pickVariation, play, played, soundFiles, tooSoon, type Sound } from './sound';
+import { findOnset, pickVariation, play, played, soundFiles, tooSoon, worn, type Sound } from './sound';
 
 // Listing every name in a Record makes the compiler complain when one is added to the type but not here.
 const ALL: Record<Sound, true> = {
@@ -24,9 +24,13 @@ describe('sound', () => {
 
   it('keeps a gap between two of the same', () => {
     expect(tooSoon('hit', undefined, 0)).toBe(false);
-    expect(tooSoon('hit', 1000, 1069)).toBe(true);
-    expect(tooSoon('hit', 1000, 1070)).toBe(false);
-    expect(tooSoon('salvo', 1000, 1200)).toBe(true);
+    expect(tooSoon('click', 1000, 1069)).toBe(true);
+    expect(tooSoon('click', 1000, 1070)).toBe(false);
+    expect(tooSoon('salvo', 1000, 1800)).toBe(true);
+  });
+
+  it('grows quieter with every repetition, but stays audible', () => {
+    expect([0, 1, 2, 30].map(worn)).toEqual([1, 0.8, 0.8 ** 2, 0.33]);
   });
 
   it('never picks the same variation twice in a row', () => {

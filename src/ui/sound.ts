@@ -9,8 +9,13 @@ const STORAGE_KEY = 'osm-front:volume';
 const DEFAULT_VOLUME = 0.6;
 /** The same effect is not started again within this many milliseconds: twenty explosions in one tick are one bang. */
 const MIN_GAP_MS = 70;
-/** Effects that repeat quickly (a fleet firing) get a longer gap. */
-const GAPS: Partial<Record<Sound, number>> = { salvo: 300 };
+/** Effects of a war that goes on for an hour get a longer gap. */
+const GAPS: Partial<Record<Sound, number>> = { salvo: 900, attack: 2500, conquer: 8000, battle: 900, hit: 300, landing: 1500, explosion: 150 };
+/** Each of these heard within the last `WEAR_MS` makes the next one quieter: the first shot is news, the tenth is not. */
+const WEARING = new Set<Sound>(['attack', 'conquer', 'battle', 'hit', 'salvo', 'landing', 'explosion', 'dice']);
+const WEAR_MS = 30_000;
+/** How loud an effect still is after `heard` recent ones of its kind: never below a third. */
+export const worn = (heard: number): number => Math.max(0.33, 0.8 ** heard);
 
 /** Per effect: gain in the mix (the files are already levelled by class) and how many may sound at once. */
 const MIX: Record<Sound, { gain: number; voices: number }> = {
@@ -22,16 +27,16 @@ const MIX: Record<Sound, { gain: number; voices: number }> = {
   upgrade: { gain: 0.9, voices: 2 },
   place: { gain: 1, voices: 4 },
   dice: { gain: 1, voices: 2 },
-  hit: { gain: 0.8, voices: 4 },
-  battle: { gain: 0.8, voices: 3 },
-  salvo: { gain: 0.8, voices: 3 },
+  hit: { gain: 0.6, voices: 3 },
+  battle: { gain: 0.6, voices: 2 },
+  salvo: { gain: 0.6, voices: 2 },
   landing: { gain: 0.9, voices: 2 },
   intercept: { gain: 0.9, voices: 3 },
   alarm: { gain: 1, voices: 1 },
   offer: { gain: 1, voices: 1 },
-  conquer: { gain: 0.9, voices: 2 },
+  conquer: { gain: 0.7, voices: 1 },
   explosion: { gain: 1, voices: 3 },
-  attack: { gain: 0.9, voices: 1 },
+  attack: { gain: 0.6, voices: 1 },
   capital: { gain: 1, voices: 1 },
   mirv: { gain: 1, voices: 2 },
   victory: { gain: 1, voices: 1 },
@@ -92,6 +97,8 @@ let others: GainNode;
 const clips = new Map<Sound, (Clip | undefined)[]>();
 const loading = new Map<Sound, Promise<void>>();
 const lastPlayed = new Map<Sound, number>();
+/** When the effects that wear were heard of late. */
+const heard = new Map<Sound, number[]>();
 const lastVariation = new Map<Sound, number>();
 const sounding = new Map<Sound, number>();
 /** What was played most recently, newest last - for the browser console and automated tests. */
@@ -206,16 +213,21 @@ function start(context: AudioContext, name: Sound, loudness: number, pan: number
 
 /**
  * Plays an effect, `loudness` 0 to 1 of the master volume, `pan` -1 (left) to 1 (right).
- * Silent until the user has interacted with the page.
+ * Silent until the user has interacted with the page. False if it came too soon after the last one of its kind.
  */
-export function play(name: Sound, loudness = 1, pan = 0): void {
+export function play(name: Sound, loudness = 1, pan = 0): boolean {
   const now = performance.now();
-  if (tooSoon(name, lastPlayed.get(name), now)) return;
+  if (tooSoon(name, lastPlayed.get(name), now)) return false;
   lastPlayed.set(name, now);
   played.push(name);
   if (played.length > 50) played.shift();
   const context = ctx;
-  if (!context || context.state !== 'running' || volume === 0) return;
+  if (WEARING.has(name)) {
+    const recent = (heard.get(name) ?? []).filter((t) => now - t < WEAR_MS);
+    loudness *= worn(recent.length);
+    heard.set(name, [...recent, now]);
+  }
+  if (!context || context.state !== 'running' || volume === 0) return true;
   if (clips.has(name)) start(context, name, loudness, pan);
   else {
     const job = load(context, name);
@@ -225,4 +237,5 @@ export function play(name: Sound, loudness = 1, pan = 0): void {
       });
     }
   }
+  return true;
 }

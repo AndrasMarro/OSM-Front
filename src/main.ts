@@ -730,7 +730,8 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
     if (result === 'ok' && cmd.type === 'attack' && game.factions[cmd.target]?.type === 'AI_TRIBE' && !s.prey.has(cmd.target)) s.prey.set(cmd.target, tribeWorth(game, game.factions[cmd.target]));
     watchTutorial(s, cmd, result);
     // The free-land shortcut fires on every click there; its refusals are not worth a buzz.
-    if (result === 'ok' || result === 'pending') play(ORDER_SOUND[cmd.type] ?? 'order');
+    // One attack after the other: the war cry now and then, a click for the rest.
+    if (result === 'ok' || result === 'pending') play(ORDER_SOUND[cmd.type] ?? 'order') || (cmd.type === 'attack' && play('order', 0.5));
     else if (!(cmd.type === 'attack' && cmd.target === NEUTRAL)) play('refuse');
   };
   if (map.getLayer(LAYER)) map.removeLayer(LAYER);
@@ -3443,7 +3444,7 @@ function hearEvents(s: Session): void {
     const own = e.type === 'conquest' && e.owner === mineId;
     if (own && e.loser !== undefined) celebrate(s, e.cell, e.loser, e.gold ?? 0);
     // A nuclear blast is heard everywhere.
-    if (!aborted && (e.type !== 'conquest' || own)) play(EVENT_SOUND[e.type], inView || own ? 1 : e.type === 'nuke' ? 0.6 : 0.15, e.type === 'capital' || own ? 0 : panOf(e.cell));
+    if (!aborted && (e.type !== 'conquest' || own)) play(EVENT_SOUND[e.type], e.type === 'battle' && e.owner !== mineId && e.against !== mineId ? 0.15 : inView || own ? 1 : e.type === 'nuke' ? 0.6 : 0.15, e.type === 'capital' || own ? 0 : panOf(e.cell));
     if ((e.type === 'hit' || e.type === 'sunk') && e.from !== undefined) {
       addShot(e.from, e.cell);
       if (inView || onScreen(e.from)) play('salvo', 1, panOf(e.from));
