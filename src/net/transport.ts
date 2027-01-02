@@ -102,6 +102,27 @@ export function localTransport(roomId: string): Transport {
   return transport;
 }
 
+/**
+ * A room's code says where its players meet: codes that begin like this peer to peer, all others on the relay server.
+ * Were each player to choose on their own, one of them would sit alone in the other network.
+ */
+export const P2P_PREFIX = 'p2p-';
+export const meetsPeerToPeer = (roomId: string): boolean => roomId.startsWith(P2P_PREFIX);
+
+/** Asks `connect` again and again, with growing pauses, until it answers or `patience` ms are over; then its last error. */
+export async function persist<T>(connect: () => Promise<T>, patience: number): Promise<T> {
+  const end = Date.now() + patience;
+  for (let i = 0; ; i++) {
+    try {
+      return await connect();
+    } catch (err) {
+      const wait = Math.min(250 * 2 ** i, 4000);
+      if (Date.now() + wait >= end) throw err;
+      await new Promise((ok) => setTimeout(ok, wait));
+    }
+  }
+}
+
 /** Raw bytes per chunk of a binary message on the relay: below its frame limit once base64-encoded. */
 const CHUNK_BYTES = 600 * 1024;
 /** How long to wait for the relay server before giving up on it. */

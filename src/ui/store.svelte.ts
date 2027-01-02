@@ -391,7 +391,8 @@ export const actions = {
   setNation: (_nation: NationProfile) => {},
   /** The host changed rules or opponents: save them, tell the account and the room. */
   settingsChanged: () => {},
-  createRoom: () => {},
+  /** Opens a room; its code, or null if there is no way into one. */
+  createRoom: async (): Promise<string | null> => null,
   leaveRoom: () => {},
   acceptOffer: (_offer: OfferView) => {},
   /** Calls off the attack on `target`. */

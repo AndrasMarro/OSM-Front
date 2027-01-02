@@ -22,7 +22,7 @@ import { etaTicks, mirvWarheads, planLaunch, sellUnitValue, unitCost, unitRegist
 import * as account from './net/account';
 import { Lobby } from './net/lobby';
 import { Lockstep, SPEEDS, TICK_MS, type PlayerCommand } from './net/lockstep';
-import { localTransport, relayTransport, trysteroTransport, type Transport } from './net/transport';
+import { localTransport, meetsPeerToPeer, P2P_PREFIX, persist, relayTransport, trysteroTransport, type Transport } from './net/transport';
 import { aroundBox, borderLines, dimLand, ownLand } from './osm/countries';
 import { lang, locale, t, tn, translatePage } from './i18n';
 import { loadEnglishPlaces } from './i18n/places';
@@ -1158,12 +1158,13 @@ Object.assign(actions, {
     const { centre } = frontOf(s.game, atk);
     if (centre >= 0) map.easeTo({ center: s.proj.lngLat((centre % s.game.width) + 0.5, Math.floor(centre / s.game.width) + 0.5), duration: 600 });
   },
-  createRoom: () => {
+  createRoom: async () => {
     const id = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => (b % 36).toString(36)).join('');
     sessionStorage.setItem(hostKey(id), '1');
     room = ui.room = id;
     location.hash = `room=${id}`;
-    void enterRoom(id);
+    await enterRoom(id, true);
+    return ui.lobby?.players.length ? room : null;
   },
   leaveRoom: async () => {
     lobby?.net.leave();
@@ -1269,28 +1270,39 @@ function renderLobby(): void {
   }
 }
 
-async function enterRoom(id: string): Promise<void> {
+/** How long the relay server is asked for: by who opens a room (then it becomes a peer-to-peer one), and by who belongs into one. */
+const OPEN_PATIENCE_MS = 12_000;
+const JOIN_PATIENCE_MS = 60_000;
+
+/** `fresh`: a room just made up, which nobody else can be in yet. */
+async function enterRoom(id: string, fresh = false): Promise<void> {
   room = ui.room = id;
-  void account.announceRoom(id);
   let net: Transport;
   try {
     // `?net=local` connects the tabs of one browser, for development and tests without relays.
     const params = new URLSearchParams(location.search);
-    // The relay server, if this build knows one (or the address bar names one); peer to peer otherwise,
-    // and as the fallback when the server cannot be reached. `?net=p2p` skips the server.
+    // The relay server, if this build knows one (or the address bar names one). `?net=p2p` skips the server.
     const relay = params.get('relay') ?? import.meta.env.VITE_RELAY_URL;
     if (params.get('net') === 'local') net = localTransport(id);
-    else if (relay && params.get('net') !== 'p2p') {
-      net = await relayTransport(relay, id).catch((err) => {
-        console.warn('relay server unreachable, falling back to peer-to-peer', err);
+    else if (!relay || params.get('net') === 'p2p' || meetsPeerToPeer(id)) net = await trysteroTransport(id);
+    else
+      net = await persist(() => relayTransport(relay, id), fresh ? OPEN_PATIENCE_MS : JOIN_PATIENCE_MS).catch((err) => {
+        // Whoever joins must wait where the others are. An empty room may move - and its new code tells them where to.
+        if (!fresh) throw err;
+        console.warn('relay server unreachable, opening a peer-to-peer room', err);
+        id = P2P_PREFIX + id;
+        sessionStorage.setItem(hostKey(id), '1');
+        room = ui.room = id;
+        history.replaceState(null, '', `#room=${id}`);
         return trysteroTransport(id);
       });
-    } else net = await trysteroTransport(id);
   } catch (err) {
-    console.error(err);
-    ui.lobby = { players: [], isHost: false, status: t('Die Verbindung zum Raum ist fehlgeschlagen.'), via: '' };
+    console.warn('room', err);
+    ui.lobby = { players: [], isHost: false, status: t('Der Spielserver ist von hier aus gerade nicht erreichbar.'), via: '' };
     return;
   }
+  // Friends see the room once it is known how to get there.
+  void account.announceRoom(id);
   net.onStatus = (status) => {
     if (status === 'reconnecting') {
       netNote = t('Verbindung unterbrochen – verbinde neu …');

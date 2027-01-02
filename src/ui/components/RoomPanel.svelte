@@ -24,7 +24,7 @@
   };
   const create = () => {
     ui.dialog = null;
-    actions.createRoom();
+    void actions.createRoom();
   };
   const copy = (text: string, what: string) => {
     const failed = () => (copied = t('Kopieren nicht möglich.'));
@@ -47,13 +47,14 @@
 
 {#if compact}
   <div class="compact">
-    <strong>{t('Raum')} {ui.room}</strong>
-    {#if ui.lobby}
+    {#if players.length}
+      <strong>{t('Raum')} {ui.room}</strong>
       <span class="who">{t('{n} Spieler', { n: players.length })}: {players.map((p) => who(p.nation)).join(', ')}</span>
+      <button type="button" onclick={() => copy(location.href, 'Link')}><Icon name="link" /> {t('Link kopieren')}</button>
     {:else}
-      <span class="who">{t('Verbinde …')}</span>
+      <strong>{t('Raum')}</strong>
+      <span class="who">{ui.lobby?.status ?? t('Verbinde …')}</span>
     {/if}
-    <button type="button" onclick={() => copy(location.href, 'Link')}><Icon name="link" /> {t('Link kopieren')}</button>
     <span class="copied" role="status">{copied}</span>
   </div>
 {:else if ui.room === null}
@@ -75,15 +76,16 @@
   </section>
 {:else}
   <section class="panel-room joined" aria-labelledby="room-heading">
-    <h2 id="room-heading">{t('Raum')} <strong>{ui.room}</strong></h2>
+    <!-- The code is final, and worth passing on, only once the room is open. -->
+    <h2 id="room-heading">{t('Raum')} {#if players.length}<strong>{ui.room}</strong>{/if}</h2>
     <div class="body">
-      <div class="row">
-        <button type="button" onclick={() => copy(ui.room!, 'Code')}><Icon name="content_copy" /> {t('Code kopieren')}</button>
-        <button type="button" onclick={() => copy(location.href, 'Link')}><Icon name="link" /> {t('Link kopieren')}</button>
-        {@render friends()}
-        <span class="copied" role="status">{copied}</span>
-      </div>
       {#if players.length}
+        <div class="row">
+          <button type="button" onclick={() => copy(ui.room!, 'Code')}><Icon name="content_copy" /> {t('Code kopieren')}</button>
+          <button type="button" onclick={() => copy(location.href, 'Link')}><Icon name="link" /> {t('Link kopieren')}</button>
+          {@render friends()}
+          <span class="copied" role="status">{copied}</span>
+        </div>
         <ul>
           {#each players as p (p.id)}
             <li>
@@ -97,6 +99,9 @@
       {/if}
       {#if !ui.lobby}
         <p role="status">{t('Verbinde …')}</p>
+      {:else if !players.length}
+        <p role="status">{ui.lobby.status}</p>
+        <p class="hint">{t('Oft findet dann der DNS-Server deines Netzwerks die Adresse nicht. Ein zweiter Versuch hilft meistens.')}</p>
       {:else if ui.lobby.isHost}
         <p role="status">{t('Du bist Host ({n} im Raum). Von diesem Raum aus kannst du beides starten: Feldzug und Provinzen.', { n: players.length })}</p>
       {:else}
@@ -104,6 +109,7 @@
       {/if}
       <div class="row end">
         <small>{ui.lobby?.via}</small>
+        {#if ui.lobby && !players.length}<button type="button" class="primary" onclick={() => location.reload()}><Icon name="sync" /> {t('Nochmal versuchen')}</button>{/if}
         <button type="button" class="danger" onclick={() => actions.leaveRoom()}><Icon name="logout" /> {t('Raum verlassen')}</button>
       </div>
     </div>

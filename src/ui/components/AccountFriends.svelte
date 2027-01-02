@@ -47,11 +47,10 @@
     }
   }
   async function invite(f: account.Friend) {
-    if (!ui.room) {
-      if (!ui.menu) return void (note = t('Beende zuerst dein laufendes Spiel, dann kannst du einen Raum öffnen.'));
-      actions.createRoom();
-    }
-    const room = ui.room!;
+    if (!ui.room && !ui.menu) return void (note = t('Beende zuerst dein laufendes Spiel, dann kannst du einen Raum öffnen.'));
+    if (!ui.room) note = t('Raum wird geöffnet …');
+    const room = ui.room ?? (await actions.createRoom());
+    if (!room) return void (note = t('Der Spielserver ist von hier aus gerade nicht erreichbar.'));
     note = (await account.inviteFriend(f.profile.id, room)) ? t('{name} ist in Raum {room} eingeladen.', { name: f.profile.display_name, room }) : t('Die Einladung ging nicht raus.');
   }
   function join(room: string) {
