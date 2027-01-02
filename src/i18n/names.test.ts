@@ -19,7 +19,7 @@ const GERMAN = /[äöüÄÖÜß]|[Rr]eich|[Rr]epublik|Kaiser|König|Fürsten|Cla
 
 /** The same in both languages, although they look German. */
 // prettier-ignore
-const SAME = new Set([
+const SAME = new Set(['Western', 
   'Thailand', 'Baden-Württemberg', 'Maryland', 'Queensland', 'Western Australia', 'England', 'Auckland', 'Gotland', 'Burgenland', 'Saarland', 'Somaliland', 'Landstraße', 'Rudolfsheim-Fünfhaus', 'Währing', 'Döbling', 'St. Pölten', 'Gänserndorf', 'Waidhofen an der Thaya', 'Staten Island', 'Westminster', 'Tempelhof-Schöneberg', 'Neukölln', 'Treptow-Köpenick', 'Brandenburg an der Havel', 'Eisenhüttenstadt', 'Lübben', 'Ostiense', 'Ostia', 'Ostankino', 'Üsküdar', 'Kadıköy', 'Eyüp', 'Bakırköy', 'Ümraniye', 'Küçükçekmece', 'Arnavutköy', 'Büyükçekmece', 'Çekmeköy', 'Çerkezköy', 'Gölcük', 'Şarköy', 'Reichskommissariat Ukraine', 'Reichskommissariat Ostland', 'Ostmark', 'Sudetenland', 'Ovamboland', 'Camagüey', 'Aqtöbe', 'Türkmenabat', 'Württemberg', 'Holland', 'Kaiser', 'Mare Cognitum', 'Stöfler', 'Schrödinger', 'Rowland', 'Ürümqi', 'Ostrava', 'Malmö', 'New Ireland', 'Port Hedland', 'Mühlviertel', 'Shetland', 'Öskemen', 'Türkistan', 'Osnabrück', 'Würzburg', 'Western Bahr el Ghazal', 'Western Equatoria', 'Kittilä', 'Nordland', 'Nord-Trøndelag', 'Jämtland', 'Västerbotten', 'Västernorrland', 'Oppland', 'Gävleborg', 'Örebro', 'Hordaland', 'Västra Götaland', 'Linköping', 'Jönköping', 'Mashonaland West', 'Mashonaland Central', 'Mashonaland East', 'Matabeleland North', 'Manicaland', 'North West', 'Matabeleland South', 'Berner Oberland',
 ]);
 

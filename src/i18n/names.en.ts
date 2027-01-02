@@ -200,5 +200,5 @@ export const NAMES_EN: Record<string, string> = {
   'Zentralukraine': 'Central Ukraine', 'Äquatoria': 'Equatoria', 'Äußere Hebriden': 'Outer Hebrides', 'Kurdufan': 'Kordofan',
   'Küste': 'Coast', 'Chanten und Mansen': 'Khanty-Mansi', 'Norddarfur': 'North Darfur', 'Süddarfur': 'South Darfur', 'Westdarfur': 'West Darfur', 'Zentraldarfur': 'Central Darfur',
   'Ostdarfur': 'East Darfur', 'Nordkurdufan': 'North Kordofan', 'Südkurdufan': 'South Kordofan', 'Blauer Nil': 'Blue Nile', 'Nordostgrönland': 'Northeast Greenland', 'Bougainville': 'Bougainville',
-  'Derry': 'Derry',
+  'Derry': 'Derry', 'Nördliches Nordkorea': 'Northern North Korea', 'Südliches Nordkorea': 'Southern North Korea',
 };

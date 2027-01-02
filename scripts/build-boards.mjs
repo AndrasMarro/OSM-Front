@@ -61,7 +61,7 @@ const PLANS = {
   Europe: {
     min: 0, most: 64,
     join: [
-      ['Spitzbergen', 'Spitzbergen'], ['Island', 'Island'], ['Irland', 'Irland', 'Nordirland'], ['Schottland', 'Highlands', 'Ostschottland', 'Südschottland', 'Nordostschottland', 'Färöer'], ['England', 'Großbritannien', 'Isle of Man', 'Jersey', 'Guernsey'],
+      ['Island', 'Island'], ['Irland', 'Irland', 'Nordirland'], ['Schottland', 'Highlands', 'Ostschottland', 'Südschottland', 'Nordostschottland', 'Färöer'], ['England', 'Großbritannien', 'Isle of Man', 'Jersey', 'Guernsey'],
       ['Norwegen', 'Norwegen'], ['Nordschweden', 'Norrbottens län', 'Västerbottens län', 'Jämtlands län', 'Västernorrlands län', 'Gävleborgs län', 'Dalarnas län'], ['Südschweden', 'Schweden'], ['Finnland', 'Finnland', 'Ålandinseln'], ['Dänemark', 'Dänemark'],
       ['Baltikum', 'Estland', 'Lettland', 'Litauen', 'Kaliningrad'], ['Belarus', 'Belarus'], ['Ukraine', 'Ukraine', 'Krim', 'Sewastopol'], ['Polen', 'Polen'], ['Tschechien und Slowakei', 'Tschechien', 'Slowakei'], ['Ungarn', 'Ungarn'], ['Alpenländer', 'Schweiz', 'Österreich', 'Liechtenstein'],
       ['Süddeutschland', 'Bayern', 'Baden-Württemberg', 'Hessen', 'Rheinland-Pfalz', 'Saarland', 'Thüringen', 'Sachsen'], ['Norddeutschland', 'Deutschland'], ['Benelux', 'Niederlande', 'Belgien', 'Luxemburg'],
@@ -75,14 +75,14 @@ const PLANS = {
       ['Kasan', 'Tatarstan', 'Udmurtien', 'Kirow', 'Uljanowsk'], ['Samara', 'Samara', 'Orenburg', 'Saratow'], ['Ural', 'Russland', 'Kasachstan'], ['Wolgograd', 'Wolgograd', 'Astrachan', 'Kalmückien'], ['Rostow', 'Rostow'],
       ['Nordkaukasus', 'Krasnodar', 'Adygeja', 'Stawropol', 'Karatschai-Tscherkessien', 'Kabardino-Balkarien', 'Nordossetien-Alanien', 'Inguschetien', 'Tschetschenien', 'Dagestan', 'Georgien', 'Armenien', 'Aserbaidschan'],
     ],
-    cut: { 'Türkei': [['Westtürkei', 29, 39.5], ['Anatolien', 34, 39], ['Osttürkei', 40.5, 39]], Ukraine: [['Westukraine', 25.5, 49.5], ['Zentralukraine', 31, 49.3], ['Ostukraine', 36.5, 48.5]], Archangelsk: [['Archangelsk', 43, 63.5], ['Nowaja Semlja', 57, 76]] },
+    cut: { 'Türkei': [['Westtürkei', 29, 39.5], ['Anatolien', 34, 39], ['Osttürkei', 40.5, 39]], Ukraine: [['Westukraine', 25.5, 49.5], ['Zentralukraine', 31, 49.3], ['Ostukraine', 36.5, 48.5]], Archangelsk: [['Archangelsk', 43, 63.5], ['Nenzen', 52, 67.5]] },
     regions: [
-      ['Nordeuropa', 'Spitzbergen', 'Norwegen', 'Nordschweden', 'Südschweden', 'Finnland', 'Dänemark'], ['Britische Inseln', 'Island', 'Irland', 'Schottland', 'England'], ['Westeuropa', 'Benelux', 'Nordfrankreich', 'Südfrankreich'],
+      ['Nordeuropa', 'Norwegen', 'Nordschweden', 'Südschweden', 'Finnland', 'Dänemark'], ['Britische Inseln', 'Island', 'Irland', 'Schottland', 'England'], ['Westeuropa', 'Benelux', 'Nordfrankreich', 'Südfrankreich'],
       ['Iberien', 'Nordspanien', 'Südspanien', 'Portugal'], ['Italien und Alpen', 'Norditalien', 'Süditalien', 'Alpenländer'], ['Mitteleuropa', 'Norddeutschland', 'Süddeutschland', 'Polen', 'Tschechien und Slowakei', 'Ungarn'],
       ['Balkan', 'Westbalkan', 'Serbien und Albanien', 'Rumänien', 'Bulgarien', 'Griechenland'], ['Osteuropa', 'Baltikum', 'Belarus', 'Westukraine', 'Zentralukraine', 'Ostukraine'], ['Türkei', 'Westtürkei', 'Anatolien', 'Osttürkei'],
-      ['Nordrussland', 'Karelien', 'Archangelsk', 'Nowaja Semlja', 'Komi', 'Sankt Petersburg', 'Wologda'], ['Südrussland', 'Moskau', 'Woronesch', 'Wolgograd', 'Rostow', 'Nordkaukasus'], ['Wolga und Ural', 'Nischni Nowgorod', 'Kasan', 'Samara', 'Ural'],
+      ['Nordrussland', 'Karelien', 'Archangelsk', 'Nenzen', 'Komi', 'Sankt Petersburg', 'Wologda'], ['Südrussland', 'Moskau', 'Woronesch', 'Wolgograd', 'Rostow', 'Nordkaukasus'], ['Wolga und Ural', 'Nischni Nowgorod', 'Kasan', 'Samara', 'Ural'],
     ],
-    sea: [['Finnland', 'Baltikum'], ['Süditalien', 'Griechenland']],
+    sea: [['Finnland', 'Baltikum'], ['Süditalien', 'Griechenland'], ['Nordspanien', 'England'], ['Osttürkei', 'Nordkaukasus']],
   },
   USA: {
     join: [['Alaska', 'Alaska', 'Yukon', 'British Columbia', 'Kanada'], ['Neuengland', 'Maine', 'New Hampshire', 'Vermont', 'Massachusetts', 'Rhode Island', 'Connecticut'], ['Pennsylvania', 'Pennsylvania', 'New Jersey', 'Delaware', 'Maryland', 'Washington, D.C.'], ['Virginia', 'Virginia', 'West Virginia']],
@@ -99,26 +99,26 @@ const PLANS = {
       ['Westirland', 'West', 'Mid-West', 'South-West'], ['Nordirland', 'Nordirland', 'Border'], ['Mittelengland', 'Midlands', 'Ostengland'], ['Wales', 'Wales'], ['Südengland', 'Südostengland', 'Südwestengland', 'London', 'Jersey', 'Guernsey'],
     ],
   },
-  Americas: { rename: { Nunavut: 'Nordkanada' }, sea: [['Kuba', 'Mexiko-Stadt'], ['Santo Domingo', 'Venezuela']] },
+  Americas: { rename: { Nunavut: 'Nordkanada', Mexiko: 'Mexiko und Karibik', Ostkanada: 'Südkanada', Westbrasilien: 'Westbrasilien und Bolivien' }, sea: [['Sermersooq', 'Québec'], ['Dominikanische Republik', 'Venezuela']] },
   Asia: { rename: { Sacha: 'Ostsibirien', Krasnojarsk: 'Westsibirien' } },
   Australia: { rename: { 'Western Australia': 'Südwestaustralien', Westaustralien: 'Nordwestaustralien', Queensland: 'Ostküste', Ostaustralien: 'Nordqueensland', Neuseeland: 'Neuseeland und Inseln' } },
-  Balkans: { sea: [['Çanakkale', 'Nördliche Ägäis']] },
+  Balkans: { rename: { Balkan: 'Albanien und Epirus' }, sea: [['Çanakkale', 'Nördliche Ägäis']] },
   Caucasus: { rename: { Westrussland: 'Westkaukasus', Stawropol: 'Nordkaukasus' } },
-  CentralAmerica: { rename: { Sonora: 'Nordwestmexiko', Chihuahua: 'Nordmexiko', Coahuila: 'Nordostmexiko', 'Südmexiko': 'Zentralmexiko', Ostmexiko: 'Yucatán und Guatemala', 'Mexiko-Stadt': 'Südmexiko', Kuba: 'Kuba und Jamaika', 'Dominikanische Republik und Haiti': 'Bahamas und Hispaniola' } },
+  CentralAmerica: { rename: { Sonora: 'Nordwestmexiko', Chihuahua: 'Nordmexiko', Coahuila: 'Nordostmexiko', 'Südmexiko': 'Zentralmexiko', Ostmexiko: 'Yucatán und Guatemala', 'Mexiko-Stadt': 'Südmexiko', Kuba: 'Kuba und Jamaika', 'Dominikanische Republik': 'Hispaniola und Puerto Rico' }, sea: [['Jamaika', 'Panama-Stadt']] },
   CentralAsia: { rename: { 'Aqtöbe': 'Nordwestkasachstan', Qaraghandy: 'Zentralkasachstan', Qysylorda: 'Südkasachstan' } },
   CentralEurope: { rename: { Norddeutschland: 'Ostdeutschland', 'Ermland-Masuren': 'Nordpolen', 'Großpolen': 'Westpolen', Bayern: 'Süddeutschland und Schweiz', Westdeutschland: 'Westdeutschland und Benelux', Ungarn: 'Ungarn und Slowakei' } },
   China: { rename: { Heilongjiang: 'Mandschurei', Qinghai: 'Nordwestchina' } },
-  EastAsia: { rename: { Chubu: 'Chubu und Kansai', Chugoku: 'Chugoku und Shikoku' } },
-  Iberia: { rename: { Ostspanien: 'Ostandalusien', Andalusien: 'Westandalusien', 'Kastilien-La Mancha': 'Ostspanien', Aragonien: 'Aragonien und Katalonien', Kanaren: 'Kanaren und Madeira' } },
-  Italy: { rename: { Latium: 'Mittelitalien', Apulien: 'Süditalien' } },
-  MiddleEast: { rename: { 'al-Hudud asch-schamaliyya': 'Nordarabien', Kerman: 'Südiran', Syrien: 'Levante', 'Saudi-Arabien-West': 'Hedschas', Riad: 'Nadschd', 'Saudi-Arabien und Jemen': 'Südarabien' }, sea: [['Zypern', 'Syrien']] },
+  EastAsia: { rename: { Chubu: 'Kanto und Chubu', Kansai: 'Kansai und Chugoku', Nordnordkorea: 'Nördliches Nordkorea', 'Südnordkorea': 'Südliches Nordkorea' }, sea: [['Sapporo', 'Niigata']] },
+  Iberia: { rename: { Ostspanien: 'Ostandalusien', Andalusien: 'Westandalusien', 'Kastilien-La Mancha': 'Ostspanien', Aragonien: 'Aragonien und Katalonien', Kanaren: 'Kanaren und Madeira' }, sea: [['Las Palmas', 'Cádiz'], ['Balearische Inseln', 'Barcelona']] },
+  Italy: { rename: { Latium: 'Mittelitalien', Apulien: 'Süditalien' }, sea: [['Palermo', 'Neapel'], ['Palermo', 'Cagliari']] },
+  MiddleEast: { rename: { 'al-Hudud asch-schamaliyya': 'Nordarabien', Kerman: 'Südiran', Syrien: 'Levante', 'Saudi-Arabien-West': 'Hedschas', Riad: 'Nadschd', 'Saudi-Arabien und Jemen': 'Südarabien', Vorderasien: 'Irak und Westiran', Nordiran: 'Ostiran' }, sea: [['Zypern', 'Syrien'], ['Zypern', 'Gaziantep'], ['Hurghada', 'Tabuk']] },
   NileRegion: { rename: { 'Asch-Schamaliyya': 'Nordsudan', 'Schamal Darfur': 'Darfur', 'Al-Bahr al-ahmar': 'Ostsudan', 'Schamal Kurdufan': 'Kurdufan', 'Western Equatoria': 'Äquatoria', Amhara: 'Nordäthiopien', Oromia: 'Südäthiopien' } },
-  NorthAmerica: { rename: { Nunavut: 'Nordkanada', Alaska: 'Westkanada und Alaska', 'Québec': 'Ostkanada', Wyoming: 'Nordweststaaten', 'USA-Ost': 'Mittlerer Westen', 'USA-West': 'Südweststaaten', 'New York': 'Ostküste und Golf', Mexiko: 'Mexiko und Karibik' }, sea: [['Kuba', 'Mérida']] },
-  Russia: { rename: { 'Jamal-Nenzen': 'Westsibirien', Krasnojarsk: 'Ostsibirien', Sacha: 'Jakutien', Moskau: 'Zentralrussland und Wolga', Westrussland: 'Nordrussland', Ostrussland: 'Tschuktschen und Kamtschatka', Chabarowsk: 'Ferner Osten' } },
-  Scandinavia: { rename: { Lappland: 'Nordfinnland', 'Västerbottens län': 'Nordschweden', Nordsavo: 'Ostfinnland', Nordland: 'Nordnorwegen', 'Dalarnas län': 'Mittelschweden', 'Südschweden': 'Südschweden und Dänemark' } },
+  NorthAmerica: { rename: { Nunavut: 'Nordkanada', Alaska: 'Westkanada und Alaska', 'Québec': 'Ostkanada', Wyoming: 'Nordweststaaten', 'USA-Ost': 'Mittlerer Westen', 'USA-West': 'Südweststaaten', 'New York': 'Ostküste und Golf', Texas: 'Südstaaten', Mexiko: 'Mexiko und Karibik' }, sea: [['Kuba', 'Mérida'], ['Kuba', 'Jacksonville'], ['Sermersooq', 'Neufundland und Labrador']] },
+  Russia: { rename: { 'Jamal-Nenzen': 'Westsibirien', Krasnojarsk: 'Taimyr', Sacha: 'Jakutien', Moskau: 'Zentralrussland und Wolga', Westrussland: 'Nordrussland', Ostrussland: 'Ostsibirien', 'Petropawlowsk-Kamtschatski': 'Tschuktschen und Kamtschatka', Chabarowsk: 'Ferner Osten', 'Südrussland': 'Altai', Rostow: 'Südrussland' }, sea: [['Kamtschatka', 'Sachalin'], ['Magadan', 'Sachalin']] },
+  Scandinavia: { rename: { Lappland: 'Nordfinnland', 'Västerbottens län': 'Nordschweden', Nordsavo: 'Ostfinnland', Nordland: 'Nordnorwegen', 'Dalarnas län': 'Mittelschweden', 'Västra Götalands län': 'Südschweden' } },
   SouthAmerica: { rename: { 'Pará': 'Ostamazonien', Amazonas: 'Westamazonien', Bolivien: 'Bolivien und Chile' } },
-  SouthAsia: { rename: { 'Himachal Pradesh': 'Nordindien', Rajasthan: 'Nordwestindien', 'Madhya Pradesh': 'Zentralindien', Kalkutta: 'Bengalen und Nepal', Maharashtra: 'Westindien', Belutschistan: 'Südpakistan', Punjab: 'Nordpakistan' } },
-  SoutheastAsia: { rename: { Westindonesien: 'Sumatra', Nordindonesien: 'Borneo', Jakarta: 'Java und Südsumatra', 'Nusa Tenggara Timur': 'Kleine Sundainseln' }, sea: [['Palawan', 'San Jose']] },
+  SouthAsia: { rename: { 'Himachal Pradesh': 'Nordindien', Rajasthan: 'Nordwestindien', 'Madhya Pradesh': 'Zentralindien', 'Nepal und Indien': 'Bengalen und Nepal', Odisha: 'Bihar und Odisha', Maharashtra: 'Westindien', Belutschistan: 'Südpakistan', Punjab: 'Nordpakistan' } },
+  SoutheastAsia: { rename: { Westindonesien: 'Sumatra', Samarinda: 'Borneo', Jakarta: 'Java und Südsumatra', 'Sulawesi Tengah': 'Sulawesi und Molukken' }, sea: [['Palawan', 'San Jose'], ['Davao', 'Manado'], ['Medan', 'Hat Yai']] },
   SouthernAfrica: { rename: { Tete: 'Südmosambik', Nordkap: 'Westsüdafrika' } },
   WestAfrica: { rename: { Timbuktu: 'Mali', Kayes: 'Senegambien' } },
 };
@@ -149,7 +149,8 @@ const WORLD = {
     ['Ozeanien', 'Indonesien', 'Neuguinea', 'Westaustralien', 'Ostaustralien', 'Neuseeland'], ['Antarktis', 'Antarktis'],
   ],
   sea: [['Argentinien', 'Grahamland'], ['Südafrika', 'Königin-Maud-Land'], ['Neuseeland', 'Viktorialand'], ['Brasilien', 'Westafrika'], ['Ostafrika', 'Arabien'], ['Westeuropa', 'Nordafrika'], ['Südeuropa', 'Ägypten'],
-    ['Island', 'Britische Inseln'], ['Skandinavien', 'Britische Inseln'], ['Skandinavien', 'Mitteleuropa'], ['Neuseeland', 'Ostaustralien'], ['Westaustralien', 'Wilkesland']],
+    ['Island', 'Britische Inseln'], ['Skandinavien', 'Britische Inseln'], ['Skandinavien', 'Mitteleuropa'], ['Neuseeland', 'Ostaustralien'], ['Westaustralien', 'Wilkesland'],
+    ['Grönland', 'Island'], ['Indonesien', 'Neuguinea'], ['Indonesien', 'Westaustralien'], ['Madagaskar', 'Ostafrika']],
 };
 PLANS.World = PLANS.WorldEqualArea = WORLD;
 const DEFAULT = { provinces: 42, min: 0.28, join: [], cut: {} };
@@ -169,6 +170,7 @@ const { fillPolygon } = await load('/src/core/maps/rasterize.ts');
 const { nameBoard } = await load('/src/core/maps/names.ts');
 const { encodeCells } = await load('/src/core/maps/division.ts');
 const { isLand, Terrain } = await load('/src/core/terrain.ts');
+const { boardTerrain } = await load('/src/core/setup.ts');
 const places = JSON.parse(fs.readFileSync(new URL('../src/assets/places.json', import.meta.url), 'utf8'));
 await vite.close();
 
@@ -354,6 +356,7 @@ export function cutMap(id, terrain) {
   const proj = new GridProjection(pack.bbox, pack.grid.width);
   const { width: w, height: h } = proj;
   const n = w * h;
+  terrain = boardTerrain(terrain, proj, pack.theme); // the small islands are not on the board
   const onGrid = (lng, lat) => proj.fromWorld(worldX((pack.theme === 'atlas' ? toAtlas(lng, lat) : [lng, lat])[0]), worldY(Math.max(-85.05, Math.min(85.05, (pack.theme === 'atlas' ? toAtlas(lng, lat) : [lng, lat])[1]))));
   const land = (c) => isLand(terrain[c]);
   // True area, in cells at the equator: the map's projection makes the far north and south look several times as big.

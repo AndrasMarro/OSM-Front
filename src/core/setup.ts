@@ -78,12 +78,65 @@ function seatRulers(game: Game): void {
   }
 }
 
+/** Islands and lakes under this share of a map's land are not on the board of the province game: specks that only distract. */
+const SPECK_SHARE = 5e-4;
+/** Islands wholly beyond 70° of latitude have to be this big: a flat map blows them up, and they are only dead ends. */
+const POLAR_SHARE = 2e-2;
+const boards = new WeakMap<Uint8Array, Uint8Array>();
+
+/**
+ * The terrain of the province game: a copy in which small islands have sunk and ponds are filled. The same array for the
+ * same terrain.
+ * Sizes are true ones where the map has them: Mercator blows up every islet of the Arctic.
+ */
+export function boardTerrain(terrain: Uint8Array, proj: GridProjection, theme: MapPackDefinition['theme'] = 'earth'): Uint8Array {
+  const known = boards.get(terrain);
+  if (known) return known;
+  const { width, height } = proj;
+  // Whole numbers, so that every player's machine sinks the same islands.
+  const size = (lat: number) => (theme === 'earth' ? Math.round(1024 * Math.cos((lat * Math.PI) / 180) ** 2) : 1024);
+  const row = Array.from({ length: height }, (_, y) => size(proj.lngLat(0.5, y + 0.5)[1]));
+  const seen = new Uint8Array(terrain.length);
+  const queue = new Int32Array(terrain.length);
+  const patches: { from: number; to: number; area: number; share: number; land: boolean }[] = [];
+  let all = 0;
+  for (let start = 0, end = 0; start < terrain.length; start++) {
+    if (seen[start] || terrain[start] === Terrain.OUT_OF_BOUNDS) continue;
+    const land = isLand(terrain[start]);
+    const from = end;
+    let area = 0;
+    let near = 0; // the cell size at its end towards the equator
+    let inside = true; // a pond in the land beyond the map's borders stays what it is
+    seen[start] = 1;
+    queue[end++] = start;
+    for (let i = from; i < end; i++) {
+      const c = queue[i];
+      const x = c % width;
+      const cell = row[(c - x) / width];
+      area += cell;
+      near = Math.max(near, cell);
+      for (const n of [x > 0 ? c - 1 : -1, x < width - 1 ? c + 1 : -1, c - width, c + width]) {
+        if (n < 0 || n >= terrain.length || seen[n]) continue;
+        if (terrain[n] === Terrain.OUT_OF_BOUNDS) inside = false;
+        else if (isLand(terrain[n]) === land) ((seen[n] = 1), (queue[end++] = n));
+      }
+    }
+    if (land || inside) patches.push({ from, to: end, area, share: land && near < size(70) ? POLAR_SHARE : SPECK_SHARE, land });
+    if (land) all += area;
+  }
+  const out = terrain.slice();
+  for (const { from, to, area, share, land } of patches) if (area < all * share) for (let i = from; i < to; i++) out[queue[i]] = land ? Terrain.WATER : Terrain.PLAINS;
+  boards.set(terrain, out);
+  return out;
+}
+
 /**
  * Builds a game on `terrain` and populates it from the map pack: nations and
  * named tribes at their spawn points, then random tribes on the land left over.
  * The province game ignores the pack's spawns and opponents: its AI are the rulers of the rules.
  */
 export function createGame(pack: MapPackDefinition, proj: GridProjection, terrain: Uint8Array, seed: number, difficulty: Difficulty = 'normal'): Game {
+  if (pack.rules?.mode === 'provinces') terrain = boardTerrain(terrain, proj, pack.theme);
   const weights: number[] = [];
   for (const [name, w] of Object.entries(pack.terrainWeights ?? {})) weights[Terrain[name as TerrainName]] = w;
   // Real cities on playable land; where two share a cell, the bigger one (first in the catalogue) stays.
