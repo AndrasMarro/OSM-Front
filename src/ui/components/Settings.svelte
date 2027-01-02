@@ -1,8 +1,9 @@
 <script lang="ts">
   import { lang, setLang, t } from '../../i18n';
+  import KeyBindings from './KeyBindings.svelte';
   import { onVision, setVision, vision, type Vision } from '../../render/vision';
 
-  /** What holds for the person, not for a game: language and colour vision. Works without an account too. */
+  /** What holds for the person, not for a game: language, colour vision and keys. Works without an account too. */
   const VISIONS: { id: Vision; name: string; text: string }[] = [
     { id: 'normal', name: t('Normal'), text: t('Farben wie vorgesehen') },
     { id: 'protan', name: t('Protanopie'), text: t('Rotblindheit') },
@@ -29,6 +30,10 @@
     {/each}
   </div>
   <small>{t('Gebiete, Fronten und Warnungen bekommen Farben, die sich gut unterscheiden lassen, und zusätzliche Muster. Gilt sofort, nur auf diesem Gerät und nur für dich.')}</small>
+</fieldset>
+<fieldset>
+  <legend>{t('Tasten')}</legend>
+  <KeyBindings />
 </fieldset>
 
 <style>

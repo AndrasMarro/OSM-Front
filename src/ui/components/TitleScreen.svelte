@@ -5,6 +5,7 @@
   import { formatDate, releases } from '../changelog';
   import { GAMES } from '../games';
   import { DOCTRINE_ICON } from '../icons';
+  import { keyName, onKeys } from '../keys';
   import { actions, boardIdentity, openShop, ui, weeklyWaits, type GameKind } from '../store.svelte';
   import Avatar from './Avatar.svelte';
   import FlagView from './FlagView.svelte';
@@ -14,6 +15,8 @@
 
   /** The first screen: the game's name, the player's banner and the big choices. Everything else is one level down. */
   const profile = $derived(ui.profile);
+  let room = $state(keyName('room'));
+  $effect(() => onKeys(() => (room = keyName('room'))));
   const waiting = $derived(ui.social.requests + ui.social.invites.length);
   const me = $derived(boardIdentity());
   const title = $derived(tn(ui.game === 'provinces' ? me.name : ui.nation.name));
@@ -118,7 +121,7 @@
       {/if}
       {#if ui.room === null}
         <button type="button" class="multi" aria-haspopup="dialog" aria-keyshortcuts="R" onclick={() => (ui.dialog = 'room')}>
-          <Icon name="groups" size="1.5em" /> <strong>{t('Mehrspieler')}</strong> <small>{t('Raum erstellen oder beitreten')}</small> <kbd>R</kbd>
+          <Icon name="groups" size="1.5em" /> <strong>{t('Mehrspieler')}</strong> <small>{t('Raum erstellen oder beitreten')}</small> <kbd>{room}</kbd>
         </button>
       {:else}
         <RoomPanel />

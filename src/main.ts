@@ -55,6 +55,7 @@ import { flushSync, mount } from 'svelte';
 import App from './ui/App.svelte';
 import Fronts from './ui/components/Fronts.svelte';
 import { icon } from './ui/icons';
+import { actionOf, keyName, onKeys, TARGET_UNITS } from './ui/keys';
 import { exportPack, store as storeMaps, stored as storedMaps } from './ui/custom-maps';
 import { actions, boardIdentity, boardRules, checkedProvinces, checkedSettings, currentDifficulty, currentMapId, currentRules, defaultRules, isOldDefault, mainRules, mergeOptions, optionsFor, PLAYER_COLORS, ruleFields, reportGame, shownThrows, storeNation, storeOptions, storeProvinces, storeRules, THROW_MS, ui, withOptions, type GameEnd, type GameKind, type FrontView, type OfferView } from './ui/store.svelte';
 import { gameFacts } from './ui/achievements';
@@ -91,14 +92,6 @@ const BUILD_HINT: Partial<Record<OrderResult, string>> = { place: t('Nicht dein 
 /** Gold in one gift. */
 const GOLD_GIFT = 100;
 /** Units that get a key of their own (after the buildings) to aim them straight at the map. */
-const TARGET_HOTKEYS: [unit: string, key: string][] = [
-  ['TransportShip', 't'],
-  ['Warship', 'k'],
-  ['Bomber', '8'],
-  ['Missile', '9'],
-  ['Nuke', '0'],
-  ['MIRV', 'x'],
-];
 
 interface Session {
   pack: MapPackDefinition;
@@ -1671,33 +1664,51 @@ function setMode(next: Mode): void {
 // --- hotkey bar -------------------------------------------------------------------
 
 interface Slot {
-  key: string;
+  /** In keys.ts: the id of the building or unit. */
+  action: string;
   mode: NonNullable<Mode>;
   button: HTMLButtonElement;
   price: HTMLElement;
 }
 const slots: Slot[] = [];
 {
-  const add = (key: number | string, slotMode: NonNullable<Mode>, icon: string, german: string, art: string) => {
+  const add = (action: string, slotMode: NonNullable<Mode>, icon: string, german: string, art: string) => {
     const name = tn(german);
     const button = Object.assign(document.createElement('button'), { type: 'button', title: name });
     const price = document.createElement('small');
     const picture = art ? Object.assign(new Image(), { src: art, alt: '', className: 'art' }) : Object.assign(document.createElement('b'), { textContent: icon });
-    button.append(Object.assign(document.createElement('kbd'), { textContent: `${key}` }), picture, price);
-    button.setAttribute('aria-label', t('{name} (Taste {key})', { name, key }));
-    const slot: Slot = { key: `${key}`, mode: slotMode, button, price };
+    button.append(document.createElement('kbd'), picture, price);
+    const slot: Slot = { action, mode: slotMode, button, price };
     button.addEventListener('click', () => toggleSlot(slot));
     slots.push(slot);
     return button;
   };
   const buildings = buildingRegistry.list().slice(0, 7);
-  const units = TARGET_HOTKEYS.map(([id, key]) => [unitRegistry.get(id)!, key] as const);
+  const units = TARGET_UNITS.map((id) => unitRegistry.get(id)!);
   $('slots').append(
-    ...buildings.map((def, i) => add(i + 1, { kind: 'build', def }, def.icon, def.name, buildingIconUrl(def.id))),
+    ...buildings.map((def) => add(def.id, { kind: 'build', def }, def.icon, def.name, buildingIconUrl(def.id))),
     Object.assign(document.createElement('span'), { className: 'gap' }),
-    ...units.map(([unit, key]) => add(key, { kind: 'target', unit }, unit.icon, unit.name, unitIconUrl(unit.id))),
+    ...units.map((unit) => add(unit.id, { kind: 'target', unit }, unit.icon, unit.name, unitIconUrl(unit.id))),
   );
 }
+/** Writes the keys wherever one is named: on the buttons, in the help and in the tutorial. */
+function showKeys(): void {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-key]')) put(el, keyName(el.dataset.key!));
+  for (const { action, button } of slots) {
+    put(button.querySelector('kbd')!, keyName(action));
+    button.setAttribute('aria-label', t('{name} (Taste {key})', { name: button.title, key: keyName(action) }));
+  }
+  $('troops').title = t('Truppenanteil ({less} / {more})', { less: keyName('less'), more: keyName('more') });
+  for (const [step, action] of [['-1', 'less'], ['1', 'more']]) document.querySelector<HTMLElement>(`#amount [data-step="${step}"]`)!.title = t('{key} (mit Umschalt: 5)', { key: keyName(action) });
+  $('turn-next').title = keyName('next');
+  renderGuide();
+}
+onKeys(showKeys);
+queueMicrotask(showKeys); // once all of this file has run
+$('keys-open').addEventListener('click', () => {
+  $<HTMLDetailsElement>('game-menu').open = false;
+  ui.dialog = 'keys';
+});
 const sameMode = (a: Mode, b: Mode) => a !== null && b !== null && (a.kind === 'build' ? b.kind === 'build' && a.def === b.def : b.kind === 'target' && a.unit === b.unit);
 const toggleSlot = (slot: Slot) => setMode(sameMode(mode, slot.mode) ? null : slot.mode);
 
@@ -1715,7 +1726,8 @@ function refreshHotbar(): void {
 }
 
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
+  // In a dialog it only closes the dialog.
+  if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('dialog')) {
     setMode(null);
     if (session) {
       session.ship = -1;
@@ -1726,33 +1738,35 @@ addEventListener('keydown', (e) => {
     }
   }
   if (ui.end || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.('input:not([type=range]), select, textarea, dialog')) return;
-  if (e.key === 'm' || e.key === 'M') {
+  const action = actionOf(e);
+  if (action === 'mute') {
     setVolume(getVolume() > 0 ? 0 : unmuted);
     showVolume();
     toast(getVolume() > 0 ? t('Ton an.') : t('Ton aus.'));
   }
   if (!session || ui.menu) return;
-  if (e.key === 'h' || e.key === 'H') help.showModal();
+  if (action === 'help') help.showModal();
   if (!me()?.alive) return;
-  const slot = session.game.provinces ? undefined : slots.find((s) => s.key === e.key);
+  const slot = session.game.provinces ? undefined : slots.find((s) => s.action === action);
   if (slot) toggleSlot(slot);
-  const step = { q: -1, e: 1 }[e.key.toLowerCase()];
+  const step = action === 'less' ? -1 : action === 'more' ? 1 : 0;
   if (step && session.game.provinces) bumpAmount(step * (e.shiftKey ? 5 : 1));
   else if (step) setStrength(Number(strength.value) + step * 10);
-  if (session.game.provinces && (e.key === 'v' || e.key === 'V')) toggleMove();
+  if (session.game.provinces && action === 'move') toggleMove();
 });
 
 // --- camera keys: WASD and arrows -----------------------------------------------------
 
-const PAN_KEYS: Record<string, [number, number]> = { w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
+const PAN: Record<string, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 /** Screen pixels per second: the same on every zoom level, so the ground covered follows the zoom. */
 const PAN_SPEED = 700;
-const held = new Set<string>();
+/** Key held down → where it moves the camera. */
+const held = new Map<string, [number, number]>();
 addEventListener('keydown', (e) => {
-  const key = e.key.toLowerCase();
-  if (!(key in PAN_KEYS) || e.ctrlKey || e.metaKey || e.altKey || !session || ui.menu || ui.end || (e.target as HTMLElement).closest?.('input, select, textarea, dialog')) return;
+  const pan = PAN[actionOf(e) ?? ''];
+  if (!pan || e.ctrlKey || e.metaKey || e.altKey || !session || ui.menu || ui.end || (e.target as HTMLElement).closest?.('input, select, textarea, dialog')) return;
   e.preventDefault();
-  held.add(key);
+  held.set(e.key.toLowerCase(), pan);
 });
 addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
 addEventListener('blur', () => held.clear());
@@ -1764,9 +1778,9 @@ function panCamera(now: number): void {
   if (held.size === 0 || !session || ui.menu || ui.end) return held.clear();
   let dx = 0;
   let dy = 0;
-  for (const key of held) {
-    dx += PAN_KEYS[key][0];
-    dy += PAN_KEYS[key][1];
+  for (const [x, y] of held.values()) {
+    dx += x;
+    dy += y;
   }
   if (dx || dy) map.panBy([dx * PAN_SPEED * dt, dy * PAN_SPEED * dt], { animate: false });
 }
@@ -1778,7 +1792,7 @@ const speedButtons = SPEEDS.map((speed) => {
   const button = Object.assign(document.createElement('button'), { type: 'button', textContent: SPEED_LABEL[speed] });
   button.dataset.speed = `${speed}`;
   if (speed === 0) button.innerHTML = icon('pause');
-  button.setAttribute('aria-label', speed === 0 ? t('Pause (Leertaste)') : t('Geschwindigkeit {speed}', { speed: SPEED_LABEL[speed] }));
+  button.setAttribute('aria-label', speed === 0 ? t('Pause') : t('Geschwindigkeit {speed}', { speed: SPEED_LABEL[speed] }));
   button.addEventListener('click', () => {
     setSpeed(speed);
     button.blur(); // the space bar pauses the game, not this button again
@@ -1811,20 +1825,21 @@ function refreshSpeed(): void {
     if (b.getAttribute('aria-pressed') !== pressed) b.setAttribute('aria-pressed', pressed);
     if (b.disabled !== !ls.host) b.disabled = !ls.host;
   }
-  const title = ls.host ? t('Leertaste: Pause · + / − : schneller / langsamer') : t('Der Host bestimmt das Spieltempo.');
+  const title = ls.host ? t('{pause}: Pause · {faster} / {slower} : schneller / langsamer', { pause: keyName('pause'), faster: keyName('faster'), slower: keyName('slower') }) : t('Der Host bestimmt das Spieltempo.');
   if ($('speed').title !== title) $('speed').title = title;
 }
 addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement;
+  const action = actionOf(e);
   // A focused button takes the space bar for itself; everything else is ours.
   if (!session || ui.menu || ui.end || e.ctrlKey || e.metaKey || e.altKey || target.closest?.('input:not([type=range]), select, textarea, dialog') || (e.key === ' ' && target.closest?.('button'))) return;
   const speed = session.lockstep.speed;
   const i = SPEEDS.indexOf(speed as (typeof SPEEDS)[number]);
-  if (e.key === ' ') {
+  if (action === 'pause') {
     e.preventDefault();
     setSpeed(speed === 0 ? resumeSpeed : 0);
-  } else if (e.key === '+' || e.key === '.') setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]);
-  else if (e.key === '-' || e.key === ',') setSpeed(SPEEDS[Math.max(1, i - 1)]);
+  } else if (action === 'faster') setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]);
+  else if (action === 'slower') setSpeed(SPEEDS[Math.max(1, i - 1)]);
 });
 // Right click or a long press: out of build or target mode - or the context menu, where the pointer is.
 function contextAt(x: number, y: number): void {
@@ -2341,7 +2356,7 @@ for (const [id, end] of [['turn-next', false], ['turn-end', true]] as const) {
   });
 }
 addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter' || e.repeat || !session || ui.menu || ui.end || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (actionOf(e) !== 'next' || e.repeat || !session || ui.menu || ui.end || e.ctrlKey || e.metaKey || e.altKey) return;
   if ((e.target as HTMLElement).closest?.('input, select, textarea, dialog, button, summary, a')) return;
   if (!$('turn').hidden && !$('turn-acts').hidden) $('turn-next').click();
 });
@@ -2644,7 +2659,7 @@ function renderGuide(): void {
   // The step texts are our own; `**bold**` and `key` marks become elements, everything else stays text.
   $('guide-text').replaceChildren(
     ...step.text.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part) =>
-      part.startsWith('**') ? Object.assign(document.createElement('b'), { textContent: part.slice(2, -2) }) : part.startsWith('`') ? Object.assign(document.createElement('kbd'), { textContent: part.slice(1, -1) }) : part,
+      part.startsWith('**') ? Object.assign(document.createElement('b'), { textContent: part.slice(2, -2) }) : part.startsWith('`') ? Object.assign(document.createElement('kbd'), { textContent: part.slice(1, -1).replace(/^\{(\w+)\}$/, (_, action: string) => keyName(action)) }) : part,
     ),
   );
   $('guide-button').textContent = tutorial.finished ? t('Freies Spiel starten') : t('Tutorial überspringen');

@@ -3,6 +3,7 @@
   import { t } from '../i18n';
   import AccountDialog from './components/AccountDialog.svelte';
   import AchievementsDialog from './components/AchievementsDialog.svelte';
+  import KeyBindings from './components/KeyBindings.svelte';
   import NationDialog from './components/NationDialog.svelte';
   import DiceTray from './components/DiceTray.svelte';
   import EndScreen from './components/EndScreen.svelte';
@@ -19,6 +20,7 @@
   import ShopDialog from './components/ShopDialog.svelte';
   import SetupScreen from './components/SetupScreen.svelte';
   import TitleScreen from './components/TitleScreen.svelte';
+  import { actionOf } from './keys';
   import { actions, currentMapId, loadOwned, mergeFlags, optionsFor, picker, ui } from './store.svelte';
 
   // Who is signed in decides what is unlocked; the balance changing alone does not ask again.
@@ -30,9 +32,9 @@
       if (signedIn || ui.flags.length || !ui.nation.flag.preset) mergeFlags();
     });
   });
-  /** R for room, wherever the menu is and nothing else is open or being typed. */
+  /** The key for the room (R), wherever the menu is and nothing else is open or being typed. */
   function shortcut(e: KeyboardEvent) {
-    if (e.key.toLowerCase() !== 'r' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (actionOf(e) !== 'room' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     if (!ui.menu || ui.picking || ui.editor !== null || ui.dialog || ui.end || ui.busy) return;
     if ((e.target as Element).closest?.('input:not([type=radio], [type=range], [type=checkbox]), textarea, select, dialog')) return;
     e.preventDefault();
@@ -71,6 +73,7 @@
 <ShopDialog />
 <Dialog open={ui.dialog === 'room'} title={t('Mehrspieler')} onclose={() => (ui.dialog = null)}><RoomPanel /></Dialog>
 <PatchNotesDialog />
+<Dialog open={ui.dialog === 'keys'} title={t('Tasten')} onclose={() => (ui.dialog = null)}><KeyBindings /></Dialog>
 <Dialog open={ui.dialog === 'history'} title={t('Historischer Hinweis')} onclose={() => (ui.dialog = null)}><HistoricNotice /></Dialog>
 <InviteToast />
 <!-- A later result is a new screen, not the old one with other words. -->

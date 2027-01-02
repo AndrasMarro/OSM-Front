@@ -26,13 +26,13 @@ const CAMPAIGN_STEPS: TutorialStep[] = [
   {
     id: 'attack',
     title: t('Expandieren & Angreifen'),
-    text: t('Stelle unten deinen Angriffs-Regler auf 40 % (`Q`/`E`) und klicke mit **Links** auf den benachbarten Stamm, um ihn zu erobern. Kleine Stämme sind friedlich, kosten mehr als freies Land und bringen Gold; Elite-Stämme (▲) wehren sich. Ein Linksklick auf freies Land breitet dein Reich aus.'),
+    text: t('Stelle unten deinen Angriffs-Regler auf 40 % (`{less}`/`{more}`) und klicke mit **Links** auf den benachbarten Stamm, um ihn zu erobern. Kleine Stämme sind friedlich, kosten mehr als freies Land und bringen Gold; Elite-Stämme (▲) wehren sich. Ein Linksklick auf freies Land breitet dein Reich aus.'),
     done: (cmd, ok) => ok && cmd.type === 'attack' && cmd.target !== NEUTRAL,
   },
   {
     id: 'economy',
     title: t('Wirtschaft aufbauen'),
-    text: t('Drücke `1` (Stadt) oder `2` (Fabrik) und platziere das Gebäude mit **Linksklick** im grünen Bereich deines Gebiets.'),
+    text: t('Drücke `{City}` (Stadt) oder `{Factory}` (Fabrik) und platziere das Gebäude mit **Linksklick** im grünen Bereich deines Gebiets.'),
     done: (cmd, ok) => ok && builds(cmd, 'City', 'Factory'),
   },
   {
@@ -44,13 +44,13 @@ const CAMPAIGN_STEPS: TutorialStep[] = [
   {
     id: 'defence',
     title: t('Verteidigung & Militär'),
-    text: t('Drücke `3` für einen Bunker an deiner Grenze oder baue per **Rechtsklick** einen Hafen an der Küste. Ein Hafen braucht 15 Sekunden, bis er bereit ist. Eigene Gebäude kannst du verkaufen (**Rechtsklick → Verkaufen**).'),
+    text: t('Drücke `{Bunker}` für einen Bunker an deiner Grenze oder baue per **Rechtsklick** einen Hafen an der Küste. Ein Hafen braucht 15 Sekunden, bis er bereit ist. Eigene Gebäude kannst du verkaufen (**Rechtsklick → Verkaufen**).'),
     done: (cmd, ok) => ok && builds(cmd, 'Bunker', 'Port'),
   },
   {
     id: 'done',
     title: t('Geschafft!'),
-    text: t('Du kennst jetzt Angriff, Wirtschaft, Diplomatie und Verteidigung. Mit `8` und `9` zielen Bomber und Raketen, `H` zeigt alle Tasten.'),
+    text: t('Du kennst jetzt Angriff, Wirtschaft, Diplomatie und Verteidigung. Mit `{Bomber}` und `{Missile}` zielen Bomber und Raketen, `{help}` zeigt alle Tasten.'),
     done: () => false,
   },
 ];
@@ -65,7 +65,7 @@ const PROVINCE_STEPS: TutorialStep[] = [
   {
     id: 'place',
     title: t('Truppen setzen'),
-    text: t('Klicke auf deine Provinz, um sie zu **wählen**, und dann **noch einmal** darauf: Das setzt Truppen aus deiner Reserve. Wie viele, stellst du unten ein: 1, Hälfte, Alle oder eine genaue Zahl (`Q`/`E`). Alle 30 Sekunden kommt Nachschub.'),
+    text: t('Klicke auf deine Provinz, um sie zu **wählen**, und dann **noch einmal** darauf: Das setzt Truppen aus deiner Reserve. Wie viele, stellst du unten ein: 1, Hälfte, Alle oder eine genaue Zahl (`{less}`/`{more}`). Alle 30 Sekunden kommt Nachschub.'),
     done: (cmd, ok) => ok && cmd.type === 'place',
   },
   {
@@ -83,13 +83,13 @@ const PROVINCE_STEPS: TutorialStep[] = [
   {
     id: 'shift',
     title: t('An die Grenze verlegen'),
-    text: t('Truppen im Hinterland nützen wenig. Wähle eine eigene Provinz mit mindestens 2 Truppen, drücke unten **Verschieben** (`V`) und klicke auf eine **grün** markierte Provinz. Dafür brauchst du zwei benachbarte Provinzen.'),
+    text: t('Truppen im Hinterland nützen wenig. Wähle eine eigene Provinz mit mindestens 2 Truppen, drücke unten **Verschieben** (`{move}`) und klicke auf eine **grün** markierte Provinz. Dafür brauchst du zwei benachbarte Provinzen.'),
     done: (cmd, ok) => ok && cmd.type === 'shift',
   },
   {
     id: 'done',
     title: t('Geschafft!'),
-    text: t('Ziel: Erobere so viele Provinzen, wie das Siegziel verlangt, oder bleibe als Letzter übrig. Lieber Zug um Zug? Den **klassischen Modus** und deine Gegner wählst du in der Vorbereitung. `H` zeigt alle Regeln.'),
+    text: t('Ziel: Erobere so viele Provinzen, wie das Siegziel verlangt, oder bleibe als Letzter übrig. Lieber Zug um Zug? Den **klassischen Modus** und deine Gegner wählst du in der Vorbereitung. `{help}` zeigt alle Regeln.'),
     done: () => false,
   },
 ];

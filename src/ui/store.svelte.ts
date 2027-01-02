@@ -76,7 +76,7 @@ export interface MapOptions {
   nations: number;
   tribes: number;
 }
-export type DialogName = 'nation' | 'account' | 'room' | 'quests' | 'achievements' | 'shop' | 'notes' | 'history' | null;
+export type DialogName = 'nation' | 'account' | 'room' | 'quests' | 'achievements' | 'shop' | 'notes' | 'history' | 'keys' | null;
 export type AccountTab = 'profile' | 'friends' | 'board' | 'settings';
 
 const NATION_KEY = 'osm-front:nation';
