@@ -207,6 +207,9 @@ export const GAME: Record<string, string> = {
   'Zeig auf eine Provinz der Karte.': 'Point at a province on the map.',
   'Provinz unter dem Mauszeiger': 'Province under the pointer',
   'Noch kein Krieg': 'No war yet',
+  'Du': 'You',
+  '+{n} je Runde': '+{n} a round',
+  'Deine Bonustruppen je Runde für Großregionen, die dir ganz gehören': 'Your bonus troops a round for regions you hold completely',
   'Provinz': 'Province',
   'Verschieben geht im letzten Schritt deines Zugs.': 'Moving comes in the last step of your turn.',
   'Wähle zuerst eine eigene Provinz.': 'Select one of your own provinces first.',
@@ -240,7 +243,6 @@ export const GAME: Record<string, string> = {
   'Du führst {count}/{total}': 'You lead {count}/{total}',
   '{name} führt {count}/{total}': '{name} leads {count}/{total}',
   '{name}: {status} · Bonus +{bonus} je Runde – Klick fliegt hin': '{name}: {status} · bonus +{bonus} per round – click to fly there',
-  'Deine Boni: +{n}': 'Your bonuses: +{n}',
   '+{n} im nächsten Zug': '+{n} next turn',
   '+{n} in {s} s': '+{n} in {s} s',
   'Reserve: Truppen, die du in eigenen Provinzen setzen kannst.': 'Reserve: troops you can place in your own provinces.',
@@ -391,8 +393,6 @@ export const GAME: Record<string, string> = {
   'Technische Angaben': 'Technical details',
 
   // index.html: HUD
-  'Bonus': 'Bonus',
-  'Deine Boni: +0': 'Your bonuses: +0',
   'Land': 'Land',
   '· Truppen': '· Troops',
   'Lautstärke': 'Volume',

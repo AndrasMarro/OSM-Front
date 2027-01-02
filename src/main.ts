@@ -2815,7 +2815,7 @@ function flashGold(game: Game, mine: Faction): void {
 const realm = (game: Game, f: Faction): number => (game.provinces ? game.provinces.provinces.reduce((n, p) => n + +(p.owner === f.id), 0) : f.cells);
 const world = (game: Game): number => game.provinces?.provinces.length ?? game.landCells;
 
-/** The board's Großregionen: one row each with a square per province in its owner's colour, kept in place while the game runs. */
+/** The board's Großregionen: one row each, its bonus as a badge, a bar with a field per province in its owner's colour. Kept in place while the game runs. */
 let regionRows: { game: Game; rows: HTMLButtonElement[]; shown: string[]; order: string } | null = null;
 function renderRegions(game: Game, mine: Faction | null): void {
   const pm = game.provinces;
@@ -2825,7 +2825,7 @@ function renderRegions(game: Game, mine: Faction | null): void {
     const rows = pm.regions.map((r) => {
       const row = Object.assign(document.createElement('button'), { type: 'button' });
       row.dataset.region = `${r.id}`;
-      row.append(el('span', 'name'), el('span', 'squares'), el('b', ''), el('small', ''));
+      row.append(el('b', ''), el('span', 'name'), el('span', 'bar'), el('small', ''));
       return row;
     });
     regionRows = { game, rows, shown: [], order: '' };
@@ -2844,33 +2844,37 @@ function renderRegions(game: Game, mine: Faction | null): void {
     const who = leader ? tn(game.factions[leader].name) : '';
     const lead = { name: who, count, total: r.provinces.length };
     const status = holder ? (holder === me ? t('gehört dir') : t('gehört {name}', lead)) : !leader ? t('frei') : leader === me ? t('Du führst {count}/{total}', lead) : t('{name} führt {count}/{total}', lead);
+    // In the row, next to the bar that says the same: as short as it gets.
+    const short = holder === me || !leader ? status : holder ? who : `${count}/${r.provinces.length} ${leader === me ? t('Du') : who}`;
     const ink = `rgb(${regionInk(r.id).join(' ')})`;
     const key = `${r.name}|${status}|${ink}|${squares.map(css).join()}`;
     if (regionRows!.shown[i] === key) return;
     regionRows!.shown[i] = key;
     const row = regionRows!.rows[i];
-    const [name, boxes, plus, held] = row.children as HTMLCollectionOf<HTMLElement>;
+    const [plus, name, bar, held] = row.children as HTMLCollectionOf<HTMLElement>;
     name.textContent = tn(r.name);
-    boxes.replaceChildren(
+    bar.replaceChildren(
       ...squares.map((o) => {
-        const square = el('i', '');
-        square.style.background = css(o);
-        return square;
+        const field = el('i', o === me ? 'own' : o === NEUTRAL ? 'free' : '');
+        if (o !== NEUTRAL) field.style.background = css(o);
+        return field;
       }),
     );
     plus.textContent = `+${r.bonus}`;
-    held.textContent = status;
+    held.textContent = short;
     row.classList.toggle('whole', !!holder);
     row.classList.toggle('mine', holder === me);
     row.style.setProperty('--holder', holder ? css(holder) : 'transparent');
     row.style.setProperty('--region', ink);
     row.title = t('{name}: {status} · Bonus +{bonus} je Runde – Klick fliegt hin', { name: tn(r.name), status, bonus: r.bonus });
   });
-  put($('region-boni'), t('Deine Boni: +{n}', { n: bonus }));
+  put($('region-boni').lastElementChild as HTMLElement, t('+{n} je Runde', { n: bonus }));
+  $('region-boni').classList.toggle('some', bonus > 0);
   // Rows move only when a region joins or leaves those one has provinces in.
   const order = `${involved.join()}|${others.join()}`;
   if (order !== regionRows.order) {
     regionRows.order = order;
+    regionRows.rows.forEach((row, i) => row.classList.toggle('in', involved.includes(i)));
     $('region-list').append(...[...involved, ...others].map((i) => regionRows!.rows[i]));
   }
 }
