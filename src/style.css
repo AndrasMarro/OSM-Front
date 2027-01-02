@@ -792,6 +792,54 @@ h4 {
   color: var(--muted);
   font-size: 0.9em;
 }
+/* Under the clock on the board: three lines, whatever they say, so that nothing below ever moves. */
+#tile {
+  display: grid;
+  grid-template: repeat(3, 1.45em) / minmax(0, 1fr) auto;
+  gap: 0 10px;
+  align-items: center;
+  padding: 7px 12px;
+  font-size: 0.92em;
+}
+#tile > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#tile strong {
+  font: 700 1.15em/1.2 var(--font-display);
+}
+#tile b {
+  font-variant-numeric: tabular-nums;
+}
+#tile span {
+  color: var(--muted);
+}
+#tile b + span {
+  grid-column: 1 / -1;
+  color: var(--text);
+}
+#tile b + span::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 50%;
+  background: var(--tint);
+}
+#tile.idle :is(strong, span) {
+  color: var(--muted);
+}
+#tile.idle b + span::before {
+  display: none;
+}
+body.board #stats .diplo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #top .bar {
   display: flex;
   gap: 6px;
@@ -1206,7 +1254,7 @@ body.board #dock-top {
 }
 /* Phones: the board needs the room. What the hover line says stands on the board and in the bar. */
 @media (max-width: 720px) {
-  body.board #hover,
+  body.board #tile,
   body.board #hotbar .stat.troops {
     display: none;
   }
@@ -1283,8 +1331,11 @@ body.board #dock-top {
 #next {
   width: 0;
   min-width: 100%;
-  min-height: 1.4em;
+  display: grid;
+  place-content: center;
+  min-height: 2.8em; /* two lines, also when it says less: the bar keeps its height */
   margin: 0;
+  line-height: 1.4;
   text-align: center;
 }
 /* The classic game: whose turn, which step, and the way on. */

@@ -2014,9 +2014,9 @@ function renderHover(): void {
   if (!session) return;
   const { game } = session;
   const cell = hoverCell;
-  if (cell < 0) return put($('hover'), ' ');
   const mine = me();
-  if (game.provinces) return put($('hover'), provinceHover(game, cell, mine));
+  if (game.provinces) return renderTile(game, cell, mine);
+  if (cell < 0) return put($('hover'), ' ');
   const f = game.factions[game.owner[cell]];
   const land = isLand(game.terrain[cell]);
   const name = f === mine ? t('Dein Reich') : f.nation ? t('{ruler} von {name}', { ruler: tn(f.nation.ruler), name: tn(f.name) }) : `${factionIcon(f)} ${tn(f.name)}`;
@@ -2038,6 +2038,7 @@ map.on('mouseout', () => {
   hoverCell = -1;
   if (session) session.hoverProvince = -1;
   updateGhost();
+  if (session?.game.provinces) renderHover();
 });
 
 
@@ -2138,17 +2139,29 @@ function attackPreview(state: BoardState, at: number): { from: number; amount: n
   return { from, amount: sent, now, text: t('{sent} gegen {troops}, Siegchance {chance}', { sent, troops: tile.troops, chance: percentText(strikeOdds(sent, tile.troops)) }) };
 }
 
-function provinceHover(game: Game, cell: number, mine: Faction | null): string {
+/** The box under the clock. Always the same lines, whatever is under the pointer: what stands below must not move. */
+function renderTile(game: Game, cell: number, mine: Faction | null): void {
   const pm = game.provinces!;
   const p = pm.provinces[pm.cellProvince[cell]];
-  if (!p) return ' ';
+  const box = $('tile');
+  const [name, troops, who, region, bonus] = box.children as HTMLCollectionOf<HTMLElement>;
+  box.classList.toggle('idle', !p);
+  if (!p) {
+    put(name, t('Provinz'));
+    put(who, t('Zeig auf eine Provinz der Karte.'));
+    for (const el of [troops, region, bonus]) put(el, '');
+    return;
+  }
   const owner = p.owner === NEUTRAL ? t('Neutral') : p.owner === mine?.id ? t('Deine Provinz') : tn(game.factions[p.owner].name);
   const team = p.owner !== NEUTRAL && game.factions[p.owner].team > 0 ? ` (Team ${game.factions[p.owner].team})` : '';
   const r = pm.regions[p.region];
   const held = r.provinces.filter((id) => pm.provinces[id].owner === p.owner && p.owner !== NEUTRAL).length;
-  const attack = session && mine?.alive && !paused() ? attackPreview(boardState(session, mine), p.id) : null;
-  const troops = p.troops === 1 ? t('{n} Truppe', { n: p.troops }) : t('{n} Truppen', { n: p.troops });
-  return `${attack ? `${attack.text} · ` : ''}${tn(p.name)} · ${owner}${team} · ${troops} · ${tn(r.name)}: ${t('{held}/{total} Provinzen, Bonus +{bonus}', { held, total: r.provinces.length, bonus: r.bonus })}`;
+  put(name, tn(p.name));
+  put(troops, p.troops === 1 ? t('{n} Truppe', { n: p.troops }) : t('{n} Truppen', { n: p.troops }));
+  put(who, `${owner}${team}`);
+  box.style.setProperty('--tint', `rgb(${(p.owner === NEUTRAL ? NEUTRAL_COLOR : factionColor(game.factions[p.owner])).join(' ')})`);
+  put(region, tn(r.name));
+  put(bonus, t('{held}/{total} · Bonus +{bonus}', { held, total: r.provinces.length, bonus: r.bonus }));
 }
 
 /** The most an order can take as things stand: what the number field and the quick choices count against. */
@@ -2949,9 +2962,11 @@ function renderHud(): void {
       session.teamNoted = true;
       toast(t('Du spielst in Team {n}.', { n: mine.team }));
     }
+    const diplo = Object.assign(document.createElement('span'), { className: 'diplo', textContent: relations.map(([label, value]) => `${label}: ${value}`).join(' · ') || t('Noch kein Krieg') });
+    diplo.title = diplo.textContent;
     stats.replaceChildren(
       Object.assign(document.createElement('span'), { className: left !== null && left < 600 ? 'clock low' : 'clock', textContent: clockText }),
-      ...(relations.length ? [Object.assign(document.createElement('span'), { className: 'diplo', textContent: relations.map(([label, value]) => `${label}: ${value}`).join(' · ') })] : []),
+      ...(relations.length || game.provinces ? [diplo] : []),
     );
     renderOffers(game, mine);
     renderFronts(game, mine);
