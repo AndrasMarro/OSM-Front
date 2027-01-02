@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findOnset, pickVariation, play, played, soundFiles, tooSoon, worn, type Sound } from './sound';
+import { crowded, findOnset, isTrack, nextTrack, pickVariation, play, played, soundFiles, tooSoon, TRACKS, trackUrl, worn, type Sound } from './sound';
 
 // Listing every name in a Record makes the compiler complain when one is added to the type but not here.
 const ALL: Record<Sound, true> = {
@@ -26,11 +26,24 @@ describe('sound', () => {
     expect(tooSoon('hit', undefined, 0)).toBe(false);
     expect(tooSoon('click', 1000, 1069)).toBe(true);
     expect(tooSoon('click', 1000, 1070)).toBe(false);
-    expect(tooSoon('salvo', 1000, 1800)).toBe(true);
+    expect(tooSoon('salvo', 1000, 3400)).toBe(true);
   });
 
   it('grows quieter with every repetition, but stays audible', () => {
-    expect([0, 1, 2, 30].map(worn)).toEqual([1, 0.8, 0.8 ** 2, 0.33]);
+    expect([0, 1, 2, 30].map(worn)).toEqual([1, 0.75, 0.75 ** 2, 0.25]);
+  });
+
+  it('lets only a few effects of war start at once, of whatever kind', () => {
+    expect(crowded([1000, 1100], 1200)).toBe(false);
+    expect(crowded([1000, 1100, 1150], 1200)).toBe(true);
+    expect(crowded([1000, 3000, 3100], 3600)).toBe(false);
+  });
+
+  it('has four pieces of music, in turn or the one chosen', () => {
+    for (const id of TRACKS) expect(trackUrl(id), id).toBeTruthy();
+    expect([isTrack('mix'), isTrack('sea'), isTrack('polka'), isTrack(undefined)]).toEqual([true, true, false, false]);
+    for (const r of [0, 0.4, 0.99]) expect(nextTrack('mix', 'sea', r)).not.toBe('sea');
+    expect(nextTrack('night', 'night', 0.5)).toBe('night');
   });
 
   it('never picks the same variation twice in a row', () => {

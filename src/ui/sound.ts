@@ -1,6 +1,6 @@
 /**
- * Sound effects: MP3 files rendered offline by scripts/audio/render-sounds.py, mixed with the Web Audio API.
- * Effects -> own gain (and low-pass when far away) -> pan -> bus -> limiter -> master volume.
+ * Sound effects and music: MP3 files rendered offline by scripts/audio/, mixed with the Web Audio API.
+ * Effects -> own gain (and low-pass when far away) -> pan -> bus -> limiter -> master volume; the music joins at the bus.
  */
 export type Sound = 'click' | 'order' | 'refuse' | 'build' | 'attack' | 'explosion' | 'hit' | 'nuke' | 'intercept' | 'landing' | 'salvo' | 'alarm' | 'offer' | 'victory' | 'defeat' | 'battle' | 'capital' | 'conquer'
   | 'sell' | 'upgrade' | 'mirv' | 'dice' | 'place' | 'reward' | 'invite';
@@ -10,12 +10,18 @@ const DEFAULT_VOLUME = 0.6;
 /** The same effect is not started again within this many milliseconds: twenty explosions in one tick are one bang. */
 const MIN_GAP_MS = 70;
 /** Effects of a war that goes on for an hour get a longer gap. */
-const GAPS: Partial<Record<Sound, number>> = { salvo: 900, attack: 2500, conquer: 8000, battle: 900, hit: 300, landing: 1500, explosion: 150 };
+const GAPS: Partial<Record<Sound, number>> = { salvo: 2500, attack: 3000, conquer: 12_000, battle: 1800, hit: 900, landing: 4000, explosion: 450, intercept: 600, alarm: 6000, offer: 3000, capital: 5000 };
 /** Each of these heard within the last `WEAR_MS` makes the next one quieter: the first shot is news, the tenth is not. */
-const WEARING = new Set<Sound>(['attack', 'conquer', 'battle', 'hit', 'salvo', 'landing', 'explosion', 'dice']);
+const WEARING = new Set<Sound>(['attack', 'conquer', 'battle', 'hit', 'salvo', 'landing', 'explosion', 'intercept', 'alarm', 'dice']);
 const WEAR_MS = 30_000;
-/** How loud an effect still is after `heard` recent ones of its kind: never below a third. */
-export const worn = (heard: number): number => Math.max(0.33, 0.8 ** heard);
+/** How loud an effect still is after `heard` recent ones of its kind: never below a quarter. */
+export const worn = (heard: number): number => Math.max(0.25, 0.75 ** heard);
+/** The din of war as a whole: of these at most `CROWD` start within `CROWD_MS`, whatever their kind. */
+const WAR = new Set<Sound>(['attack', 'conquer', 'battle', 'hit', 'salvo', 'landing', 'explosion', 'intercept']);
+const CROWD = 3;
+const CROWD_MS = 2500;
+/** Whether another effect of war would be too much at `now`, given when the last ones started. */
+export const crowded = (starts: readonly number[], now: number): boolean => starts.filter((t) => now - t < CROWD_MS).length >= CROWD;
 
 /** Per effect: gain in the mix (the files are already levelled by class) and how many may sound at once. */
 const MIX: Record<Sound, { gain: number; voices: number }> = {
@@ -38,7 +44,7 @@ const MIX: Record<Sound, { gain: number; voices: number }> = {
   invite: { gain: 1, voices: 1 },
   conquer: { gain: 0.7, voices: 1 },
   explosion: { gain: 1, voices: 3 },
-  attack: { gain: 0.6, voices: 1 },
+  attack: { gain: 0.8, voices: 1 },
   capital: { gain: 1, voices: 1 },
   mirv: { gain: 1, voices: 2 },
   victory: { gain: 1, voices: 1 },
@@ -46,7 +52,7 @@ const MIX: Record<Sound, { gain: number; voices: number }> = {
   nuke: { gain: 1, voices: 2 },
 };
 /** Effects heard again and again: pitch and level vary a little. */
-const REPEATING = new Set<Sound>(['build', 'explosion', 'hit', 'salvo', 'battle', 'dice', 'place', 'intercept', 'landing']);
+const REPEATING = new Set<Sound>(['build', 'explosion', 'hit', 'salvo', 'battle', 'dice', 'place', 'intercept', 'landing', 'attack', 'conquer', 'click', 'order']);
 /** Very short interface effects: still worth playing when their file arrives just after they were asked for. */
 const SHORT_UI: Sound[] = ['click', 'order', 'refuse'];
 const LATE_MS = 150;
@@ -99,6 +105,8 @@ let others: GainNode;
 const clips = new Map<Sound, (Clip | undefined)[]>();
 const loading = new Map<Sound, Promise<void>>();
 const lastPlayed = new Map<Sound, number>();
+/** When the last effects of war started. */
+let war: number[] = [];
 /** When the effects that wear were heard of late. */
 const heard = new Map<Sound, number[]>();
 const lastVariation = new Map<Sound, number>();
@@ -108,15 +116,98 @@ export const played: Sound[] = [];
 
 export const getVolume = () => volume;
 
+// --- music ---------------------------------------------------------------------------
+
+/** The pieces, by file name. 'mix' plays them in turn. */
+export const TRACKS = ['departure', 'march', 'sea', 'night'] as const;
+export type Track = (typeof TRACKS)[number];
+export type TrackChoice = Track | 'mix';
+export const isTrack = (v: unknown): v is TrackChoice => v === 'mix' || TRACKS.includes(v as Track);
+const MUSIC_KEY = 'osm-front:music';
+const TRACK_KEY = 'osm-front:track';
+export const DEFAULT_MUSIC = 0.4;
+/** Silence between two pieces, in milliseconds: music that never stops is the next monotony. */
+const REST_MS = [8000, 20_000];
+const musicFiles = import.meta.glob<string>('../assets/music/*.mp3', { eager: true, query: '?url', import: 'default' });
+export const trackUrl = (id: Track): string | undefined => musicFiles[`../assets/music/${id}.mp3`];
+
+let music = DEFAULT_MUSIC;
+let track: TrackChoice = 'mix';
+try {
+  const stored = Number(localStorage.getItem(MUSIC_KEY) ?? DEFAULT_MUSIC);
+  if (stored >= 0 && stored <= 1) music = stored;
+  const choice = localStorage.getItem(TRACK_KEY);
+  if (isTrack(choice)) track = choice;
+} catch {
+  // No storage: the defaults.
+}
+let song: HTMLAudioElement | null = null;
+let songGain: GainNode;
+let playing: Track | null = null;
+let rest: ReturnType<typeof setTimeout> | undefined;
+
+export const getMusic = () => music;
+export const getTrack = () => track;
+/** What plays now, or null - for the console and tests. */
+export const nowPlaying = () => (song && !song.paused ? playing : null);
+
+/** The next piece: the chosen one, or any but the last. */
+export const nextTrack = (choice: TrackChoice, last: Track | null, random: number): Track =>
+  choice !== 'mix' ? choice : TRACKS[pickVariation(TRACKS.length, last ? TRACKS.indexOf(last) : undefined, random)];
+
+function startSong(): void {
+  clearTimeout(rest);
+  if (!song) return;
+  playing = nextTrack(track, playing, Math.random());
+  const url = trackUrl(playing);
+  if (!url) return;
+  song.src = url;
+  tuneMusic();
+}
+/** Runs the music only while it can be heard: not when turned down, nor behind another tab. */
+function tuneMusic(): void {
+  if (!ctx || !song) return;
+  songGain.gain.setTargetAtTime(music, ctx.currentTime, 0.1);
+  if (volume * music === 0 || document.hidden) song.pause();
+  // Refused (not touched yet) or broken off by the next piece: the next call tries again.
+  else if (song.src && !song.ended) song.play().catch(() => {});
+}
+function setUpMusic(context: AudioContext): void {
+  song = new Audio();
+  songGain = context.createGain();
+  songGain.gain.value = music;
+  context.createMediaElementSource(song).connect(songGain).connect(others);
+  song.addEventListener('ended', () => (rest = setTimeout(startSong, REST_MS[0] + Math.random() * (REST_MS[1] - REST_MS[0]))));
+  document.addEventListener('visibilitychange', tuneMusic);
+  startSong();
+}
+/** Loudness of the music, 0 (off) to 1, below the master volume. */
+export function setMusic(v: number): void {
+  music = Math.max(0, Math.min(1, v));
+  store(MUSIC_KEY, `${music}`);
+  tuneMusic();
+}
+/** Chooses a piece; it starts at once. */
+export function setTrack(choice: TrackChoice): void {
+  if (choice === track) return;
+  track = choice;
+  store(TRACK_KEY, choice);
+  if (choice !== 'mix' && choice !== playing) startSong();
+}
+function store(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage disabled: the setting holds for this visit.
+  }
+}
+
 /** Sets the master volume, 0 (silent) to 1, and remembers it. */
 export function setVolume(v: number): void {
   volume = Math.max(0, Math.min(1, v));
   if (ctx) master.gain.value = volume;
-  try {
-    localStorage.setItem(STORAGE_KEY, `${volume}`);
-  } catch {
-    // Storage disabled: the setting holds for this visit.
-  }
+  store(STORAGE_KEY, `${volume}`);
+  tuneMusic();
 }
 
 async function decode(context: AudioContext, url: string): Promise<Clip | undefined> {
@@ -164,6 +255,7 @@ function unlock(): void {
     void Promise.all(SHORT_UI.map((n) => load(context, n))).then(() => {
       for (const name of Object.keys(soundFiles) as Sound[]) void load(context, name);
     });
+    setUpMusic(context);
   }
   if (ctx.state === 'suspended') void ctx.resume();
 }
@@ -184,7 +276,7 @@ function start(context: AudioContext, name: Sound, loudness: number, pan: number
   const varies = REPEATING.has(name);
   const source = context.createBufferSource();
   source.buffer = clip.buffer;
-  if (varies) source.playbackRate.value = 0.96 + Math.random() * 0.08;
+  if (varies) source.playbackRate.value = 0.92 + Math.random() * 0.16;
   const amp = context.createGain();
   amp.gain.value = gain * loudness * (varies ? 0.85 + Math.random() * 0.15 : 1);
   let out: AudioNode = source.connect(amp);
@@ -220,6 +312,10 @@ function start(context: AudioContext, name: Sound, loudness: number, pan: number
 export function play(name: Sound, loudness = 1, pan = 0): boolean {
   const now = performance.now();
   if (tooSoon(name, lastPlayed.get(name), now)) return false;
+  if (WAR.has(name)) {
+    if (crowded(war, now)) return false;
+    war = [...war.slice(1 - CROWD), now];
+  }
   lastPlayed.set(name, now);
   played.push(name);
   if (played.length > 50) played.shift();

@@ -33,6 +33,8 @@ export interface Settings {
   difficulty?: Difficulty;
   map?: string;
   volume?: number;
+  music?: number;
+  track?: string;
   supplyLines?: 'all' | 'own' | 'off';
   rules?: { startGold: number; incomePct: number; growthPct: number; disabled: string[] };
   opponents?: Record<string, { nations: number; tribes: number }>;

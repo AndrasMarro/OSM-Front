@@ -187,4 +187,13 @@ export const MENU: Record<string, string> = {
   'Truppen im Hinterland nützen wenig. **Zieh** sie von einer eigenen Provinz auf eine andere, auch quer über das Brett. Eine Truppe bleibt immer zurück.': 'Troops in the hinterland are of little use. **Drag** them from one province of yours to another, even across the whole board. One troop always stays behind.',
   'lädt dich in Raum {room} ein': 'invites you to room {room}',
   'Später': 'Later',
+  'Ton': 'Sound',
+  'Musik': 'Music',
+  'Musikstück': 'Piece of music',
+  'Abwechselnd': 'In turn',
+  'Aufbruch': 'Departure',
+  'Vormarsch': 'Advance',
+  'Hohe See': 'High Seas',
+  'Stille Front': 'Silent Front',
+  'Mit Konto gelten diese Einstellungen auf jedem Gerät.': 'With an account these settings apply on every device.',
 };

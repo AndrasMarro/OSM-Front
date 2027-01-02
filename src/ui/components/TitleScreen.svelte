@@ -77,7 +77,7 @@
               {#if waiting}<b class="badge" title={t('Anfragen und Einladungen')}>{waiting}</b>{/if}
             </button>
           {/if}
-          <button type="button" class="gear" title={t('Sprache und Farbsehen')} aria-label={t('Einstellungen')} onclick={() => ((ui.accountTab = 'settings'), (ui.dialog = 'account'))}><Icon name="settings" size="1.5em" /></button>
+          <button type="button" class="gear" title={t('Sprache, Ton und Farbsehen')} aria-label={t('Einstellungen')} onclick={() => ((ui.accountTab = 'settings'), (ui.dialog = 'account'))}><Icon name="settings" size="1.5em" /></button>
         </div>
       </header>
       <img class="front" src={banner} alt="" width="1200" height="300" />

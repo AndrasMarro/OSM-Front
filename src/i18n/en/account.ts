@@ -32,7 +32,7 @@ export const ACCOUNT: Record<string, string> = {
   'Konto von {name}': '{name}’s account',
   'Anmelden': 'Sign in',
   'Anfragen und Einladungen': 'Requests and invitations',
-  'Sprache und Farbsehen': 'Language and colour vision',
+  'Sprache, Ton und Farbsehen': 'Language, sound and colour vision',
   'Herrscher anpassen': 'Edit ruler',
   'Nation anpassen': 'Edit nation',
   'Herrscher in Provinzen': 'Ruler in Provinces',

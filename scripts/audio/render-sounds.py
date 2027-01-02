@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OUT = os.path.join(ROOT, 'src', 'assets', 'sounds')
 SR = 44100
 BITRATE = 96000
-MAX_TOTAL = 500 * 1024
+MAX_TOTAL = 600 * 1024
 # Loudest 100 ms of the K-weighted signal, in dB, per class.
 LEVELS = {'ui': -23.0, 'piece': -19.0, 'battle': -17.0, 'big': -15.0, 'nuke': -11.0}
 CEILING = 0.89
@@ -333,7 +333,7 @@ def hit(v):
 
 
 def explosion(v):
-    return blast(1.3, (1.0, 1.2)[v], (1.0, 0.7)[v]), (0.2, 1.0, 3500), 1.5
+    return blast(1.3, (1.0, 1.2, 0.85)[v], (1.0, 0.7, 0.5)[v], (0, 0, 0.35)[v]), (0.2, 1.0, 3500), 1.5
 
 
 def salvo(v):
@@ -357,38 +357,37 @@ def battle(v):
     return y, (0.2, 0.6), 0.7
 
 
-def landing(_):
+def landing(v):
     y = np.zeros(n_of(1.0))
     # Surf, a keel grinding onto the beach, then boots and the ramp.
     add(y, sweep(rng.standard_normal(n_of(0.8)), 500, 2200, 0.9) * hold(0.8, 0.3, 0.4), 0.0, 0.8)
     add(y, noise(0.3, 150, 900) * hold(0.3, 0.05, 0.15) * (0.7 + 0.3 * np.sin(2 * np.pi * 38 * times(0.3))), 0.25, 0.5)
     add(y, drum(70, 0.4), 0.45, 1.0)
     add(y, wood(190, 0.3, 0.8), 0.45, 0.8)
-    for at in (0.62, 0.72, 0.84):
-        add(y, drum(110, 0.15), at, 0.45)
+    for at in ((0.62, 0.72, 0.84), (0.58, 0.75, 0.81, 0.93))[v]:
+        add(y, drum(110 - 18 * v, 0.15), at, 0.45)
         add(y, noise(0.07, 700, 4000) * env(0.07, 0.002, 0.018), at, 0.3)
     return y, (0.16, 0.7), 1.15
 
 
-def intercept(_):
+def intercept(v):
     y = np.zeros(n_of(0.8))
     add(y, sweep(rng.standard_normal(n_of(0.3)), 500, 4200, 5) * hold(0.3, 0.12, 0.05), 0.0, 1.0)
-    add(y, blast(0.5, 0.65, 1.4), 0.27, 1.0)
-    add(y, metal(1650, 0.4, 0.1), 0.27, 0.25)
+    add(y, blast(0.5, 0.65 + 0.15 * v, 1.4 - 0.5 * v), 0.27, 1.0)
+    add(y, metal(1650 - 420 * v, 0.4, 0.1), 0.27, 0.25)
     return y, (0.18, 0.8), 0.95
 
 
-def attack(_):
-    y = np.zeros(n_of(1.35))
-    # Horn call, a fourth then a fifth up, over field drum and a distant gun.
-    for at, f, dur, g in ((0.0, 196.0, 0.17, 0.8), (0.17, 261.6, 0.17, 0.85), (0.34, 392.0, 0.75, 1.0)):
-        add(y, brass(f, dur + 0.05, 1.0), at, g)
-        add(y, brass(f / 2, dur + 0.05, 0.6, count=2), at, g * 0.45)
-    for at, g in ((0.0, 0.5), (0.11, 0.25), (0.17, 0.5), (0.26, 0.25), (0.30, 0.3), (0.34, 0.7)):
-        add(y, snare(0.2), at, g * 0.6)
-    add(y, timpani(98, 0.9), 0.34, 0.55)
-    add(y, blast(0.6, 1.4, 0.0, 1.0), 0.72, 0.3)
-    return y, (0.24, 1.3), 1.55
+def attack(v):
+    # Heard with every order to attack, so it is short and low: a field drum, boots, a gun far away. No fanfare.
+    y = np.zeros(n_of(0.75))
+    taps = (((0, 1), (0.13, 0.4), (0.2, 0.7)), ((0, 0.8), (0.1, 0.5), (0.3, 1)), ((0, 1), (0.24, 0.8)), ((0, 0.5), (0.07, 0.6), (0.14, 1)))[v]
+    for at, g in taps:
+        add(y, drum(78 + 9 * v, 0.35), at, g)
+        add(y, snare(0.16, 0.6), at, g * 0.22)
+    add(y, noise(0.3, 200, 1400) * hold(0.3, 0.1, 0.18), 0.12, 0.18)
+    add(y, blast(0.45, 1.3, 0.0, 1.0), taps[-1][0] + 0.06, 0.3)
+    return y, (0.2, 0.8, 3000), 0.85
 
 
 def alarm(_):
@@ -447,9 +446,9 @@ def capital(_):
     return y, (0.24, 1.3), 2.15
 
 
-def conquer(_):
+def conquer(v):
     y = np.zeros(n_of(1.0))
-    for i, f in enumerate((523.3, 659.3, 784.0)):
+    for i, f in enumerate(((523.3, 659.3, 784.0), (587.3, 523.3, 784.0))[v]):
         add(y, brass(f, 0.13 if i < 2 else 0.45, 0.8, 0.025, 0.07 if i < 2 else 0.25), 0.09 * i, 0.55)
         add(y, pluck(f * 2, 0.35, 0.995, 0.9), 0.09 * i, 0.25)
     add(y, timpani(130.8, 0.6), 0.18, 0.5)
@@ -530,11 +529,11 @@ EFFECTS = {
     'click': (click, 'ui', 1), 'order': (order, 'ui', 1), 'refuse': (refuse, 'ui', 1),
     'build': (build, 'piece', 2), 'sell': (sell, 'piece', 1), 'upgrade': (upgrade, 'piece', 1),
     'place': (place, 'piece', 2), 'dice': (dice, 'piece', 2),
-    'hit': (hit, 'battle', 3), 'battle': (battle, 'battle', 2), 'salvo': (salvo, 'battle', 2),
-    'landing': (landing, 'battle', 1), 'intercept': (intercept, 'battle', 1),
+    'hit': (hit, 'battle', 3), 'battle': (battle, 'battle', 3), 'salvo': (salvo, 'battle', 3),
+    'landing': (landing, 'battle', 2), 'intercept': (intercept, 'battle', 2),
     'reward': (reward, 'piece', 1), 'invite': (invite, 'battle', 1),
-    'alarm': (alarm, 'battle', 1), 'offer': (offer, 'piece', 1), 'conquer': (conquer, 'battle', 1),
-    'explosion': (explosion, 'big', 2), 'attack': (attack, 'big', 1), 'capital': (capital, 'big', 1),
+    'alarm': (alarm, 'battle', 1), 'offer': (offer, 'piece', 1), 'conquer': (conquer, 'battle', 2),
+    'explosion': (explosion, 'big', 3), 'attack': (attack, 'piece', 4), 'capital': (capital, 'big', 1),
     'mirv': (mirv, 'big', 1), 'victory': (victory, 'big', 1), 'defeat': (defeat, 'battle', 1),
     'nuke': (nuke, 'nuke', 1),
 }
@@ -634,8 +633,10 @@ def check():
     return not problems
 
 
-args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-if '--check' not in args:
-    render()
-if not check():
-    sys.exit(1)
+# render-music.py borrows the instruments.
+if __name__ == '__main__':
+    args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    if '--check' not in args:
+        render()
+    if not check():
+        sys.exit(1)

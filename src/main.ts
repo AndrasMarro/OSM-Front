@@ -62,7 +62,8 @@ import { actions, boardIdentity, boardRules, checkedProvinces, checkedSettings, 
 import { gameFacts } from './ui/achievements';
 import { questProgress } from './ui/quests';
 import { Radial, type RadialItem, type RadialSpec } from './ui/radial';
-import { getVolume, play, played, setVolume, type Sound } from './ui/sound';
+import { DEFAULT_MUSIC, getMusic, getTrack, getVolume, isTrack, nowPlaying, play, played, setMusic, setTrack, setVolume, type Sound } from './ui/sound';
+import { TRACK_CHOICES } from './ui/tracks';
 import { newShareHistory, recordShares, topShares, type ShareHistory } from './ui/history';
 import { Tutorial } from './ui/tutorial';
 
@@ -457,12 +458,30 @@ let unmuted = getVolume() || 0.6;
 function showVolume(): void {
   volumeSlider.value = `${Math.round(getVolume() * 100)}`;
   $('volume-value').textContent = getVolume() === 0 ? t('aus') : t('{n} %', { n: volumeSlider.value });
+  musicSlider.value = `${Math.round(getMusic() * 100)}`;
+  $('music-value').textContent = getMusic() === 0 ? t('aus') : t('{n} %', { n: musicSlider.value });
+  trackSelect.value = getTrack();
 }
-volumeSlider.addEventListener('input', () => {
-  setVolume(Number(volumeSlider.value) / 100);
+const musicSlider = $<HTMLInputElement>('music');
+const trackSelect = $<HTMLSelectElement>('track');
+trackSelect.append(...TRACK_CHOICES.map(({ id, name }) => new Option(name, id)));
+/** Volume, music and piece belong to the person: shown in the game menu and the settings, kept with the account. */
+actions.soundChanged = () => {
   if (getVolume() > 0) unmuted = getVolume();
   showVolume();
   saveSettings();
+};
+musicSlider.addEventListener('input', () => {
+  setMusic(Number(musicSlider.value) / 100);
+  actions.soundChanged();
+});
+trackSelect.addEventListener('change', () => {
+  setTrack(isTrack(trackSelect.value) ? trackSelect.value : 'mix');
+  actions.soundChanged();
+});
+volumeSlider.addEventListener('input', () => {
+  setVolume(Number(volumeSlider.value) / 100);
+  actions.soundChanged();
   play('click');
 });
 showVolume();
@@ -532,7 +551,9 @@ $('settings-reset').addEventListener('click', () => {
   setPerf(false);
   setVolume(DEFAULT_VOLUME);
   unmuted = DEFAULT_VOLUME;
-  showVolume();
+  setMusic(DEFAULT_MUSIC);
+  setTrack('mix');
+  actions.soundChanged();
   setSupplyMode('all');
   setAmount('all');
   setVision('normal');
@@ -1420,9 +1441,13 @@ const isGuest = () => ui.room !== null && !ui.lobby?.isHost;
 
 /** Difficulty, last map, volume, supply lines, house rules and the opponents per map go with the account. */
 function saveSettings(): void {
-  if (!account.currentProfile() || isGuest()) return;
+  const profile = account.currentProfile();
+  if (!profile) return;
+  const sound = { volume: getVolume(), music: getMusic(), track: getTrack() };
+  // A guest shows the host's map and rules, but hears with their own ears.
+  if (isGuest()) return account.saveProfile({ settings: { ...profile.settings, ...sound } });
   const rules = ruleFields(ui.rules);
-  const settings: account.Settings & { provinces: unknown; amount: Amount } = { amount, difficulty: ui.difficulty, map: ui.mapId, volume: getVolume(), supplyLines: supplyMode, rules, opponents: JSON.parse(JSON.stringify(ui.options)), provinces: JSON.parse(JSON.stringify(ui.prov)) };
+  const settings: account.Settings & { provinces: unknown; amount: Amount } = { amount, difficulty: ui.difficulty, map: ui.mapId, ...sound, supplyLines: supplyMode, rules, opponents: JSON.parse(JSON.stringify(ui.options)), provinces: JSON.parse(JSON.stringify(ui.prov)) };
   account.saveProfile({ settings });
 }
 
@@ -1507,8 +1532,11 @@ function onAccount(p: account.Profile | null): void {
     }
     if (typeof settings.volume === 'number') {
       setVolume(settings.volume);
-      showVolume();
+      if (settings.volume > 0) unmuted = settings.volume;
     }
+    if (typeof settings.music === 'number') setMusic(settings.music);
+    if (isTrack(settings.track)) setTrack(settings.track);
+    showVolume();
     if (settings.supplyLines === 'all' || settings.supplyLines === 'own' || settings.supplyLines === 'off') setSupplyMode(settings.supplyLines);
     if (!isGuest()) {
       const checked = checkedSettings({ rules: settings.rules });
@@ -1808,7 +1836,7 @@ addEventListener('keydown', (e) => {
   const action = actionOf(e);
   if (action === 'mute') {
     setVolume(getVolume() > 0 ? 0 : unmuted);
-    showVolume();
+    actions.soundChanged();
     toast(getVolume() > 0 ? t('Ton an.') : t('Ton aus.'));
   }
   if (!session || ui.menu) return;
@@ -3466,7 +3494,12 @@ function celebrate(s: Session, cell: number, id: number, prize: number): void {
 /** Counts the battles shown, so that each gets a fresh tray. */
 let battleId = 0;
 
-/** Plays what happened in the world since the last look: loud if it is on screen, faint if it is not. */
+/** Heard in full by everybody who sees it, whoever is hit. */
+const LOUD = new Set<GameEvent['type']>(['nuke', 'capital']);
+/** Other people's wars out of sight make no sound at all. */
+const hear = (name: Sound, loudness: number, pan: number) => loudness > 0 && play(name, loudness, pan);
+
+/** Plays what happened in the world since the last look: loud if it is on screen, faint if it concerns the player elsewhere. */
 function hearEvents(s: Session): void {
   const { game, proj } = s;
   // A MIRV starting, anybody's, is heard once. Unit ids only grow.
@@ -3529,12 +3562,13 @@ function hearEvents(s: Session): void {
     }
     // Conquests by others are silent; the player's own are heard in full wherever they are.
     const own = e.type === 'conquest' && e.owner === mineId;
+    const concerns = e.owner === mineId || e.against === mineId;
     if (own && e.loser !== undefined) celebrate(s, e.cell, e.loser, e.gold ?? 0);
     // A nuclear blast is heard everywhere.
-    if (!aborted && (e.type !== 'conquest' || own)) play(EVENT_SOUND[e.type], e.type === 'battle' && e.owner !== mineId && e.against !== mineId ? 0.15 : inView || own ? 1 : e.type === 'nuke' ? 0.6 : 0.15, e.type === 'capital' || own ? 0 : panOf(e.cell));
+    if (!aborted && (e.type !== 'conquest' || own)) hear(EVENT_SOUND[e.type], e.type === 'battle' && !concerns ? 0.15 : own || (inView && (concerns || LOUD.has(e.type))) ? 1 : inView ? 0.5 : e.type === 'nuke' ? 0.6 : concerns ? 0.3 : 0, e.type === 'capital' || own ? 0 : panOf(e.cell));
     if ((e.type === 'hit' || e.type === 'sunk') && e.from !== undefined) {
       addShot(e.from, e.cell);
-      if (inView || onScreen(e.from)) play('salvo', 1, panOf(e.from));
+      if (inView || onScreen(e.from)) hear('salvo', concerns ? 1 : 0.4, panOf(e.from));
     }
     if (e.type === 'sunk') addSink(e.cell);
     if ((e.type === 'hit' || e.type === 'sunk') && mineId >= 0) {
@@ -3674,4 +3708,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // Handle for the browser console and automated browser tests.
-Object.assign(window, { osmFront: { map, mapRegistry, session: () => session && { ...session, me: me() }, lobby: () => lobby, mode: () => mode, ghost: () => ghost, cityMarks: () => cityMarks, sounds: played, tutorial: () => tutorial && { index: tutorial.index, step: tutorial.step.id, hint: tutorialHint } } });
+Object.assign(window, { osmFront: { map, mapRegistry, session: () => session && { ...session, me: me() }, lobby: () => lobby, mode: () => mode, ghost: () => ghost, cityMarks: () => cityMarks, sounds: played, music: nowPlaying, tutorial: () => tutorial && { index: tutorial.index, step: tutorial.step.id, hint: tutorialHint } } });
