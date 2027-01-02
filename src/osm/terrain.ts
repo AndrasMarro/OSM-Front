@@ -1,7 +1,7 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import type { GridProjection } from '../core/maps/projection';
-import { drawLine, fillPolygon, restoreIslands, smallHoles } from '../core/maps/rasterize';
+import { clearSpecks, drawLine, fillPolygon, restoreIslands, smallHoles } from '../core/maps/rasterize';
 import { generatePlanet } from '../core/maps/planets';
 import { synthForest, synthRail } from '../core/maps/synth';
 import type { MapPackDefinition } from '../core/maps/types';
@@ -216,8 +216,12 @@ export async function loadTerrain(
   paint('place', POINT, (c) => c === 'city', Terrain.URBAN);
   // Islands are holes in the water polygons; one smaller than a cell has no cell centre inside and would vanish.
   const islands: [number, number][] = [];
-  paint('water', POLYGON, () => true, Terrain.WATER, islands);
+  const dry = terrain.slice();
+  paint('water', POLYGON, (c) => c !== 'river', Terrain.WATER, islands);
+  const lakes = terrain.slice();
+  paint('water', POLYGON, (c) => c === 'river', Terrain.WATER, islands);
   restoreIslands(terrain, w, h, islands, Terrain.PLAINS);
+  clearSpecks(terrain, dry, (cell) => lakes[cell] === Terrain.WATER, w, h);
   if (!source.ancient) {
     paint('transportation', LINE, (c) => c === 'motorway', Terrain.HIGHWAY);
     if (vectorZoom >= RAIL_ZOOM) paint('transportation', LINE, (c) => c === 'rail', Terrain.RAIL);

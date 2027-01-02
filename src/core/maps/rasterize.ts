@@ -112,3 +112,45 @@ export function restoreIslands(terrain: Uint8Array, width: number, height: numbe
   }
   return n;
 }
+
+/** Water of fewer cells than this is a speck. */
+const MIN_WATER = 24;
+/** A river stays if the grid holds a piece of it in one, this share of the shorter side of the map long. */
+const MIN_RIVER = 0.25;
+
+/**
+ * Turns water that only dots the land back into what was there before (`dry`): ponds, and rivers too narrow for the
+ * grid, of which nothing is left but a row of specks. What belongs to a lake or the sea (`still`) stays, mouths
+ * included, and so does a river that runs through. Returns the number of cells that became land.
+ */
+export function clearSpecks(terrain: Uint8Array, dry: Uint8Array, still: (cell: number) => boolean, width: number, height: number, water = 0): number {
+  const seen = new Uint8Array(terrain.length);
+  const queue: number[] = [];
+  let cleared = 0;
+  for (let start = 0; start < terrain.length; start++) {
+    if (seen[start] || terrain[start] !== water) continue;
+    queue.length = 0;
+    queue.push(start);
+    seen[start] = 1;
+    let calm = false;
+    let x0 = width, x1 = 0, y0 = height, y1 = 0;
+    for (const cell of queue) {
+      const x = cell % width, y = (cell - x) / width;
+      calm ||= still(cell);
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+      for (let ny = Math.max(0, y - 1); ny <= Math.min(height - 1, y + 1); ny++) {
+        for (let nx = Math.max(0, x - 1); nx <= Math.min(width - 1, x + 1); nx++) {
+          const n = ny * width + nx;
+          if (!seen[n] && terrain[n] === water) ((seen[n] = 1), queue.push(n));
+        }
+      }
+    }
+    if (queue.length >= MIN_WATER && (calm || Math.max(x1 - x0, y1 - y0) >= Math.min(width, height) * MIN_RIVER)) continue;
+    for (const cell of queue) terrain[cell] = dry[cell];
+    cleared += queue.length;
+  }
+  return cleared;
+}

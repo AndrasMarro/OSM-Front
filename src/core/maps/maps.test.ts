@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame } from '../setup';
 import { Terrain } from '../terrain';
 import { GridProjection } from './projection';
-import { drawLine, fillPolygon, restoreIslands, smallHoles } from './rasterize';
+import { clearSpecks, drawLine, fillPolygon, restoreIslands, smallHoles } from './rasterize';
 import { packFromBBox } from './custom';
 import { FANTASY_BBOX, generatePlanet, PLANET_SITES, planetToCell } from './planets';
 import { mapRegistry, MapRegistry, validateMapPack } from './registry';
@@ -206,6 +206,24 @@ describe('islands smaller than a cell', () => {
     const spots = smallHoles([sea, tiny, big], 3);
     expect(spots).toEqual([[8.8, 8.8]]); // only the tiny hole; not the sea, not the big island
   });
+  it('turns specks of water and broken rivers back into land', () => {
+    const w = 60;
+    const dry = new Uint8Array(w * w).fill(Terrain.FOREST);
+    const wet = dry.slice();
+    const still = new Set<number>();
+    const box = (x0: number, y0: number, x1: number, y1: number, lake: boolean) => {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) (wet[y * w + x] = Terrain.WATER), lake && still.add(y * w + x);
+    };
+    box(2, 2, 4, 5, true); // a pond
+    box(10, 2, 16, 8, true); // a lake
+    box(16, 4, 24, 5, false); // the river that leaves it
+    for (let x = 0; x < 40; x += 4) box(x, 30, x + 2, 31, false); // a river in pieces
+    for (let i = 0; i < 50; i++) wet[(45 + (i % 2)) * w + i] = Terrain.WATER; // one that runs through, corner to corner
+    expect(clearSpecks(wet, dry, (c) => still.has(c), w, w)).toBe(6 + 20);
+    const at = (x: number, y: number) => wet[y * w + x];
+    expect([at(2, 2), at(0, 30), at(12, 4), at(22, 4), at(0, 45), at(49, 46)]).toEqual([Terrain.FOREST, Terrain.FOREST, Terrain.WATER, Terrain.WATER, Terrain.WATER, Terrain.WATER]);
+  });
+
   it('restores only water cells inside the grid', () => {
     const grid = new Uint8Array(100).fill(Terrain.WATER);
     grid[2 * 10 + 2] = Terrain.FOREST;
