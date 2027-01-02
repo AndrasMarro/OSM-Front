@@ -1163,6 +1163,25 @@ body.board #dock-top {
   width: 44px;
   height: 44px;
 }
+/* The reserve is dragged onto the board, and so are the troops of a province: no scrolling, no selecting meanwhile. */
+body.board #hotbar .stat.reserve {
+  touch-action: none;
+  user-select: none;
+}
+body.board #hotbar .stat.reserve.ready {
+  cursor: grab;
+}
+#map .maplibregl-canvas-container {
+  touch-action: none;
+}
+body.can-drag #map canvas {
+  cursor: grab !important;
+}
+body.dragging,
+body.dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
 #hotbar .stat.reserve .fill::after {
   display: none;
 }

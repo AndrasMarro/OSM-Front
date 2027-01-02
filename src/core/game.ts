@@ -74,6 +74,8 @@ export interface GameEvent {
   gold?: number;
   /** 'battle' only: whose province was struck (0 = neutral). */
   against?: number;
+  /** 'battle' only: the defenders still standing; 0 = the province was taken. What it is now may be another battle's work. */
+  left?: number;
   /** 'battle' only: every throw in order, the attacker's and the defender's dice, highest first. */
   rolls?: Throw[];
 }
@@ -427,7 +429,7 @@ export class Game {
     return c[2] < 0 ? null : c;
   }
 
-  emit(type: GameEvent['type'], cell: number, radius: number, extra?: Partial<Pick<GameEvent, 'from' | 'owner' | 'troops' | 'attack' | 'defense' | 'loser' | 'gold' | 'against' | 'rolls'>>): void {
+  emit(type: GameEvent['type'], cell: number, radius: number, extra?: Partial<Pick<GameEvent, 'from' | 'owner' | 'troops' | 'attack' | 'defense' | 'loser' | 'gold' | 'against' | 'left' | 'rolls'>>): void {
     const e: GameEvent = { type, cell, radius, tick: this.tick };
     if (extra) Object.assign(e, extra);
     // A failed landing leaves its numbers behind for the 'repelled' event the caller emits right after.

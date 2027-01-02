@@ -124,14 +124,11 @@ function decideProvinces(g: Game, f: Faction): void {
   if (g.turn) return takeTurn(g, f);
   placeReserve(g, f);
   for (const p of ownProvinces(g, f)) strikeFrom(g, f, p);
-  const { provinces } = g.provinces!;
-  const dist = frontDistance(g, f);
-  for (const p of ownProvinces(g, f)) {
-    const d = dist.get(p.id);
-    if (!d || p.troops < 2) continue; // no frontier reachable, or already on it
-    const next = p.neighbors.find((m) => dist.get(m) === d - 1 && provinces[m].owner === f.id);
-    if (next !== undefined) shift(g, f, p.id, next, p.troops - 1);
-  }
+  // One march at a time, like a player: the strongest idle garrison.
+  let idle: Province | undefined;
+  for (const p of ownProvinces(g, f)) if (p.troops > (idle?.troops ?? 1) && !onFrontier(g, f, p)) idle = p;
+  const to = idle && neediest(g, f);
+  if (idle && to) shift(g, f, idle.id, to.id, idle.troops - 1);
 }
 
 /** Actions after which an AI's turn is cut short, so that it can never hold up the game. */
@@ -148,10 +145,10 @@ function takeTurn(g: Game, f: Faction): void {
   }
   if (turn.phase === 'attack') {
     for (const p of ownProvinces(g, f)) {
-      // Each province is asked once a turn, or the temper roll would be repeated until it passes.
+      // A province that declined is not asked again, or the temper roll would be repeated until it passes.
       if (g.turnTried.has(p.id)) continue;
-      g.turnTried.add(p.id);
       if (strikeFrom(g, f, p)) return;
+      g.turnTried.add(p.id);
     }
     turn.phase = 'shift';
   }
@@ -166,11 +163,16 @@ function takeTurn(g: Game, f: Faction): void {
   shift(g, f, from.id, to, from.troops - 1);
 }
 
-/** All of the reserve on the frontier province facing the strongest enemy; a region that is nearly ours counts extra. */
+/** All of the reserve where it is needed most. */
 function placeReserve(g: Game, f: Faction): boolean {
+  const to = f.reserve >= 1 && neediest(g, f);
+  return !!to && place(g, f, to.id, Math.floor(f.reserve)) === 'ok';
+}
+
+/** The frontier province facing the strongest enemy; a region that is nearly ours counts extra. */
+function neediest(g: Game, f: Faction): Province | undefined {
   const { provinces, regions } = g.provinces!;
   const front = ownProvinces(g, f).filter((p) => onFrontier(g, f, p));
-  if (f.reserve < 1 || front.length === 0) return false;
   const need = (p: Province) => {
     let score = -p.troops;
     for (const m of p.neighbors) {
@@ -183,7 +185,7 @@ function placeReserve(g: Game, f: Faction): boolean {
   };
   let best = front[0];
   for (const p of front) if (need(p) > need(best)) best = p;
-  return place(g, f, best.id, Math.floor(f.reserve)) === 'ok';
+  return best;
 }
 
 /** Neutral first, then the weak, then the same region; against nations only as eagerly as the temper allows. */

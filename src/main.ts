@@ -9,7 +9,7 @@ import { MAX_NAME, sanitizeNation, type NationProfile } from './core/nation';
 import { healName } from './core/nation-presets';
 import { CAPITAL_RADIUS, MIN_START_CELLS, DIFFICULTY, NEUTRAL, RETREAT_LOSS_PCT, TICKS_PER_SECOND, type Difficulty, type Game, type GameEvent, type RealCity } from './core/game';
 import { hostileTo, reachable, reinforcement, roundTicks, syncTroops, turnTicksLeft } from './core/provinces';
-import { afterStrike, amountOf, boardClick, movesByItself, parseAmount, percentText, regionStatus, stepAmount, strikeOdds, type Amount, type BoardState, type Refusal } from './ui/board';
+import { afterStrike, amountOf, boardClick, draggable, dropOrder, forecast, movesByItself, parseAmount, percentText, regionStatus, RESERVE, stepAmount, type Amount, type BoardOrder, type BoardState, type Refusal } from './ui/board';
 import { nearestLand } from './core/snap';
 import { CAPITALS, REAL_CITIES } from './core/maps/cities';
 import { toAtlas } from './core/maps/equal-earth';
@@ -197,6 +197,19 @@ function limitZoom(pack: MapPackDefinition, max: number, playing: boolean): void
   }
   map.setMinZoom(zoomRange[0]);
   map.setMaxZoom(max);
+}
+/** The cells the land of the map lies between: x and y of the first, x and y after the last. */
+function landBox({ terrain, width }: Game): [number, number, number, number] {
+  const box: [number, number, number, number] = [Infinity, Infinity, 0, 0];
+  terrain.forEach((t, c) => {
+    if (!isLand(t)) return;
+    const x = c % width, y = Math.floor(c / width);
+    box[0] = Math.min(box[0], x);
+    box[1] = Math.min(box[1], y);
+    box[2] = Math.max(box[2], x + 1);
+    box[3] = Math.max(box[3], y + 1);
+  });
+  return box;
 }
 /** What the panels cover of the map when a game begins. The board of the province game lies between them, whole. */
 function gamePadding(game: Game): { top: number; left: number; right: number; bottom: number } {
@@ -772,7 +785,9 @@ async function begin(pack: MapPackDefinition, terrain: Uint8Array, seed: number,
   limitZoom(pack, pack.zoom.max, true);
   if (tutorial || game.provinces) showStarts(map, []);
   else markGameStarts(s);
-  map.fitBounds([west, south, east, north], { padding: gamePadding(game), duration: 0 });
+  // The board's own land: what has sunk needs no room.
+  const land = game.provinces && landBox(game);
+  map.fitBounds(land ? [...proj.lngLat(land[0], land[3]), ...proj.lngLat(land[2], land[1])] : [west, south, east, north], { padding: gamePadding(game), duration: 0 });
 
   showMap();
   ui.busy = false;
@@ -821,6 +836,8 @@ function terrainFor(pack: MapPackDefinition, progress: (done: number, total: num
 let previewKey = '';
 let previewTimer = 0;
 const PREVIEW = 'province-preview';
+/** Under the preview: the land that is not on the board, the sunken islands above all, in the grey of the lands around. */
+const OFF_BOARD = 'province-off-board';
 /**
  * The province game's setup shows the real provinces of the selected map; null takes them away. They follow from the
  * map and its division alone (no seed, no option), so this is the board the game will be played on.
@@ -831,8 +848,11 @@ function showPreview(chosen: MapPackDefinition | null): void {
   if (key === previewKey) return;
   previewKey = key;
   clearTimeout(previewTimer);
-  if (map.getLayer(PREVIEW)) map.removeLayer(PREVIEW);
-  if (map.getSource(PREVIEW)) map.removeSource(PREVIEW);
+  for (const id of [PREVIEW, OFF_BOARD]) {
+    if (map.getLayer(id)) map.removeLayer(id);
+    if (map.getSource(id)) map.removeSource(id);
+  }
+  for (const id of BORDER_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', map.getLayoutProperty('outside', 'visibility') ?? 'visible');
   if (!pack) return;
   previewTimer = window.setTimeout(async () => {
     try {
@@ -857,8 +877,19 @@ function showPreview(chosen: MapPackDefinition | null): void {
       map.addSource(PREVIEW, { type: 'canvas', canvas: previewCanvas(board, cellPx, window.devicePixelRatio || 1, limit), animate: false, coordinates: [[west, north], [east, north], [east, south], [west, south]] });
       // Below the place names and the nations' start marks.
       map.addLayer({ id: PREVIEW, type: 'raster', source: PREVIEW, paint: { 'raster-fade-duration': 0, 'raster-opacity': 0, 'raster-opacity-transition': { duration: stillness.matches ? 0 : 350 } } }, map.getStyle().layers.find((l) => l.type === 'symbol' || l.id.startsWith('start-'))?.id);
+      const rest = !!map.getLayer('outside-water') && map.getLayoutProperty('outside', 'visibility') !== 'none';
+      if (rest) {
+        map.addSource(OFF_BOARD, { type: 'geojson', data: { type: 'Polygon', coordinates: [[[west, north], [west, south], [east, south], [east, north], [west, north]]] } });
+        map.addLayer({ id: OFF_BOARD, type: 'fill', source: OFF_BOARD, paint: { 'fill-color': OUTSIDE, 'fill-antialias': false, 'fill-opacity': 0, 'fill-opacity-transition': { duration: stillness.matches ? 0 : 350 } } }, 'outside-water');
+      }
       // It fades in once MapLibre has taken the layer up.
-      map.once('render', () => key === previewKey && map.getLayer(PREVIEW) && map.setPaintProperty(PREVIEW, 'raster-opacity', 0.85));
+      map.once('render', () => {
+        if (key !== previewKey || !map.getLayer(PREVIEW)) return;
+        map.setPaintProperty(PREVIEW, 'raster-opacity', rest ? 1 : 0.85);
+        if (!rest) return;
+        map.setPaintProperty(OFF_BOARD, 'fill-opacity', 1);
+        for (const id of BORDER_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
+      });
     } catch (err) {
       console.warn('province preview unavailable', err);
       if (key === previewKey) previewKey = '';
@@ -1223,11 +1254,11 @@ for (const slider of [strength, share]) slider.addEventListener('input', () => s
 addEventListener(
   'wheel',
   (e) => {
-    if (!session || ui.menu || !(e.shiftKey || $(isBoard() ? 'amount' : 'troops').contains(e.target as Node))) return;
+    if (!session || ui.menu || !(drag?.on || e.shiftKey || $(isBoard() ? 'amount' : 'troops').contains(e.target as Node))) return;
     e.preventDefault();
     e.stopPropagation();
     const up = (e.deltaY || e.deltaX) < 0 ? 1 : -1;
-    if (isBoard()) bumpAmount(up);
+    if (isBoard()) bumpAmount(drag?.on && e.shiftKey ? 5 * up : up);
     else setStrength(Number(strength.value) + 5 * up);
   },
   { capture: true, passive: false },
@@ -1498,9 +1529,9 @@ let mode: Mode = null;
 /** Cell under the mouse, or -1. */
 let hoverCell = -1;
 let ghost: Ghost | null = null;
-const TURN_REFUSAL = { turn: t('Du bist nicht dran.'), phase: t('Das geht erst in einem anderen Schritt deines Zugs.') };
+const TURN_REFUSAL = { turn: t('Du bist nicht dran.'), phase: t('Das geht erst in einem anderen Schritt deines Zugs.'), lost: t('Zu spät: Diese Provinz wurde dir gerade abgenommen.') };
 const refusal = (result: CommandResult) =>
-  result === 'paused' ? PAUSED : result === 'turn' || result === 'phase' ? TURN_REFUSAL[result] : result === 'ok' || result === 'pending' || result === 'refused' ? t('Das geht gerade nicht.') : REFUSAL[result];
+  result === 'paused' ? PAUSED : result === 'turn' || result === 'phase' || result === 'lost' ? TURN_REFUSAL[result] : result === 'ok' || result === 'pending' || result === 'refused' ? t('Das geht gerade nicht.') : REFUSAL[result];
 const distance = (game: Game, a: number, b: number) => Math.max(Math.abs((a % game.width) - (b % game.width)), Math.abs(Math.floor(a / game.width) - Math.floor(b / game.width)));
 const basesFor = (game: Game, owner: number, unit: UnitDefinition) => game.buildings.filter((b) => b.owner === owner && b.def.id === unit.base);
 
@@ -1660,6 +1691,8 @@ function updateCursor(): void {
     else if (owner !== mine.id && game.terrain[hoverCell] !== Terrain.WATER && game.touchesWater(hoverCell) && game.buildings.some((b) => b.owner === mine.id && b.def.coastal)) kind = 'landing';
   }
   setCursor(canvasEl, kind);
+  const at = session?.game.provinces && hoverCell >= 0 ? session.game.provinces.cellProvince[hoverCell] : -1;
+  document.body.classList.toggle('can-drag', at >= 0 && !!mine?.alive && !paused() && draggable(boardState(session!, mine), at) > 0);
 }
 
 function setMode(next: Mode): void {
@@ -1740,6 +1773,7 @@ function refreshHotbar(): void {
 addEventListener('keydown', (e) => {
   // In a dialog it only closes the dialog.
   if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('dialog')) {
+    if (drag?.on) return endDrag();
     setMode(null);
     if (session) {
       session.ship = -1;
@@ -1896,6 +1930,7 @@ for (const type of ['pointerup', 'pointercancel'] as const)
   });
 map.on('contextmenu', (e) => {
   e.originalEvent.preventDefault();
+  if (drag?.on) return endDrag();
   if (press.used) return; // the long press got there first
   // Some browsers report the long press themselves, before our timer does.
   clearTimeout(press.timer);
@@ -1949,7 +1984,7 @@ map.on('click', (e) => {
     spawning = true;
     order({ type: 'spawn', cell, nation: spawnNation() }, (result) => {
       spawning = false;
-      if (result === 'ok') return game.rules.turns ? t('Du bist am Brett. Ist dein Zug, setzt ein Klick auf deine Provinz die Truppen.') : game.provinces ? t('Klicke deine Provinz an, um sie zu wählen – ein zweiter Klick setzt Truppen, ein Klick daneben greift an.') : t('Linksklick auf Nachbarland greift an, Rechtsklick öffnet das Menü.');
+      if (result === 'ok') return game.rules.turns ? t('Du bist am Brett. Ist dein Zug, ziehst du Truppen aus der Reserve auf deine Provinz.') : game.provinces ? t('Zieh Truppen aus der Reserve auf deine Provinz und von dort auf einen Nachbarn: So greifst du an.') : t('Linksklick auf Nachbarland greift an, Rechtsklick öffnet das Menü.');
       // Free land right here, but too little of it: say so instead of "no land".
       const free = game.nearest(cell, 2, (c) => game.isFreeLand(c));
       return free >= 0 && game.freeRegion(free, MIN_START_CELLS).length < MIN_START_CELLS
@@ -2144,7 +2179,12 @@ function provinceClick(s: Session, mine: Faction, cell: number): void {
     play('refuse');
     return toast(CLICK_REFUSAL[click.refusal]);
   }
-  if (!cmd) return;
+  if (cmd) carryOut(s, mine, cmd);
+}
+
+/** Sends a province order off and says what came of it. */
+function carryOut(s: Session, mine: Faction, cmd: BoardOrder): void {
+  const pm = s.game.provinces!;
   if (cmd.type === 'place') order(cmd, provinceSay(t('{n} Truppen in {province} gesetzt.', { n: cmd.amount, province: tn(pm.provinces[cmd.province].name) })));
   else if (cmd.type === 'shift') order(cmd, provinceSay(t('{n} Truppen von {from} nach {to} verlegt.', { n: cmd.amount, from: tn(pm.provinces[cmd.from].name), to: tn(pm.provinces[cmd.to].name) })));
   else
@@ -2163,7 +2203,12 @@ function attackPreview(state: BoardState, at: number): { from: number; amount: n
   const from = click.order?.type === 'strike' ? click.order.from : click.target >= 0 ? click.selected : -1;
   if (from < 0) return null;
   const sent = amountOf(state.amount, state.tiles[from].troops - 1);
-  return { from, amount: sent, now, text: t('{sent} gegen {troops}, Siegchance {chance}', { sent, troops: tile.troops, chance: percentText(strikeOdds(sent, tile.troops)) }) };
+  return { from, amount: sent, now, text: battleText(sent, tile.troops) };
+}
+/** What to expect of an attack: the chance to take the province at once, and the men both sides are likely to lose. */
+function battleText(sent: number, troops: number): string {
+  const { chance, cost, kills } = forecast(sent, troops);
+  return t('{sent} gegen {troops} · Siegchance {chance} · Verluste etwa {cost} : {kills}', { sent, troops, chance: percentText(chance), cost: Math.round(cost), kills: Math.round(kills) });
 }
 
 /** The box under the clock. Always the same lines, whatever is under the pointer: what stands below must not move. */
@@ -2200,7 +2245,10 @@ function amountMax(state: BoardState): number {
 function bumpAmount(delta: number): void {
   const s = session;
   const mine = me();
-  if (s && mine) setAmount(stepAmount(amount, delta, amountMax(boardState(s, mine))));
+  if (!s || !mine) return;
+  const state = boardState(s, mine);
+  if (drag?.on) drag.n = stepAmount(drag.n, delta, draggable(state, drag.from));
+  else setAmount(stepAmount(amount, delta, amountMax(state)));
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>('#amount button')) {
   b.addEventListener('click', () => {
@@ -2240,12 +2288,146 @@ $('move').addEventListener('click', () => {
   $('move').blur();
 });
 
+// Dragging troops: from the reserve or an own province onto the province they are to go to. What happens there follows
+// from whose it is. On every other part of the map a drag moves the map as ever.
+interface Drag {
+  from: number;
+  /** Troops taken along: the chosen number, changed by the wheel for this drag only. */
+  n: number;
+  pointer: number;
+  x0: number;
+  y0: number;
+  /** The pointer, in the window. */
+  x: number;
+  y: number;
+  /** It has left the spot: until then it may still be a click. */
+  on: boolean;
+}
+let drag: Drag | null = null;
+/** How far a mouse or a finger moves before a press becomes a drag: from there on the map no longer takes it for a click. */
+const DRAG_SLOP = { mouse: 3, touch: 9 };
+/** A province's number catches the arrow from this near, in pixels: small ones are hard to hit. */
+const SNAP_PX = 26;
+/** Near the edge of the window the map follows the drag. */
+const EDGE_PX = 34;
+const EDGE_SPEED = 9;
+
+function endDrag(): void {
+  if (!drag) return;
+  drag = null;
+  map.dragPan.enable();
+  document.body.classList.remove('dragging');
+}
+function startDrag(e: PointerEvent, from: number): boolean {
+  const s = session;
+  const mine = me();
+  if (!s || !mine?.alive || s.over || ui.menu || e.button !== 0 || e.altKey) return false;
+  const most = draggable(boardState(s, mine), from);
+  if (most < 1) return false;
+  drag = { from, n: amountOf(amount, most), pointer: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false };
+  return true;
+}
+/** The province under the pointer of a drag, or the near one whose number it almost touches; -1 over the panels. */
+function dragTarget(s: Session, state: BoardState): number {
+  const { from, x, y } = drag!;
+  if (!map.getContainer().contains(document.elementFromPoint(x, y))) return -1;
+  const box = map.getContainer().getBoundingClientRect();
+  const { lng, lat } = map.unproject([x - box.left, y - box.top]);
+  const cell = s.proj.cellAt(lng, lat);
+  const pm = s.game.provinces!;
+  const under = cell >= 0 ? pm.cellProvince[cell] : -1;
+  if (under >= 0 && dropOrder(state, from, under, 1)) return under;
+  let best = under;
+  let near = SNAP_PX;
+  for (const p of pm.provinces) {
+    const at = map.project(s.proj.lngLat((p.label % s.proj.width) + 0.5, Math.floor(p.label / s.proj.width) + 0.5));
+    const d = Math.hypot(at.x - (x - box.left), at.y - (y - box.top));
+    if (d < near && dropOrder(state, from, p.id, 1)) ((near = d), (best = p.id));
+  }
+  return best;
+}
+map.getCanvasContainer().addEventListener('pointerdown', (e) => {
+  if (drag) return endDrag(); // a second finger: the map zooms
+  if (!session?.game.provinces || press.fingers.size > 1) return;
+  const box = map.getContainer().getBoundingClientRect();
+  const { lng, lat } = map.unproject([e.clientX - box.left, e.clientY - box.top]);
+  const cell = session.proj.cellAt(lng, lat);
+  if (cell >= 0 && startDrag(e, session.game.provinces.cellProvince[cell])) map.dragPan.disable();
+});
+document.querySelector<HTMLElement>('#hotbar .stat.reserve')!.addEventListener('pointerdown', (e) => {
+  if (session?.game.provinces && startDrag(e, RESERVE)) e.preventDefault();
+});
+addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  if (drag.on || Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < DRAG_SLOP[e.pointerType === 'touch' ? 'touch' : 'mouse']) return;
+  if (press.used) return endDrag(); // held still before: the context menu is open
+  clearTimeout(press.timer);
+  if (paused()) {
+    endDrag();
+    play('refuse');
+    return toast(PAUSED);
+  }
+  drag.on = press.used = true; // the map takes no click from this press
+  session!.moving = false;
+  session!.target = -1;
+  if (drag.from >= 0) session!.province = drag.from;
+  document.body.classList.add('dragging');
+  play('click');
+});
+addEventListener('pointerup', (e) => {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  const s = session;
+  const mine = me();
+  if (drag.on && s && mine?.alive) {
+    const state = boardState(s, mine);
+    const cmd = dropOrder(state, drag.from, dragTarget(s, state), drag.n);
+    if (cmd) carryOut(s, mine, cmd);
+  }
+  endDrag();
+});
+addEventListener('pointercancel', (e) => drag?.pointer === e.pointerId && endDrag());
+addEventListener('blur', endDrag);
+
+/** Once per frame while troops are dragged: the arrow, its note, and the map that follows at the edges. */
+function dragFrame(s: Session, state: BoardState): ModeView['drag'] {
+  if (!drag?.on) return undefined;
+  const most = draggable(state, drag.from);
+  if (most < 1 || paused()) return void endDrag(); // the province was lost meanwhile, or the turn is over
+  drag.n = Math.min(drag.n, most);
+  const box = map.getContainer().getBoundingClientRect();
+  const to = dragTarget(s, state);
+  if (to >= 0 || map.getContainer().contains(document.elementFromPoint(drag.x, drag.y))) {
+    const push = (v: number, size: number) => (v < EDGE_PX ? -1 : v > size - EDGE_PX ? 1 : 0) * EDGE_SPEED;
+    const [dx, dy] = [push(drag.x, innerWidth), push(drag.y, innerHeight)];
+    if (dx || dy) map.panBy([dx, dy], { animate: false });
+  }
+  const cmd = dropOrder(state, drag.from, to, drag.n);
+  const pm = s.game.provinces!.provinces;
+  let from: number | { x: number; y: number } = drag.from;
+  if (from === RESERVE) {
+    const r = document.querySelector('#hotbar .stat.reserve .piece')!.getBoundingClientRect();
+    from = { x: r.left + r.width / 2 - box.left, y: r.top - box.top };
+  }
+  const foreign = to >= 0 && to !== drag.from && !cmd;
+  return {
+    from,
+    at: { x: drag.x - box.left, y: drag.y - box.top },
+    to: cmd ? to : -1,
+    strike: cmd?.type === 'strike',
+    amount: drag.n,
+    text: cmd?.type === 'strike' ? battleText(drag.n, pm[to].troops) : cmd ? `${drag.n} → ${tn(pm[to].name)}` : foreign ? (state.phase === 'attack' && pm[to].owner === state.me ? t('Verschieben kommt nach dem Angreifen') : t('{n} · hierhin geht es nicht', { n: drag.n })) : `${drag.n}`,
+  };
+}
+
 /** The sentence in the bar: what the next click does. */
 function nextClick(s: Session, state: BoardState): string {
   const pm = s.game.provinces!.provinces;
   if (paused()) return PAUSED;
   if (state.phase && !state.myTurn) return t('{name} ist am Zug.', { name: tn(s.game.factions[s.game.turn?.faction ?? 0].name) });
   const ends = state.phase === 'shift' ? ` – ${t('beendet deinen Zug')}` : '';
+  if (drag?.on) return `${matchMedia('(pointer: coarse)').matches ? t('Loslassen schickt {n} los', { n: drag.n }) : t('Loslassen schickt {n} los · Mausrad ändert die Zahl · Esc bricht ab', { n: drag.n })}${ends}`;
   const sel = pm[state.selected]?.owner === state.me ? pm[state.selected] : null;
   const at = s.hoverProvince;
   if (pm[at]) {
@@ -2263,11 +2445,11 @@ function nextClick(s: Session, state: BoardState): string {
   const placed = amountOf(state.amount, state.reserve);
   const name = sel ? tn(sel.name) : '';
   if (state.moving && sel) return `${t('{name}: {n} von {of} verschieben, grün markierte Provinz anklicken', { name, n: spare, of: sel.troops })}${ends}`;
-  if (state.phase === 'place') return t('Eigene Provinz anklicken: {n} setzen', { n: placed });
-  if (state.phase === 'shift') return t('Eigene Provinz wählen – Verschieben beendet den Zug');
+  if (state.phase === 'place') return t('Reserve auf eine eigene Provinz ziehen oder sie anklicken: {n} setzen', { n: placed });
+  if (state.phase === 'shift') return t('Truppen von einer eigenen Provinz auf eine andere ziehen – das beendet den Zug');
   if (sel && spare) return `${t('{name}: mit {n} von {of} angreifen', { name, n: spare, of: sel.troops })}${placed && !state.phase ? ` · ${t('nochmal anklicken: {n} setzen', { n: placed })}` : ''}`;
   if (sel) return placed ? t('{name}: nochmal anklicken setzt {n}', { name, n: placed }) : t('{name}: zum Angreifen braucht es 2 Truppen', { name });
-  return placed ? t('Eigene Provinz wählen, nochmal anklicken setzt {n}', { n: placed }) : t('Wähle eine eigene Provinz');
+  return state.phase === 'attack' ? t('Truppen von einer eigenen Provinz auf einen Nachbarn ziehen') : t('Zieh Reserve oder Truppen auf das Ziel');
 }
 
 /** Once per frame: keeps selection and turn in step with the game, writes the bar and the turn banner, and says what to mark. */
@@ -2317,6 +2499,15 @@ function boardFrame(s: Session, mine: Faction | null): Partial<ModeView> {
   put($('next'), nextClick(s, state));
 
   if (still) return view;
+  view.drag = dragFrame(s, state);
+  if (view.drag) {
+    const { to, strike } = view.drag;
+    if (drag!.from === RESERVE) view.move = state.tiles.flatMap((p, id) => (p.owner === mine.id ? [id] : []));
+    else if (state.phase === 'shift') view.move = state.reachable(drag!.from);
+    else if (to >= 0 && !strike) view.move = [to];
+    if (drag!.from >= 0) view.attack = state.tiles[drag!.from].neighbors.filter((n) => dropOrder(state, drag!.from, n, 1)?.type === 'strike');
+    return view;
+  }
   if (s.moving) view.move = state.reachable(s.province);
   else if (sel && sel.troops > 1 && (!state.phase || (state.myTurn && state.phase === 'attack'))) view.attack = sel.neighbors.filter((n) => pm[n].owner !== mine.id && state.hostile(pm[n].owner));
   view.target = s.target;
@@ -3224,7 +3415,8 @@ function hearEvents(s: Session): void {
     }
     if (e.type === 'battle' && game.provinces) {
       const to = game.provinces.provinces[game.provinces.cellProvince[e.cell]];
-      const flipped = to?.owner === e.owner;
+      // As this battle ended - by now another one may have changed the province again.
+      const flipped = e.left === 0;
       const lost = Math.max(0, (e.attack ?? 0) - (e.troops ?? 0));
       const mineAttack = e.owner === mineId;
       // The board reports no conquest: the player's throw that took an enemy's last province.
@@ -3232,7 +3424,7 @@ function hearEvents(s: Session): void {
       // Only the player's battles are thrown on the table; the map tells the outcome when the dice lie still.
       if ((mineAttack || e.against === mineId) && to && e.rolls) {
         const name = tn(game.factions[e.owner ?? 0].name);
-        const vars = { name, province: tn(to.name), lost, moved: e.troops ?? 0, left: to.troops };
+        const vars = { name, province: tn(to.name), lost, moved: e.troops ?? 0, left: e.left ?? 0 };
         const outcome = mineAttack
           ? flipped ? t('{province} erobert – {lost} verloren, {moved} rücken ein.', vars) : t('Abgewehrt – {lost} verloren, {left} Verteidiger stehen noch.', vars)
           : flipped ? t('{province} ist an {name} gefallen.', vars) : t('{province} gehalten – noch {left} Truppen.', vars);
@@ -3388,7 +3580,7 @@ function frame(now: number): void {
   const above = drawOverlay(labels, map, session.game, session.proj, { me: me()?.id ?? -1, selected: session.selected, ghost, hint: tutorialHint, cities: cityMarks, hover: hoverCell, supply: supplyMode, ship: session.ship, alpha: lockstep.alpha }, now);
   drawLabels(labels, map, session.game, session.proj, picking, hoverCell, me());
   const marks = boardFrame(session, me());
-  drawModes(labels, map, session.game, session.proj, { ...marks, me: me()?.id ?? -1, province: session.province, hoverProvince: session.hoverProvince }, now);
+  drawModes(labels, map, session.game, session.proj, { ...marks, me: me()?.id ?? -1, province: session.province, hoverProvince: marks.drag ? marks.drag.to : session.hoverProvince }, now);
   above();
 }
 requestAnimationFrame(frame);

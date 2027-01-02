@@ -71,8 +71,8 @@ export interface TurnState {
   endsAt: number;
 }
 
-/** What a province order can answer: in classic mode also "not your turn" and "not in this phase". */
-export type ProvinceResult = OrderResult | 'turn' | 'phase';
+/** What a province order can answer: also "not yours any more", in classic mode "not your turn" and "not in this phase". */
+export type ProvinceResult = OrderResult | 'lost' | 'turn' | 'phase';
 
 /** One throw of a battle: the attacker's up to three dice and the defender's up to two, highest first. */
 export type Throw = [attacker: number[], defender: number[]];
@@ -648,17 +648,26 @@ export function place(g: Game, f: Faction, province: number, amount: number): Pr
   return 'ok';
 }
 
-/** One side of a dice battle: the troops left of both after fighting until one is wiped out. */
-function dice(g: Game, att: number, def: number): { att: number; def: number; rolls: Throw[] } {
+/** An attack breaks off once this many of `sent` have fallen: a third, one at least. The rest goes home and may try again. */
+export const breakingPoint = (sent: number): number => Math.ceil(sent / 3);
+/** Equal dice fall to the defender, but to an attacker who is twice as strong: nine do not lose to one. */
+export const outnumbers = (att: number, def: number): boolean => att >= 2 * def;
+
+/** One attack, throw by throw, until the defenders are gone or it breaks off: what is left of both sides. */
+function dice(g: Game, sent: number, defenders: number): { att: number; def: number; rolls: Throw[] } {
   const rolls: Throw[] = [];
   const roll = (k: number) => Array.from({ length: k }, () => 1 + Math.floor(g.rng() * 6)).sort((a, b) => b - a);
-  while (att > 0 && def > 0) {
+  const least = sent - breakingPoint(sent);
+  let att = sent;
+  let def = defenders;
+  while (att > least && def > 0) {
+    const ties = outnumbers(att, def);
     const a = roll(Math.min(3, att));
     const d = roll(Math.min(2, def));
     rolls.push([a, d]);
     for (let i = 0; i < Math.min(a.length, d.length); i++) {
-      if (a[i] > d[i]) def--;
-      else att--; // ties go to the defender
+      if (a[i] > d[i] || (ties && a[i] === d[i])) def--;
+      else att--;
     }
   }
   return { att, def, rolls };
@@ -670,8 +679,11 @@ export function strike(g: Game, f: Faction, from: number, to: number, amount: nu
   const pm = g.provinces?.provinces;
   const a = pm?.[from];
   const d = pm?.[to];
-  if (!a || a.owner !== f.id) return 'place';
+  if (!a) return 'place';
+  // Somebody else's order came first: the province is gone, or the target is already taken and the troops follow into it.
+  if (a.owner !== f.id) return 'lost';
   if (a.troops < 2) return 'troops';
+  if (d?.owner === f.id && !g.turn) return shift(g, f, from, to, amount);
   if (!d || d.owner === f.id || !a.neighbors.includes(to) || !hostileTo(g, f.id, d.owner)) return 'target';
   // The board may have changed since the click: send what is there, one stays behind.
   const sent = Math.min(amount, a.troops - 1);
@@ -687,19 +699,17 @@ export function strike(g: Game, f: Faction, from: number, to: number, amount: nu
     a.troops += att;
     d.troops = def;
   }
-  g.emit('battle', d.label, 0, { owner: f.id, against, attack: sent, defense: defenders, troops: att, rolls });
+  g.emit('battle', d.label, 0, { owner: f.id, against, attack: sent, defense: defenders, troops: att, left: def, rolls });
   return 'ok';
 }
 
-/** The own provinces a shift from `from` may go to: the neighbours, in classic mode everything connected through own land. */
+/** The own provinces a shift from `from` may go to: in real time all of them, in classic mode those connected through own land. */
 export function reachable(g: Game, faction: number, from: number): number[] {
   const pm = g.provinces?.provinces;
   if (pm?.[from]?.owner !== faction) return [];
+  if (!g.rules.turns) return pm.filter((p) => p.owner === faction && p.id !== from).map((p) => p.id);
   const seen = new Set([from]);
-  for (const id of seen) {
-    for (const m of pm[id].neighbors) if (pm[m].owner === faction) seen.add(m);
-    if (!g.rules.turns) break;
-  }
+  for (const id of seen) for (const m of pm[id].neighbors) if (pm[m].owner === faction) seen.add(m);
   seen.delete(from);
   return [...seen];
 }
@@ -710,7 +720,8 @@ export function shift(g: Game, f: Faction, from: number, to: number, amount: num
   const pm = g.provinces?.provinces;
   const a = pm?.[from];
   const b = pm?.[to];
-  if (!a || !b || a.owner !== f.id || !reachable(g, f.id, from).includes(to)) return 'place';
+  if (a && a.owner !== f.id) return 'lost';
+  if (!a || !b || !reachable(g, f.id, from).includes(to)) return 'place';
   if (a.troops < 2) return 'troops';
   const n = Math.min(amount, a.troops - 1);
   a.troops -= n;

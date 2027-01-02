@@ -3,6 +3,7 @@
  * a battle and who holds a region. No DOM in here; main.ts carries out the answers.
  */
 
+import { breakingPoint, outnumbers } from '../core/provinces';
 import { t } from '../i18n';
 
 // --- amounts ------------------------------------------------------------------------
@@ -107,6 +108,29 @@ export function boardClick(s: BoardState, at: number): Click {
   return { ...keep, refusal: near.length ? 'weak' : 'far' };
 }
 
+// --- dragging troops ----------------------------------------------------------------
+
+/** The reserve as the place a drag starts from. */
+export const RESERVE = -2;
+
+/** The most troops a drag from `from` can take along; 0 when there is nothing to drag. */
+export function draggable(s: BoardState, from: number): number {
+  if (s.phase !== null && !s.myTurn) return 0;
+  if (from === RESERVE) return s.phase === null || s.phase === 'place' ? s.reserve : 0;
+  const t = s.tiles[from];
+  return t?.owner === s.me && s.phase !== 'place' ? Math.max(0, t.troops - 1) : 0;
+}
+
+/** What letting `n` troops go over province `at` orders; null where they cannot go. */
+export function dropOrder(s: BoardState, from: number, at: number, n: number): BoardOrder | null {
+  const t = s.tiles[at];
+  const amount = Math.min(n, draggable(s, from));
+  if (!t || at === from || amount < 1) return null;
+  if (from === RESERVE) return t.owner === s.me ? { type: 'place', province: at, amount } : null;
+  if (t.owner === s.me) return s.phase !== 'attack' && s.reachable(from).includes(at) ? { type: 'shift', from, to: at, amount } : null;
+  return s.phase !== 'shift' && s.hostile(t.owner) && s.tiles[from].neighbors.includes(at) ? { type: 'strike', from, to: at, amount } : null;
+}
+
 /** After an attack: with nothing left to attack with, the selection moves along into the conquered province. */
 export function afterStrike(tiles: readonly Tile[], me: number, selected: number, from: number, to: number): number {
   return selected === from && tiles[from].troops < 2 && tiles[to].owner === me ? to : selected;
@@ -115,9 +139,9 @@ export function afterStrike(tiles: readonly Tile[], me: number, selected: number
 // --- battle odds --------------------------------------------------------------------
 
 const rounds: number[][] = [];
-/** One throw of `a` (1-3) against `d` (1-2) dice, ties to the defender: the chance that the defender loses 0, 1, ... troops. */
-export function roundOdds(a: number, d: number): readonly number[] {
-  const key = a * 3 + d;
+/** One throw of `a` (1-3) against `d` (1-2) dice: the chance that the defender loses 0, 1, ... troops. `ties`: equal dice go to the attacker. */
+export function roundOdds(a: number, d: number, ties = false): readonly number[] {
+  const key = a * 6 + d * 2 + +ties;
   if (rounds[key]) return rounds[key];
   const n = Math.min(a, d);
   const count = new Array<number>(n + 1).fill(0);
@@ -132,37 +156,54 @@ export function roundOdds(a: number, d: number): readonly number[] {
     const att = roll(a);
     const def = roll(d);
     let wins = 0;
-    for (let i = 0; i < n; i++) if (att[i] > def[i]) wins++;
+    for (let i = 0; i < n; i++) if (att[i] > def[i] || (ties && att[i] === def[i])) wins++;
     count[wins]++;
   }
   return (rounds[key] = count.map((c) => c / all));
 }
 
-// ponytail: armies beyond this count as this many; the table is at most 1001 x 1001 numbers.
+/** What one attack is likely to bring: the chance that it takes the province, the men it costs and the men it kills. */
+export interface Forecast {
+  chance: number;
+  cost: number;
+  kills: number;
+}
+// ponytail: armies beyond this count as this many; a table is at most 334 x 1001 numbers.
 const MOST = 1000;
-let size = 0;
-let table = new Float64Array(0);
-/** The chance that `att` attacking troops take a province held by `def`, fighting until one side is gone. */
-export function strikeOdds(att: number, def: number): number {
-  if (def <= 0) return 1;
-  if (att <= 0) return 0;
+const known = new Map<number, Forecast>();
+/** One attack with `att` troops on a province held by `def`: it ends when the defenders are gone or when it breaks off. */
+export function forecast(att: number, def: number): Forecast {
+  if (def <= 0) return { chance: 1, cost: 0, kills: 0 };
+  if (att <= 0) return { chance: 0, cost: 0, kills: 0 };
   att = Math.min(att, MOST);
   def = Math.min(def, MOST);
-  if (att >= size || def >= size) {
-    size = Math.min(MOST, Math.max(att, def, 200)) + 1;
-    table = new Float64Array(size * size);
-    for (let a = 0; a < size; a++) {
-      table[a * size] = 1;
-      for (let d = 1; a > 0 && d < size; d++) {
-        const odds = roundOdds(Math.min(3, a), Math.min(2, d));
-        const n = odds.length - 1;
-        let p = 0;
-        for (let k = 0; k <= n; k++) p += odds[k] * table[(a - (n - k)) * size + d - k];
-        table[a * size + d] = p;
+  const key = att * (MOST + 1) + def;
+  const done = known.get(key);
+  if (done) return done;
+  // Row by row from the last loss the attack can bear, three numbers for every count of defenders. `rows[k]` is the row
+  // with k more men lost; past the breaking point all is zero.
+  let rows = [0, 1, 2].map(() => new Float64Array(3 * (def + 1)));
+  for (let lost = breakingPoint(att) - 1; lost >= 0; lost--) {
+    const row = new Float64Array(3 * (def + 1));
+    row[0] = 1;
+    rows = [row, rows[0], rows[1]];
+    for (let d = 1; d <= def; d++) {
+      const odds = roundOdds(Math.min(3, att - lost), Math.min(2, d), outnumbers(att - lost, d));
+      const n = odds.length - 1;
+      for (let k = 0; k <= n; k++) {
+        const then = rows[n - k];
+        const at = 3 * (d - k);
+        row[3 * d] += odds[k] * then[at];
+        row[3 * d + 1] += odds[k] * (then[at + 1] + n - k);
+        row[3 * d + 2] += odds[k] * (then[at + 2] + k);
       }
     }
   }
-  return table[att * size + def];
+  const [chance, cost, kills] = rows[0].subarray(3 * def);
+  const out = { chance, cost, kills };
+  if (known.size > 5000) known.clear();
+  known.set(key, out);
+  return out;
 }
 
 /** "62 %"; never a flat 0 or 100 while both can still happen. */

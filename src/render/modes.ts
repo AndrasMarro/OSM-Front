@@ -26,6 +26,12 @@ export interface ModeView {
   hoverRegion?: number;
   /** A note above a province: what an attack there would be. */
   tag?: { province: number; text: string };
+  /** Troops being dragged: from a province (or a point on the screen) to the pointer, or to the province they would go to. */
+  drag?: { from: number | Point; at: Point; to: number; strike: boolean; amount: number; text: string };
+}
+interface Point {
+  x: number;
+  y: number;
 }
 
 /** A region's colour, strong enough to be told apart under its owners' colours. */
@@ -63,6 +69,12 @@ interface Geometry {
   troops: Int32Array;
   owner: Int32Array;
   changed: Float64Array;
+  /** The piece shown now and the one before it: a new one (or a new owner's) fades in over the old. */
+  sprite: (HTMLCanvasElement | null)[];
+  old: (HTMLCanvasElement | null)[];
+  swapped: Float64Array;
+  /** Where the tip of the dragged arrow is on its way to the pointer or the province it snapped to. */
+  tip: Point | null;
 }
 const geometries = new WeakMap<Game, Geometry>();
 
@@ -144,6 +156,10 @@ function buildGeometry(game: Game): Geometry {
     troops: Int32Array.from(provinces, (p) => p.troops),
     owner: Int32Array.from(provinces, (p) => p.owner),
     changed: new Float64Array(provinces.length).fill(-Infinity),
+    sprite: provinces.map(() => null),
+    old: provinces.map(() => null),
+    swapped: new Float64Array(provinces.length).fill(-Infinity),
+    tip: null,
   };
 }
 
@@ -400,6 +416,8 @@ export const NEUTRAL_COLOR = [214, 192, 152];
 const INK = '42 26 15';
 /** How long a piece takes to drop onto its province. */
 const DROP_MS = 260;
+/** How long one piece takes to turn into another. */
+const SWAP_MS = 380;
 
 /** Crown outline in a box of -1..1; the zigzag top gives three points. */
 const CROWN = new Path2D('M -1 0.7 L -1.1 -0.6 L -0.5 -0.1 L 0 -0.9 L 0.5 -0.1 L 1.1 -0.6 L 1 0.7 Z');
@@ -408,6 +426,33 @@ const CROWN = new Path2D('M -1 0.7 L -1.1 -0.6 L -0.5 -0.1 L 0 -0.9 L 0.5 -0.1 L
  * Draws what the game modes add on the map: crowns on capitals (capitals mode) and province borders, links,
  * the pieces, the selection and battle flashes (provinces mode).
  */
+/** A curved arrow that swells towards its head, with a dark rim so that it reads on every colour. */
+function drawArrow(ctx: CanvasRenderingContext2D, a: Point, b: Point, color: string): void {
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  if (length < 12) return;
+  // The bow always rises: the middle of the curve lies above the straight line.
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - Math.min(70, length * 0.25) };
+  const end = Math.hypot(b.x - mid.x, b.y - mid.y) || 1;
+  const [dx, dy] = [(b.x - mid.x) / end, (b.y - mid.y) / end];
+  const head = Math.min(22, length * 0.4);
+  const neck = { x: b.x - dx * head, y: b.y - dy * head };
+  const wide = head * 0.27;
+  ctx.beginPath();
+  ctx.moveTo(a.x - dy * 1.5, a.y + dx * 1.5);
+  ctx.quadraticCurveTo(mid.x - dy * 2, mid.y + dx * 2, neck.x - dy * wide, neck.y + dx * wide);
+  ctx.lineTo(neck.x - dy * head * 0.62, neck.y + dx * head * 0.62);
+  ctx.lineTo(b.x, b.y);
+  ctx.lineTo(neck.x + dy * head * 0.62, neck.y - dx * head * 0.62);
+  ctx.lineTo(neck.x + dy * wide, neck.y - dx * wide);
+  ctx.quadraticCurveTo(mid.x + dy * 2, mid.y - dx * 2, a.x + dy * 1.5, a.y - dx * 1.5);
+  ctx.closePath();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = `rgb(${INK})`;
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
 export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game: Game, proj: GridProjection, view: ModeView, now: number): void {
   const mode = game.rules.mode;
   if (mode !== 'capitals' && !game.provinces) return;
@@ -498,8 +543,11 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
       mark(view.attack ?? [], '#fff');
       ctx.setLineDash([]);
     }
-    ctx.fillStyle = plain ? 'rgb(84 190 104 / 75%)' : 'rgb(110 175 255 / 75%)'; // green on every ruler's colour
-    for (const n of view.move ?? []) ctx.fill(areaOf(game, geo, pm.provinces[n]));
+    for (const n of view.move ?? []) {
+      // Green on every ruler's colour; in real time that may be half the board, so only the one pointed at is filled.
+      ctx.fillStyle = `rgb(${plain ? '84 190 104' : '110 175 255'} / ${n === view.hoverProvince ? 80 : game.rules.turns ? 55 : 22}%)`;
+      ctx.fill(areaOf(game, geo, pm.provinces[n]));
+    }
     mark(view.move ?? [], plain ? 'rgb(28 130 66)' : 'rgb(15 60 170)');
     const target = pm.provinces[view.target ?? -1];
     if (target) {
@@ -547,16 +595,32 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
       let chipY = at.y;
       if (sprite) {
         const foot = at.y + size * 0.36;
-        const k = Math.min(1, (now - geo.changed[p.id]) / DROP_MS);
+        if (geo.sprite[p.id] !== sprite) {
+          geo.old[p.id] = geo.sprite[p.id];
+          geo.sprite[p.id] = sprite;
+          geo.swapped[p.id] = geo.old[p.id] ? now : -Infinity;
+        }
+        const turn = stillness.matches ? 1 : Math.min(1, (now - geo.swapped[p.id]) / SWAP_MS);
+        // A piece that turns into another stays on the ground meanwhile.
+        const k = turn < 1 ? 1 : Math.min(1, (now - geo.changed[p.id]) / DROP_MS);
         const lift = stillness.matches ? 0 : (1 - k * k) * size * 0.35 + (selected ? size * 0.05 * (1 + Math.sin(now / 220)) : 0);
         ctx.beginPath();
         ctx.ellipse(at.x + size * 0.06, foot - size * 0.08, size * 0.36, size * 0.13, 0, 0, Math.PI * 2);
         ctx.fillStyle = `rgb(${INK} / 32%)`;
         ctx.fill();
-        ctx.drawImage(sprite, at.x - size / 2, foot - size - lift, size, size);
+        /** A piece standing on its foot, `s` times its size. */
+        const stand = (img: HTMLCanvasElement, s: number, alpha: number) => {
+          ctx.globalAlpha = alpha;
+          ctx.drawImage(img, at.x - (size * s) / 2, foot - size * s - lift, size * s, size * s);
+        };
+        const ease = 1 - (1 - turn) ** 3;
+        if (turn < 1) stand(geo.old[p.id]!, 1 - 0.15 * ease, 1 - ease);
+        stand(sprite, 0.8 + 0.2 * ease, ease);
+        ctx.globalAlpha = 1;
         chipY = foot + chip * 0.35;
       }
-      const text = `${p.troops}`;
+      // What is being dragged away is no longer counted here.
+      const text = `${view.drag?.from === p.id ? p.troops - view.drag.amount : p.troops}`;
       // Whole sizes: with a new fraction in every frame of a zoom the browser drew all digits anew.
       const px = Math.round(chip * 1.45);
       const half = Math.max(chip, widthOf(ctx, text, px) / 2 + chip * 0.5);
@@ -593,11 +657,10 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
     }
 
     if (!close) drawRegionNames(ctx, game, geo, ofCell, visible, clientWidth);
-    const tagged = view.tag && pm.provinces[view.tag.province];
-    if (tagged) {
-      const at = ofCell(tagged.label);
+    /** A dark note above a point of the board. */
+    const note = (text: string, at: Point) => {
       ctx.font = '700 15px Barlow, sans-serif';
-      const half = ctx.measureText(view.tag!.text).width / 2 + 10;
+      const half = ctx.measureText(text).width / 2 + 10;
       const x = Math.max(half + 4, Math.min(clientWidth - half - 4, at.x));
       const y = Math.max(16, at.y - 52);
       ctx.beginPath();
@@ -605,8 +668,26 @@ export function drawModes(ctx: CanvasRenderingContext2D, map: MapLibreMap, game:
       ctx.fillStyle = `rgb(${INK})`;
       ctx.fill();
       ctx.fillStyle = '#fbf3df';
-      ctx.fillText(view.tag!.text, x, y + 0.5);
+      ctx.fillText(text, x, y + 0.5);
+    };
+    const { drag } = view;
+    if (!drag) geo.tip = null;
+    else {
+      const from = typeof drag.from === 'number' ? ofCell(pm.provinces[drag.from].label) : drag.from;
+      const goal = drag.to >= 0 ? ofCell(pm.provinces[drag.to].label) : drag.at;
+      // The tip glides after the pointer and onto the province it snaps to.
+      const tip = (geo.tip ??= { ...from });
+      const pull = stillness.matches ? 1 : 0.38;
+      tip.x += (goal.x - tip.x) * pull;
+      tip.y += (goal.y - tip.y) * pull;
+      drawArrow(ctx, from, tip, drag.to < 0 ? 'rgb(251 243 223)' : !drag.strike ? 'rgb(255 212 94)' : plain ? 'rgb(226 74 48)' : '#fff');
+      const own = game.factions[view.me];
+      const sprite = drag.to < 0 && own ? pieceSprite(pieceFor(drag.amount), factionColor(own)) : null;
+      if (sprite) ctx.drawImage(sprite, tip.x - 20, tip.y - 34, 40, 40);
+      note(drag.text, tip);
     }
+    const tagged = !drag && view.tag && pm.provinces[view.tag.province];
+    if (tagged) note(view.tag!.text, ofCell(tagged.label));
 
     // Battle flashes.
     for (let i = flashes.length - 1; i >= 0; i--) {

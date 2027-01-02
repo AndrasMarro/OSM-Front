@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from './commands';
 import { DEFAULT_RULES, Game, NEUTRAL } from './game';
-import { setProvinceOwner, type Province } from './provinces';
+import { GridProjection } from './maps/projection';
+import { breakingPoint, outnumbers, setProvinceOwner, type Province } from './provinces';
+import { boardTerrain } from './setup';
 import { Terrain } from './terrain';
 import { at, human, run, world } from './testkit';
 
@@ -166,7 +168,7 @@ describe('provinces mode', () => {
     expect(a.reserve).toBe(0);
     expect(execute(g, a.id, { type: 'place', province: pa.id, amount: 1 })).toBe('troops');
     // strike: not own, not adjacent, own target, ally
-    expect(execute(g, a.id, { type: 'strike', from: pb.id, to: pa.id, amount: 4 })).toBe('place');
+    expect(execute(g, a.id, { type: 'strike', from: pb.id, to: pa.id, amount: 4 })).toBe('lost');
     expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, amount: 4 })).toBe('target');
     const next = adjacent(g, pa, 0);
     pa.troops = 1;
@@ -227,12 +229,84 @@ describe('provinces mode', () => {
         expect(x).toHaveLength(Math.min(3, att));
         expect(y).toHaveLength(Math.min(2, def));
         for (const die of [...x, ...y]) expect(die >= 1 && die <= 6).toBe(true);
-        for (let i = 0; i < Math.min(x.length, y.length); i++) x[i] > y[i] ? def-- : att--;
+        const ties = outnumbers(att, def);
+        for (let i = 0; i < Math.min(x.length, y.length); i++) x[i] > y[i] || (ties && x[i] === y[i]) ? def-- : att--;
       }
-      expect(Math.min(att, def)).toBe(0);
+      // Taken, or broken off with two thirds of the men still standing (the last throw may cost one more).
+      expect(def === 0 || (att <= 14 - breakingPoint(14) && att >= 13 - breakingPoint(14))).toBe(true);
+      expect(e.left).toBe(def);
       expect(att).toBe(e.troops);
       expect(def).toBe(target.owner === a.id ? 0 : target.troops);
     }
+  });
+
+  it('leaves specks off the board: islets sink, ponds are filled, the map itself stays as it is', () => {
+    const [w, h] = [200, 100];
+    const t = new Uint8Array(w * h);
+    const box = (x0: number, y0: number, x1: number, y1: number, v: number) => {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) t[y * w + x] = v;
+    };
+    box(10, 10, 150, 90, Terrain.PLAINS);
+    box(160, 10, 190, 40, Terrain.PLAINS); // an island worth having
+    box(160, 60, 162, 62, Terrain.PLAINS); // a speck
+    box(50, 50, 52, 52, Terrain.WATER); // a pond
+    box(80, 40, 100, 50, Terrain.WATER); // a lake
+    box(10, 70, 40, 90, Terrain.OUT_OF_BOUNDS); // a country that does not take part, with a pond of its own
+    box(20, 80, 22, 82, Terrain.WATER);
+    const before = t.slice();
+    const board = boardTerrain(t, new GridProjection([0, -1, 4, 1], w), 'plain');
+    const at = (x: number, y: number) => board[y * w + x];
+    expect([at(170, 20), at(160, 60), at(50, 50), at(90, 45), at(20, 80)]).toEqual([Terrain.PLAINS, Terrain.WATER, Terrain.PLAINS, Terrain.WATER, Terrain.WATER]);
+    expect(t).toEqual(before);
+    expect(boardTerrain(t, new GridProjection([0, -1, 4, 1], w), 'plain')).toBe(board);
+  });
+
+  it('keeps islands beyond the polar circle off the board, unless the map is about them', () => {
+    const north = new GridProjection([0, 50, 40, 80], 200);
+    const t = new Uint8Array(200 * north.height);
+    const box = (lng: number, lat: number, size: number) => {
+      const from = north.cellAt(lng, lat);
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) t[from + y * 200 + x] = Terrain.PLAINS;
+    };
+    const at = (g: Uint8Array, lng: number, lat: number) => g[north.cellAt(lng, lat) + 201];
+    box(5, 76, 12);
+    expect(at(boardTerrain(t.slice(), north), 5, 76)).toBe(Terrain.PLAINS);
+    box(5, 65, 60);
+    const board = boardTerrain(t, north);
+    expect([at(board, 5, 76), at(board, 5, 65)]).toEqual([Terrain.WATER, Terrain.PLAINS]);
+  });
+
+  it('nine do not lose to one, and no single attack loses more than about a third', () => {
+    let taken = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const g = game(seed);
+      const { a, pa } = pair(g);
+      const target = adjacent(g, pa, 0);
+      pa.troops = 10;
+      target.troops = 1;
+      execute(g, a.id, { type: 'strike', from: pa.id, to: target.id, amount: 9 });
+      if (target.owner === a.id) taken++;
+      expect(pa.troops + (target.owner === a.id ? target.troops : 0)).toBeGreaterThanOrEqual(7);
+    }
+    expect(taken).toBeGreaterThan(190);
+  });
+
+  it('two orders at the same moment: the one who lost the province is told so, the event keeps how each battle ended', () => {
+    const g = game(3);
+    const { a, pa } = pair(g);
+    const pb = adjacent(g, pa, 0);
+    const b = human(g, pb.label % g.width, Math.floor(pb.label / g.width), 'B');
+    expect(pb.owner).toBe(b.id);
+    pa.troops = 200;
+    pb.troops = 2;
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, amount: 150 })).toBe('ok');
+    expect(pb.owner).toBe(a.id);
+    expect(execute(g, b.id, { type: 'strike', from: pb.id, to: pa.id, amount: 1 })).toBe(b.alive ? 'lost' : 'refused');
+    expect(g.events.find((e) => e.type === 'battle')).toMatchObject({ owner: a.id, left: 0 });
+    // A second order for a target that is already taken sends the troops after the first.
+    const [there, here] = [pb.troops, pa.troops];
+    expect(execute(g, a.id, { type: 'strike', from: pa.id, to: pb.id, amount: 5 })).toBe('ok');
+    expect([pb.troops, pa.troops]).toEqual([there + 5, here - 5]);
   });
 
   it('a lost strike leaves the defenders standing and the attackers go home', () => {

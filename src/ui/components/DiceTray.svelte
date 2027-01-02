@@ -3,6 +3,7 @@
   import cavalry from '../../assets/3d/cavalry.webp';
   import dice from '../../assets/3d/dice.webp';
   import infantry from '../../assets/3d/infantry.webp';
+  import { outnumbers } from '../../core/provinces';
   import { t } from '../../i18n';
   import { pieceFor } from '../../render/pieces';
   import { play } from '../sound';
@@ -20,9 +21,13 @@
   const { rolls, attack, defense, id } = battle;
   /** Troops of both sides before each throw, and after the last one. */
   const counts: [number, number][] = [[attack, defense]];
+  /** Whether equal dice go to the attacker in this throw. */
+  const ties: boolean[] = [];
   for (const [a, d] of rolls) {
     let [att, def] = counts[counts.length - 1];
-    for (let i = 0; i < Math.min(a.length, d.length); i++) if (a[i] > d[i]) def--; else att--;
+    const even = outnumbers(att, def);
+    for (let i = 0; i < Math.min(a.length, d.length); i++) if (a[i] > d[i] || (even && a[i] === d[i])) def--; else att--;
+    ties.push(even);
     counts.push([att, def]);
   }
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -54,7 +59,7 @@
 {#snippet hand(faces: number[], other: number[], row: number)}
   <span class="hand">
     {#each faces as face, i (i)}
-      <span class="die" class:rolling class:lost={!rolling && i < other.length && (row === 0 ? face <= other[i] : face < other[i])} style:--col={face - 1} style:--row={row} style:--n={i} style:background-image="url({dice})"></span>
+      <span class="die" class:rolling class:lost={!rolling && i < other.length && (face < other[i] || (face === other[i] && ties[at] === (row === 1)))} style:--col={face - 1} style:--row={row} style:--n={i} style:background-image="url({dice})"></span>
     {/each}
   </span>
 {/snippet}

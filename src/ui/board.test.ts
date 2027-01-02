@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterStrike, amountOf, boardClick, parseAmount, percentText, regionStatus, roundOdds, stepAmount, strikeOdds, type BoardState, type Tile } from './board';
+import { afterStrike, amountOf, boardClick, draggable, dropOrder, parseAmount, percentText, regionStatus, forecast, RESERVE, roundOdds, stepAmount, type BoardState, type Tile } from './board';
 
 /** A row 0-1-2-3: two own provinces, one foreign, one free. */
 const tiles = (): Tile[] => [
@@ -18,6 +18,26 @@ describe('amount', () => {
     expect([amountOf('one', 6), amountOf('half', 7), amountOf('all', 6), amountOf(4, 2), amountOf('all', 0)]).toEqual([1, 4, 6, 2, 0]);
     expect([parseAmount('half'), parseAmount('5'), parseAmount('-1'), parseAmount(null)]).toEqual(['half', 5, 'all', 'all']);
     expect([stepAmount('all', -1, 6), stepAmount('all', 5, 6), stepAmount('one', -5, 6), stepAmount('all', 1, 0)]).toEqual([5, 6, 1, 1]);
+  });
+});
+
+describe('dragging troops', () => {
+  it('takes what the source can spare', () => {
+    const s = state({ reserve: 3 });
+    expect([draggable(s, RESERVE), draggable(s, 0), draggable(s, 2), draggable(s, 9)]).toEqual([3, 6, 0, 0]);
+    expect(draggable(state({ phase: 'attack', myTurn: false }), 0)).toBe(0);
+    expect(draggable(state({ phase: 'place', myTurn: true, reserve: 3 }), 0)).toBe(0);
+  });
+  it('places, moves or strikes, by where the troops land', () => {
+    const s = state({ reserve: 3 });
+    expect(dropOrder(s, RESERVE, 1, 9)).toEqual({ type: 'place', province: 1, amount: 3 });
+    expect(dropOrder(s, 0, 1, 2)).toEqual({ type: 'shift', from: 0, to: 1, amount: 2 });
+    expect(dropOrder(s, 1, 2, 9)).toEqual({ type: 'strike', from: 1, to: 2, amount: 3 });
+    expect([dropOrder(s, RESERVE, 2, 1), dropOrder(s, 0, 2, 1), dropOrder(s, 0, 0, 1), dropOrder(s, 0, -1, 1)]).toEqual([null, null, null, null]);
+  });
+  it('keeps the steps of a classic turn', () => {
+    expect(dropOrder(state({ phase: 'attack', myTurn: true }), 0, 1, 1)).toBeNull();
+    expect(dropOrder(state({ phase: 'shift', myTurn: true }), 1, 2, 1)).toBeNull();
   });
 });
 
@@ -68,17 +88,27 @@ describe('board click', () => {
 
 describe('odds', () => {
   it('matches the known dice values', () => {
-    expect(strikeOdds(1, 1)).toBeCloseTo(15 / 36, 12);
+    expect(forecast(1, 1)).toEqual({ chance: expect.closeTo(15 / 36, 12), cost: expect.closeTo(21 / 36, 12), kills: expect.closeTo(15 / 36, 12) });
     const [none, split, both] = roundOdds(3, 2);
     expect(both).toBeCloseTo(2890 / 7776, 12);
     expect(split).toBeCloseTo(2611 / 7776, 12);
     expect(none).toBeCloseTo(2275 / 7776, 12);
   });
   it('covers large armies', () => {
-    expect(strikeOdds(200, 200)).toBeGreaterThan(0.5);
-    expect(strikeOdds(200, 200)).toBeLessThan(1);
-    expect(strikeOdds(3, 0)).toBe(1);
-    expect(percentText(strikeOdds(200, 1))).toBe('>99 %');
+    // A third of 200 breaks off long before 200 are beaten, but the blood is shed about evenly.
+    const even = forecast(200, 200);
+    expect(even.chance).toBeLessThan(0.01);
+    expect(even.kills).toBeGreaterThan(50);
+    expect(even.cost).toBeGreaterThan(65);
+    expect(even.cost).toBeLessThan(69);
+    expect(forecast(3, 0).chance).toBe(1);
+    expect(percentText(forecast(200, 1).chance)).toBe('>99 %');
+    expect(forecast(1e6, 1e6).chance).toBeLessThan(0.01);
+  });
+  it('the many beat the few', () => {
+    expect(forecast(9, 1).chance).toBeGreaterThan(0.95);
+    expect(forecast(9, 1).cost).toBeLessThan(0.5);
+    expect(forecast(12, 5).chance).toBeGreaterThan(0.7);
   });
 });
 

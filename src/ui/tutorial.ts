@@ -65,13 +65,13 @@ const PROVINCE_STEPS: TutorialStep[] = [
   {
     id: 'place',
     title: t('Truppen setzen'),
-    text: t('Klicke auf deine Provinz, um sie zu **wählen**, und dann **noch einmal** darauf: Das setzt Truppen aus deiner Reserve. Wie viele, stellst du unten ein: 1, Hälfte, Alle oder eine genaue Zahl (`{less}`/`{more}`). Alle 30 Sekunden kommt Nachschub.'),
+    text: t('**Zieh** die Reserve unten links auf deine Provinz. Wie viele Truppen mitkommen, stellst du unten ein: 1, Hälfte, Alle oder eine genaue Zahl (`{less}`/`{more}`). Beim Ziehen ändert sie auch das **Mausrad**. Alle 30 Sekunden kommt Nachschub.'),
     done: (cmd, ok) => ok && cmd.type === 'place',
   },
   {
     id: 'strike',
     title: t('Angreifen'),
-    text: t('Klicke auf eine **rot** umrandete Nachbarprovinz. Unter der Maus steht deine **Siegchance**. Der Angreifer würfelt mit bis zu 3, der Verteidiger mit bis zu 2 Würfeln; die höchsten treten gegeneinander an, bei **Gleichstand gewinnt der Verteidiger**. Gewürfelt wird, bis eine Seite fällt. Eine Truppe bleibt immer zurück.'),
+    text: t('**Zieh** Truppen von deiner Provinz auf einen Nachbarn. Am Pfeil steht deine **Siegchance**. Der Angreifer würfelt mit bis zu 3, der Verteidiger mit bis zu 2 Würfeln; die höchsten treten gegeneinander an. Fällt ein **Drittel** deiner Leute, bricht der Angriff ab, und du kannst es gleich wieder versuchen.'),
     done: (cmd, ok) => ok && cmd.type === 'strike',
   },
   {
@@ -83,7 +83,7 @@ const PROVINCE_STEPS: TutorialStep[] = [
   {
     id: 'shift',
     title: t('An die Grenze verlegen'),
-    text: t('Truppen im Hinterland nützen wenig. Wähle eine eigene Provinz mit mindestens 2 Truppen, drücke unten **Verschieben** (`{move}`) und klicke auf eine **grün** markierte Provinz. Dafür brauchst du zwei benachbarte Provinzen.'),
+    text: t('Truppen im Hinterland nützen wenig. **Zieh** sie von einer eigenen Provinz auf eine andere, auch quer über das Brett. Eine Truppe bleibt immer zurück.'),
     done: (cmd, ok) => ok && cmd.type === 'shift',
   },
   {

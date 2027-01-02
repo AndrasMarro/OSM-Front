@@ -109,7 +109,7 @@ describe('a turn', () => {
     expect(g.turn!.round).toBe(2); // the order wrapped to the lower id
   });
 
-  it('shifts to any province connected through own land, and nowhere else', () => {
+  it('shifts to any province connected through own land, in real time to every own one', () => {
     const { g, a, home } = opened();
     const [mid, far] = chain(g, home);
     setProvinceOwner(g, far, a.id);
@@ -129,8 +129,12 @@ describe('a turn', () => {
     const first = ownedBy(real, b.id)[0];
     const [two, three] = chain(real, first);
     for (const p of [two, three]) setProvinceOwner(real, p, b.id);
-    expect(reachable(real, b.id, first.id)).not.toContain(three.id);
-    expect(execute(real, b.id, { type: 'shift', from: first.id, to: three.id, amount: 1 })).toBe('place');
+    // In real time troops march from anywhere to anywhere, even without a way through own land.
+    setProvinceOwner(real, two, 0);
+    expect(reachable(real, b.id, first.id)).toContain(three.id);
+    expect(reachable(real, b.id, first.id)).not.toContain(two.id);
+    expect(execute(real, b.id, { type: 'shift', from: first.id, to: three.id, amount: 1 })).toBe('ok');
+    expect(execute(real, b.id, { type: 'shift', from: first.id, to: two.id, amount: 1 })).toBe('place');
   });
 
   it('keeps unplaced reserve, pays the next turn, and refuses the others meanwhile but not their diplomacy', () => {
