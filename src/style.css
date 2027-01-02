@@ -758,6 +758,11 @@ h4 {
   hyphens: auto;
   line-height: 1.2;
 }
+#leaderboard .treaty {
+  margin-left: 5px;
+  color: var(--gold);
+  vertical-align: -2px;
+}
 #leaderboard .land {
   position: relative;
   text-align: right;
@@ -867,10 +872,12 @@ body.board #stats .diplo {
   text-align: center;
 }
 .badge[hidden],
-#goals-open[hidden] {
+#goals-open[hidden],
+#diplomacy-open[hidden] {
   display: none;
 }
-#goals-open {
+#goals-open,
+#diplomacy-open {
   position: relative;
   display: grid;
   place-items: center;

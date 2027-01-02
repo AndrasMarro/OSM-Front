@@ -5,6 +5,7 @@
   import AchievementsDialog from './components/AchievementsDialog.svelte';
   import KeyBindings from './components/KeyBindings.svelte';
   import NationDialog from './components/NationDialog.svelte';
+  import DiplomacyDialog from './components/DiplomacyDialog.svelte';
   import DiceTray from './components/DiceTray.svelte';
   import EndScreen from './components/EndScreen.svelte';
   import BoardSetup from './components/BoardSetup.svelte';
@@ -88,6 +89,7 @@
 <NationDialog />
 <AccountDialog />
 <QuestsDialog />
+<DiplomacyDialog />
 <AchievementsDialog />
 <ShopDialog />
 <Dialog open={ui.dialog === 'room'} title={t('Mehrspieler')} onclose={() => (ui.dialog = null)}><RoomPanel /></Dialog>

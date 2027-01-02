@@ -45,6 +45,22 @@ export interface OfferView {
   icon: string;
   until: number;
 }
+/** A nation as the diplomacy window shows it. */
+export interface DiplomacyView {
+  id: number;
+  name: string;
+  flag: Flag | null;
+  icon: string;
+  /** A treaty with the player; a neighbour without one; anybody else. */
+  group: 'treaty' | 'near' | 'far';
+  status: string;
+  /** Its answer to the last offer, for a few seconds. */
+  reply: string;
+  has: Record<Treaty, boolean>;
+  /** Would it accept? Missing for a person: nobody knows. */
+  would: Partial<Record<Treaty, boolean>>;
+  gift: boolean;
+}
 /** One of the player's running attacks. */
 export interface FrontView {
   /** Faction under attack, 0 = free land. */
@@ -80,7 +96,7 @@ export interface MapOptions {
   nations: number;
   tribes: number;
 }
-export type DialogName = 'nation' | 'account' | 'room' | 'quests' | 'achievements' | 'shop' | 'gift' | 'notes' | 'history' | 'keys' | null;
+export type DialogName = 'diplomacy' | 'nation' | 'account' | 'room' | 'quests' | 'achievements' | 'shop' | 'gift' | 'notes' | 'history' | 'keys' | null;
 /** A short message about a quest or an achievement that has just been completed. */
 export interface Notice {
   key: string;
@@ -297,6 +313,8 @@ export const ui = $state({
   accounts: false,
   profile: null as Profile | null,
   offers: [] as OfferView[],
+  /** Filled while the diplomacy window is open. */
+  diplomacy: [] as DiplomacyView[],
   fronts: [] as FrontView[],
   /** The game tick, for the countdown on offers. */
   tick: 0,
@@ -479,6 +497,9 @@ export const actions = {
   createRoom: async (): Promise<string | null> => null,
   leaveRoom: () => {},
   acceptOffer: (_offer: OfferView) => {},
+  propose: (_to: number, _treaty: Treaty) => {},
+  soundChanged: () => {},
+  gift: (_to: number) => {},
   /** Calls off the attack on `target`. */
   retreat: (_target: number, _name: string) => {},
   /** Moves the camera to the front of that attack. */

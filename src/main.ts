@@ -58,7 +58,7 @@ import Fronts from './ui/components/Fronts.svelte';
 import { icon } from './ui/icons';
 import { actionOf, keyName, onKeys, TARGET_UNITS } from './ui/keys';
 import { exportPack, store as storeMaps, stored as storedMaps } from './ui/custom-maps';
-import { actions, boardIdentity, boardRules, checkedProvinces, checkedSettings, currentDifficulty, currentMapId, currentRules, defaultRules, isOldDefault, mainRules, mergeOptions, optionsFor, PLAYER_COLORS, ruleFields, reportGame, shownThrows, storeNation, storeOptions, storeProvinces, storeRules, THROW_MS, trackGame, ui, withOptions, type GameEnd, type GameKind, type FrontView, type OfferView } from './ui/store.svelte';
+import { actions, boardIdentity, boardRules, checkedProvinces, checkedSettings, currentDifficulty, currentMapId, currentRules, defaultRules, isOldDefault, mainRules, mergeOptions, optionsFor, PLAYER_COLORS, ruleFields, reportGame, shownThrows, storeNation, storeOptions, storeProvinces, storeRules, THROW_MS, trackGame, ui, withOptions, type GameEnd, type GameKind, type DiplomacyView, type FrontView, type OfferView } from './ui/store.svelte';
 import { gameFacts } from './ui/achievements';
 import { questProgress } from './ui/quests';
 import { Radial, type RadialItem, type RadialSpec } from './ui/radial';
@@ -1759,6 +1759,7 @@ function showKeys(): void {
   for (const [step, action] of [['-1', 'less'], ['1', 'more']]) document.querySelector<HTMLElement>(`#amount [data-step="${step}"]`)!.title = t('{key} (mit Umschalt: 5)', { key: keyName(action) });
   $('turn-next').title = keyName('next');
   $('goals-open').title = `${t('Aufgaben und Erfolge')} (${keyName('goals')})`;
+  $('diplomacy-open').title = `${t('Diplomatie')} (${keyName('diplomacy')})`;
   renderGuide();
 }
 onKeys(showKeys);
@@ -1768,6 +1769,7 @@ $('keys-open').addEventListener('click', () => {
   ui.dialog = 'keys';
 });
 $('goals-open').addEventListener('click', () => (ui.dialog = 'quests'));
+$('diplomacy-open').addEventListener('click', openDiplomacy);
 const sameMode = (a: Mode, b: Mode) => a !== null && b !== null && (a.kind === 'build' ? b.kind === 'build' && a.def === b.def : b.kind === 'target' && a.unit === b.unit);
 const toggleSlot = (slot: Slot) => setMode(sameMode(mode, slot.mode) ? null : slot.mode);
 
@@ -1808,6 +1810,7 @@ addEventListener('keydown', (e) => {
   if (action === 'help') help.showModal();
   if (action === 'goals' && ui.accounts) ui.dialog = 'quests';
   if (!me()?.alive) return;
+  if (action === 'diplomacy' && !session.game.provinces) return openDiplomacy();
   const slot = session.game.provinces ? undefined : slots.find((s) => s.action === action);
   if (slot) toggleSlot(slot);
   const step = action === 'less' ? -1 : action === 'more' ? 1 : 0;
@@ -1876,6 +1879,7 @@ function refreshSpeed(): void {
   const ls = session?.lockstep;
   $('speed').hidden = $('game-menu').hidden = !ls || ui.menu;
   $('goals-open').hidden = !ls || ui.menu || !ui.accounts;
+  $('diplomacy-open').hidden = !ls || ui.menu || !me()?.alive;
   if (!ls) return;
   const done = (ui.quests?.quests ?? []).filter((q) => !q.claimed && questProgress(q, ui.live) >= q.goal).length;
   const badge = $('goals-open').querySelector<HTMLElement>('.badge')!;
@@ -3024,6 +3028,55 @@ function renderOffers(game: Game, mine: Faction): void {
   if (game.tick - ui.tick >= TICKS_PER_SECOND || game.tick < ui.tick) ui.tick = game.tick;
 }
 
+/** What a nation last said to the player, and until which tick it is shown. */
+const replies = new Map<number, { text: string; until: number }>();
+function answer(id: number, text: string): string {
+  replies.set(id, { text, until: (session?.game.tick ?? 0) + 6 * TICKS_PER_SECOND });
+  return text;
+}
+function openDiplomacy(): void {
+  const mine = me();
+  if (!session || !mine?.alive) return;
+  replies.clear();
+  ui.diplomacy = [];
+  renderDiplomacy(session.game, mine);
+  ui.dialog = 'diplomacy';
+}
+/** The nations for the diplomacy window: treaties first, then the neighbours, then the rest; by size as it was when the window opened, so that no row moves under the pointer. */
+function renderDiplomacy(game: Game, mine: Faction): void {
+  const d = game.diplo;
+  const nations = game.factions.filter((f) => f.alive && f !== mine && f.id !== NEUTRAL && !peaceful(f) && !game.sameTeam(f.id, mine.id) && (f.type !== 'AI_TRIBE' || mine.neighbors.includes(f.id)));
+  const place = new Map(ui.diplomacy.map((r, i) => [r.id, i]));
+  ui.diplomacy = nations
+    .sort((a, b) => (place.get(a.id) ?? 1e6) - (place.get(b.id) ?? 1e6) || b.cells - a.cells || a.id - b.id)
+    .map((f): DiplomacyView => {
+      const status = d.status(game, mine.id, f.id);
+      const pact = d.pactLeft(game, mine.id, f.id);
+      const has = { Alliance: d.allied(mine.id, f.id), NonAggressionPact: status === 'NonAggressionPact' || status === 'Alliance', TradeAgreement: d.trading(mine.id, f.id) };
+      const kinds = Object.keys(has) as Treaty[];
+      const reply = replies.get(f.id);
+      return {
+        id: f.id,
+        name: tn(f.name),
+        flag: factionFlag(f),
+        icon: factionIcon(f),
+        group: kinds.some((k) => has[k]) ? 'treaty' : mine.neighbors.includes(f.id) ? 'near' : 'far',
+        status: [STATUS_LABEL[status] + (status === 'NonAggressionPact' && pact > 0 ? ` (${t('noch {s} s', { s: Math.ceil(pact / TICKS_PER_SECOND) })})` : ''), t('Beziehung {n}', { n: d.relation(mine.id, f.id) }), t('{n} Truppen', { n: formatTroops(f.troops) })].join(' · '),
+        reply: reply && reply.until > game.tick ? reply.text : '',
+        has,
+        would: f.type === 'HUMAN_NATION' ? {} : Object.fromEntries(kinds.map((k) => [k, !has[k] && d.acceptance(game, mine.id, f.id, k) >= 0 && !(k === 'TradeAgreement' && d.embargoed(mine.id, f.id))])),
+        gift: mine.gold >= GOLD_GIFT,
+      };
+    });
+}
+actions.propose = (to, treaty) => {
+  const name = tn(session?.game.factions[to]?.name ?? '');
+  order({ type: 'propose', to, treaty }, (result) =>
+    answer(to, result === 'ok' ? t('{name} nimmt an: {treaty}.', { name, treaty: TREATY_LABEL[treaty] }) : result === 'pending' ? t('Angebot an {name} gesendet: {treaty}.', { name, treaty: TREATY_LABEL[treaty] }) : t('{name} lehnt ab.', { name })),
+  );
+};
+actions.gift = (to) => order({ type: 'aid', to, gold: GOLD_GIFT, troopsPct: 0 }, (result) => answer(to, result === 'ok' ? t('{n} Gold an {name} gesendet.', { n: GOLD_GIFT, name: tn(session?.game.factions[to]?.name ?? '') }) : refusal(result)));
+
 /** The player's running attacks for the panel on the left; handed over only when something shown changes. */
 function renderFronts(game: Game, mine: Faction): void {
   const fronts: FrontView[] = [];
@@ -3212,6 +3265,7 @@ function renderHud(): void {
       ...(relations.length || game.provinces ? [diplo] : []),
     );
     renderOffers(game, mine);
+    if (ui.dialog === 'diplomacy') renderDiplomacy(game, mine);
     renderFronts(game, mine);
     renderAlarms(game, mine);
   } else stats.textContent = t('{name}: {n} Fraktionen warten.', { name: tn(session.pack.name), n: game.factions.filter((f) => f.alive).length });
@@ -3304,7 +3358,9 @@ function renderLeaderboard(game: Game, mine: Faction | null): void {
   const rows = listed.map((f, i) => [f, i] as const).filter(([f, i]) => i < 5 || f.type === 'HUMAN_NATION' || rankAll);
   const shownShare = (f: Faction) => (game.provinces ? `${size.get(f)}` : formatShare(f.cells, game.landCells));
   const width = (f: Faction) => Math.round(Math.max(4, Math.min(100, (100 * size.get(f)!) / leader)));
-  const content = `${generation}:${paletteStamp()}:${mine?.id}:${rows.map(([f, i]) => `${f.id},${i},${f.name},${f.team},${shownShare(f)},${width(f)},${formatTroops(f.troops)},${formatTroops(f.gold)}`).join(';')}`;
+  /** The mark of a treaty with the player. */
+  const treaty = (f: Faction) => (game.provinces || !mine || f === mine ? '' : game.diplo.allied(mine.id, f.id) ? 'handshake' : game.diplo.status(game, mine.id, f.id) === 'NonAggressionPact' ? 'shield_with_heart' : '');
+  const content = `${generation}:${paletteStamp()}:${mine?.id}:${rows.map(([f, i]) => `${f.id},${treaty(f)},${i},${f.name},${f.team},${shownShare(f)},${width(f)},${formatTroops(f.troops)},${formatTroops(f.gold)}`).join(';')}`;
   renderTeamSummary(game, mine);
   if (content === rankShown) return;
   rankShown = content;
@@ -3322,6 +3378,12 @@ function renderLeaderboard(game: Game, mine: Faction | null): void {
       land.prepend(bar);
       const name = el('span', 'name', tn(f.name));
       if (f.team > 0) name.prepend(el('b', `team t${f.team}`, `${f.team}`));
+      if (treaty(f)) {
+        const mark = el('span', 'treaty');
+        mark.innerHTML = icon(treaty(f));
+        mark.title = treaty(f) === 'handshake' ? t('Bündnis') : t('Nichtangriffspakt');
+        name.append(mark);
+      }
       // Rulers at the board go by their colour.
       const token = el('i', 'token');
       token.style.background = `rgb(${factionColor(f).join(' ')})`;
