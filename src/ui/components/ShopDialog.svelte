@@ -77,6 +77,7 @@
         {#if ui.shopKind !== 'avatar' && ui.owned.all}
           <p class="muted">{t('Das hier ist noch für alle frei: Die Datenbank kennt dieses Regal noch nicht.')}</p>
         {:else if ui.shopKind === 'avatar'}
+          <p class="muted">{t('Die Herrscher sind Figuren der Geschichte, auch Diktatoren. Ihre Bilder stellen dar, sie ehren niemanden.')} <button type="button" class="link" onclick={() => ((ui.back = 'shop'), (ui.dialog = 'history'))}>{t('Historischer Hinweis')}</button></p>
           <ul>
             <li class:worn={!ui.profile.avatar}>
               <Avatar url={ui.profile.avatar_url} size={96} />
@@ -130,6 +131,15 @@
 </Dialog>
 
 <style>
+  .link {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+  }
   .shop {
     display: flex;
     flex-direction: column;

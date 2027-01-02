@@ -23,7 +23,7 @@
   import SetupScreen from './components/SetupScreen.svelte';
   import TitleScreen from './components/TitleScreen.svelte';
   import { actionOf } from './keys';
-  import { actions, currentMapId, loadOwned, mergeFlags, optionsFor, picker, ui } from './store.svelte';
+  import { actions, closeDialog, currentMapId, loadOwned, mergeFlags, optionsFor, picker, ui } from './store.svelte';
 
   // Who is signed in decides what is unlocked; the balance changing alone does not ask again.
   const signedIn = $derived(ui.profile?.id);
@@ -93,7 +93,7 @@
 <Dialog open={ui.dialog === 'room'} title={t('Mehrspieler')} onclose={() => (ui.dialog = null)}><RoomPanel /></Dialog>
 <PatchNotesDialog />
 <Dialog open={ui.dialog === 'keys'} title={t('Tasten')} onclose={() => (ui.dialog = null)}><KeyBindings /></Dialog>
-<Dialog open={ui.dialog === 'history'} title={t('Historischer Hinweis')} onclose={() => (ui.dialog = null)}><HistoricNotice /></Dialog>
+<Dialog open={ui.dialog === 'history'} title={t('Historischer Hinweis')} onclose={closeDialog}><HistoricNotice /></Dialog>
 <GiftDialog />
 <InviteToast />
 <Notices />

@@ -308,4 +308,6 @@ export const ACCOUNT: Record<string, string> = {
   'Julius Caesar': 'Julius Caesar',
   'Kleopatra': 'Cleopatra',
   'Napoleon': 'Napoleon',
+  'Hitler': 'Hitler',
+  'Die Herrscher sind Figuren der Geschichte, auch Diktatoren. Ihre Bilder stellen dar, sie ehren niemanden.': 'The rulers are figures of history, dictators among them. Their pictures depict, they honour nobody.',
 };

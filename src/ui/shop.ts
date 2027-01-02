@@ -38,6 +38,7 @@ export const SHOP_ITEMS: ShopItem[] = [
   item('avatar', 'genghis', 'Dschingis Khan', 350),
   item('avatar', 'stalin', 'Stalin', 350),
   item('avatar', 'churchill', 'Churchill', 400),
+  item('avatar', 'hitler', 'Hitler', 400),
   item('avatar', 'caesar', 'Julius Caesar', 450),
   item('avatar', 'cleopatra', 'Kleopatra', 500),
   item('avatar', 'napoleon', 'Napoleon', 600),
@@ -56,8 +57,8 @@ export const SHOP_ITEMS: ShopItem[] = [
   item('slot', 'flag-slot-8', 'Flaggenplatz 8', 400),
 ];
 export const shopItem = (id: string): ShopItem | undefined => SHOP_ITEMS.find((i) => i.id === id);
-/** What can be bought - and may lie in the welcome chest. */
-export const FOR_SALE = SHOP_ITEMS.filter((i) => i.price > 0 && !i.achievement);
+/** What may lie in the welcome chest: what can be bought, except the one picture nobody should be handed unasked. */
+export const IN_CHEST = SHOP_ITEMS.filter((i) => i.price > 0 && !i.achievement && i.id !== 'hitler');
 
 /** How rare something is in the chest, where the dearer comes up less often. Always with its name: a colour alone says nothing. */
 export const RARITIES = [

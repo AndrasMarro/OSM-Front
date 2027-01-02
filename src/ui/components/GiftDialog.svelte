@@ -4,7 +4,7 @@
   import chest from '../../assets/3d/chest.webp';
   import { t } from '../../i18n';
   import * as account from '../../net/account';
-  import { FOR_SALE, rarity, RARITIES, shopItem } from '../shop';
+  import { IN_CHEST, rarity, RARITIES, shopItem } from '../shop';
   import { play } from '../sound';
   import { loadOwned, openShop, ui } from '../store.svelte';
   import Dialog from './Dialog.svelte';
@@ -39,7 +39,7 @@
     busy = false;
     if ('error' in got) return void (error = got.error);
     won = got.item;
-    reel = Array.from({ length: STOP + 6 }, (_, i) => (i === STOP ? won : FOR_SALE[Math.floor(Math.random() * FOR_SALE.length)].id));
+    reel = Array.from({ length: STOP + 6 }, (_, i) => (i === STOP ? won : IN_CHEST[Math.floor(Math.random() * IN_CHEST.length)].id));
     state = 'rolling';
     // Not dead centre every time: it stops somewhere on the tile.
     await at.set(STOP * TILE + (Math.random() - 0.5) * TILE * 0.6);

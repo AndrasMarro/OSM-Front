@@ -95,7 +95,7 @@ insert into public.shop_items (id, kind, price) values
   ('tower', 'avatar', 100), ('cavalry', 'avatar', 100), ('tank', 'avatar', 150), ('ship', 'avatar', 150), ('viking', 'avatar', 250),
   ('roman', 'avatar', 250), ('skull', 'avatar', 300), ('pyramid', 'avatar', 300), ('rocket', 'avatar', 400), ('globe', 'avatar', 500),
   ('bismarck', 'avatar', 200), ('lincoln', 'avatar', 250), ('victoria', 'avatar', 300), ('genghis', 'avatar', 350), ('stalin', 'avatar', 350),
-  ('churchill', 'avatar', 400), ('caesar', 'avatar', 450), ('cleopatra', 'avatar', 500), ('napoleon', 'avatar', 600),
+  ('churchill', 'avatar', 400), ('hitler', 'avatar', 400), ('caesar', 'avatar', 450), ('cleopatra', 'avatar', 500), ('napoleon', 'avatar', 600),
   ('crown', 'avatar', 800), ('trophy', 'avatar', 1200), ('mushroom', 'avatar', 2000),
   ('colors-earth', 'colors', 150), ('colors-pastel', 'colors', 200), ('colors-metal', 'colors', 250), ('colors-neon', 'colors', 300),
   ('colors-free', 'colors', 600),
@@ -419,7 +419,7 @@ begin
   if v_gift is not null then raise exception 'opened'; end if;
   -- A weighted draw: each item waits a random time, on average as long as the root of its price; the first one wins.
   select i.id into v_gift from public.shop_items i
-  where i.price > 0 and i.achievement is null and i.kind <> 'doctrine'
+  where i.price > 0 and i.achievement is null and i.kind <> 'doctrine' and i.id <> 'hitler' -- nobody is handed this one unasked
     and not exists (select 1 from public.purchases b where b.player = me and b.item = i.id)
   order by -ln(1 - random()) * sqrt(i.price) limit 1;
   if v_gift is null then
@@ -437,7 +437,7 @@ end $$;
 create or replace function public.weekly_items(p_player uuid) returns setof text
 language sql stable set search_path = '' as $$
   select i.id from public.shop_items i
-  where i.kind in ('avatar', 'colors') and i.price between 100 and 400 and i.achievement is null
+  where i.kind in ('avatar', 'colors') and i.price between 100 and 400 and i.achievement is null and i.id <> 'hitler'
     and not exists (select 1 from public.purchases b where b.player = p_player and b.item = i.id)
   order by md5(i.id || p_player::text || date_trunc('week', now() at time zone 'utc')::date::text) limit 2
 $$;

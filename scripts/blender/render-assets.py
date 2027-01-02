@@ -1205,6 +1205,15 @@ def stalin(g):
     star((0, -0.66, 2.66), 0.14, 0.06, mat('#d83a2e', 0.4), g)
 
 
+def hitler(g):
+    """A plain coat and tie, no emblem of any kind."""
+    coat, black = '#7b6a4c', '#231d1a'
+    bust(g, mat(coat, 0.7), '#e6b795', black)
+    lapels(g, '#8d7b5b', '#26221f')
+    plate([(-0.085, -0.07), (0.085, -0.07), (0.085, 0.07), (-0.085, 0.07)], 0.07, (0, -0.58, 1.955), mat(black, 0.9), 0.02, g)
+    cap_of_hair(g, black, [((0.57, 0.54, 0.38), (0, 0.1, 2.46)), ((0.12, 0.2, 0.28), (-0.5, 0.02, 2.28)), ((0.12, 0.2, 0.28), (0.5, 0.02, 2.28)), ((0.26, 0.12, 0.12), (-0.02, -0.46, 2.62)), ((0.2, 0.1, 0.14), (-0.27, -0.45, 2.52))])
+
+
 # id: model, colours of the ground and its disc, point the camera looks at, width, pitch, turn of the model
 AVATARS = {
     'infantry': (lambda g: infantry(mat('#3f7fc4', 0.4), g), '#2a6a74', (0, 0, 1.2), 3.3, 68, -24),
@@ -1233,6 +1242,7 @@ AVATARS = {
     'bismarck': (bismarck, '#5a6570', (0, 0, 1.84), 3.9, 84, 14),
     'lincoln': (lincoln, '#2f5f8f', (0, 0, 1.92), 4.1, 84, -14),
     'churchill': (churchill, '#7a5a3a', (0, 0, 1.68), 3.7, 84, 14),
+    'hitler': (hitler, '#565b60', (0, 0, 1.55), 3.5, 84, 14),
     'stalin': (stalin, '#7c2f33', (0, 0, 1.64), 3.6, 84, -14),
 }
 
