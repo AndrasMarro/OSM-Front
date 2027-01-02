@@ -8,11 +8,13 @@
   import DiceTray from './components/DiceTray.svelte';
   import EndScreen from './components/EndScreen.svelte';
   import BoardSetup from './components/BoardSetup.svelte';
+  import GiftDialog from './components/GiftDialog.svelte';
   import InviteToast from './components/InviteToast.svelte';
   import MapEditor from './components/MapEditor.svelte';
   import Dialog from './components/Dialog.svelte';
   import HistoricNotice from './components/HistoricNotice.svelte';
   import Icon from './components/Icon.svelte';
+  import Notices from './components/Notices.svelte';
   import Offers from './components/Offers.svelte';
   import PatchNotesDialog from './components/PatchNotesDialog.svelte';
   import QuestsDialog from './components/QuestsDialog.svelte';
@@ -32,6 +34,22 @@
       if (signedIn || ui.flags.length || !ui.nation.flag.preset) mergeFlags();
     });
   });
+  // The welcome chest shows itself once per visit, when nothing else is open; after that it waits on the title screen.
+  let shown = false;
+  $effect(() => {
+    if (shown || ui.profile?.gift !== null || !ui.menu || ui.dialog || ui.end || ui.busy) return;
+    shown = true;
+    ui.dialog = 'gift';
+  });
+  // Somebody waits for an answer: the tab says so too.
+  $effect(() => {
+    const n = ui.social.requests.length + ui.social.invites.length;
+    document.title = n ? `(${n}) OSM-Front` : 'OSM-Front';
+  });
+  /** Pictures are part of the page: no dragging them out, no menu to copy them. */
+  const keep = (e: Event) => {
+    if (e.target instanceof Element && e.target.closest('img, svg')) e.preventDefault();
+  };
   /** The key for the room (R), wherever the menu is and nothing else is open or being typed. */
   function shortcut(e: KeyboardEvent) {
     if (actionOf(e) !== 'room' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
@@ -56,6 +74,7 @@
 </script>
 
 <svelte:window onkeydown={shortcut} />
+<svelte:document ondragstart={keep} oncontextmenu={keep} />
 
 {#if ui.menu && !ui.picking}
   {#if ui.screen !== 'setup'}<TitleScreen />{:else if ui.game === 'provinces'}<BoardSetup />{:else}<SetupScreen />{/if}
@@ -75,7 +94,9 @@
 <PatchNotesDialog />
 <Dialog open={ui.dialog === 'keys'} title={t('Tasten')} onclose={() => (ui.dialog = null)}><KeyBindings /></Dialog>
 <Dialog open={ui.dialog === 'history'} title={t('Historischer Hinweis')} onclose={() => (ui.dialog = null)}><HistoricNotice /></Dialog>
+<GiftDialog />
 <InviteToast />
+<Notices />
 <!-- A later result is a new screen, not the old one with other words. -->
 {#if ui.end}{#key ui.end}<EndScreen end={ui.end} />{/key}{/if}
 

@@ -20,6 +20,7 @@ import { createGame, nameProvinces } from './core/setup';
 import { isLand, Terrain } from './core/terrain';
 import { etaTicks, mirvWarheads, planLaunch, sellUnitValue, unitCost, unitRegistry, type LaunchPlan, type UnitDefinition } from './core/units';
 import * as account from './net/account';
+import type { GameRow } from './net/account';
 import { Lobby } from './net/lobby';
 import { Lockstep, SPEEDS, TICK_MS, type PlayerCommand } from './net/lockstep';
 import { localTransport, meetsPeerToPeer, P2P_PREFIX, persist, relayTransport, trysteroTransport, type Transport } from './net/transport';
@@ -57,8 +58,9 @@ import Fronts from './ui/components/Fronts.svelte';
 import { icon } from './ui/icons';
 import { actionOf, keyName, onKeys, TARGET_UNITS } from './ui/keys';
 import { exportPack, store as storeMaps, stored as storedMaps } from './ui/custom-maps';
-import { actions, boardIdentity, boardRules, checkedProvinces, checkedSettings, currentDifficulty, currentMapId, currentRules, defaultRules, isOldDefault, mainRules, mergeOptions, optionsFor, PLAYER_COLORS, ruleFields, reportGame, shownThrows, storeNation, storeOptions, storeProvinces, storeRules, THROW_MS, ui, withOptions, type GameEnd, type GameKind, type FrontView, type OfferView } from './ui/store.svelte';
+import { actions, boardIdentity, boardRules, checkedProvinces, checkedSettings, currentDifficulty, currentMapId, currentRules, defaultRules, isOldDefault, mainRules, mergeOptions, optionsFor, PLAYER_COLORS, ruleFields, reportGame, shownThrows, storeNation, storeOptions, storeProvinces, storeRules, THROW_MS, trackGame, ui, withOptions, type GameEnd, type GameKind, type FrontView, type OfferView } from './ui/store.svelte';
 import { gameFacts } from './ui/achievements';
+import { questProgress } from './ui/quests';
 import { Radial, type RadialItem, type RadialSpec } from './ui/radial';
 import { getVolume, play, played, setVolume, type Sound } from './ui/sound';
 import { newShareHistory, recordShares, topShares, type ShareHistory } from './ui/history';
@@ -568,6 +570,19 @@ function resultText(game: Game): string {
   }
 }
 
+/** The game as it is recorded - and, while it runs, as the quests and achievements see it. */
+function gameRow(s: Session, won: boolean): GameRow {
+  const { game } = s;
+  return {
+    map: s.pack.id, difficulty: s.difficulty, won, multiplayer: lobby !== null,
+    seconds: Math.floor(game.tick / TICKS_PER_SECOND),
+    peak_share: Math.min(100, Math.round((1000 * s.peakCells) / world(game)) / 10),
+    mode: game.provinces ? 'provinces' : 'main',
+    conquered: [...s.conquered].filter((id) => game.factions[id].type !== 'AI_TRIBE').length,
+    facts: gameFacts(s.pack, !!game.provinces && !!game.rules.turns, s.sent),
+  };
+}
+
 function endGame(s: Session, won: boolean, mine: Faction): void {
   const { game } = s;
   // Out earlier in a room: the screen comes once more with the final result, but the game counts only once.
@@ -583,11 +598,11 @@ function endGame(s: Session, won: boolean, mine: Faction): void {
     s.endSpeed = s.lockstep.speed;
     s.lockstep.setSpeed(0);
   }
-  const seconds = Math.floor(game.tick / TICKS_PER_SECOND);
   const own = realm(game, mine);
   const powers = game.factions.filter((f) => f.alive && f.type !== 'AI_TRIBE').sort((a, b) => realm(game, b) - realm(game, a));
   const rank = powers.filter((f) => realm(game, f) > own).length + 1;
-  const peakPct = Math.min(100, Math.round((1000 * s.peakCells) / world(game)) / 10);
+  const row = gameRow(s, won);
+  const { seconds, peak_share: peakPct } = row;
   const pm = game.provinces;
   const stats: GameEnd['stats'] = [
     { icon: 'timer', label: t('Spielzeit'), value: `${Math.floor(seconds / 60)}:${`${seconds % 60}`.padStart(2, '0')}`, unit: 'min' },
@@ -600,12 +615,8 @@ function endGame(s: Session, won: boolean, mine: Faction): void {
     ...(won ? [] : [{ icon: 'crown', label: pm ? t('Stärkster Herrscher') : t('Stärkste Macht'), value: powers[0] ? tn(powers[0].name) : '–' }]),
   ];
   if (!again)
-    void reportGame(tutorial ? null : {
-      map: s.pack.id, difficulty: s.difficulty, won, multiplayer: lobby !== null, seconds, peak_share: peakPct, rank: mine.alive ? rank : null,
-      mode: pm ? 'provinces' : 'main',
-      conquered: [...s.conquered].filter((id) => game.factions[id].type !== 'AI_TRIBE').length,
-      facts: gameFacts(s.pack, !!pm && !!game.rules.turns, s.sent),
-    });
+    void reportGame(tutorial ? null : { ...row, rank: mine.alive ? rank : null });
+  trackGame(null);
   ui.end = {
     won,
     kind: pm ? 'provinces' : 'main',
@@ -1747,6 +1758,7 @@ function showKeys(): void {
   $('troops').title = t('Truppenanteil ({less} / {more})', { less: keyName('less'), more: keyName('more') });
   for (const [step, action] of [['-1', 'less'], ['1', 'more']]) document.querySelector<HTMLElement>(`#amount [data-step="${step}"]`)!.title = t('{key} (mit Umschalt: 5)', { key: keyName(action) });
   $('turn-next').title = keyName('next');
+  $('goals-open').title = `${t('Aufgaben und Erfolge')} (${keyName('goals')})`;
   renderGuide();
 }
 onKeys(showKeys);
@@ -1755,6 +1767,7 @@ $('keys-open').addEventListener('click', () => {
   $<HTMLDetailsElement>('game-menu').open = false;
   ui.dialog = 'keys';
 });
+$('goals-open').addEventListener('click', () => (ui.dialog = 'quests'));
 const sameMode = (a: Mode, b: Mode) => a !== null && b !== null && (a.kind === 'build' ? b.kind === 'build' && a.def === b.def : b.kind === 'target' && a.unit === b.unit);
 const toggleSlot = (slot: Slot) => setMode(sameMode(mode, slot.mode) ? null : slot.mode);
 
@@ -1793,6 +1806,7 @@ addEventListener('keydown', (e) => {
   }
   if (!session || ui.menu) return;
   if (action === 'help') help.showModal();
+  if (action === 'goals' && ui.accounts) ui.dialog = 'quests';
   if (!me()?.alive) return;
   const slot = session.game.provinces ? undefined : slots.find((s) => s.action === action);
   if (slot) toggleSlot(slot);
@@ -1861,7 +1875,12 @@ let pausedShown = false;
 function refreshSpeed(): void {
   const ls = session?.lockstep;
   $('speed').hidden = $('game-menu').hidden = !ls || ui.menu;
+  $('goals-open').hidden = !ls || ui.menu || !ui.accounts;
   if (!ls) return;
+  const done = (ui.quests?.quests ?? []).filter((q) => !q.claimed && questProgress(q, ui.live) >= q.goal).length;
+  const badge = $('goals-open').querySelector<HTMLElement>('.badge')!;
+  badge.hidden = !done;
+  put(badge, `${done}`);
   if (paused() !== pausedShown) {
     pausedShown = paused();
     updateGhost();
@@ -3159,6 +3178,7 @@ function renderHud(): void {
     const share = landShare(mine.cells, game.landCells);
     session.peakCells = Math.max(session.peakCells, realm(game, mine));
     const seconds = Math.floor(game.tick / TICKS_PER_SECOND);
+    if (!tutorial && !session.over && ui.accounts && ui.live?.seconds !== seconds) trackGame(gameRow(session, false));
     const d = game.diplo;
     const names = (ids: number[]) => {
       const alive = ids.map((id) => game.factions[id]).filter((f) => f.alive);

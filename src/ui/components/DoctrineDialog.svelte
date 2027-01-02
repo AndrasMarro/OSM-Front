@@ -4,13 +4,12 @@
   import { t, tn } from '../../i18n';
   import { achievement } from '../achievements';
   import { DOCTRINE_ICON } from '../icons';
-  import { DOCTRINE_KEY, doctrineOpen, shopItem } from '../shop';
-  import { openShop, ui } from '../store.svelte';
+  import { DOCTRINE_KEY, doctrineOpen } from '../shop';
+  import { openGoal, ui } from '../store.svelte';
   import Dialog from './Dialog.svelte';
-  import Gold from './Gold.svelte';
   import Icon from './Icon.svelte';
 
-  /** The doctrine as a choice of symbols; a pick closes the dialog, Esc goes back without one. A locked one leads to the shop. */
+  /** The doctrine as a choice of symbols; a pick closes the dialog, Esc goes back without one. A locked one leads to its achievement. */
   let { open, value, onpick, onclose }: { open: boolean; value: string; onpick: (id: string) => void; onclose: () => void } = $props();
   let list = $state<HTMLElement>();
   // The keyboard starts on the current doctrine.
@@ -24,12 +23,12 @@
     {#each doctrineRegistry.list() as d (d.id)}
       {@const locked = value !== d.id && !doctrineOpen(d.id, ui.owned)}
       {@const key = locked ? achievement(DOCTRINE_KEY[d.id]) : undefined}
-      <button type="button" class="tile" class:locked aria-pressed={value === d.id} onclick={() => (locked ? openShop('doctrine') : onpick(d.id))}>
+      <button type="button" class="tile" class:locked aria-pressed={value === d.id} onclick={() => (locked ? openGoal(DOCTRINE_KEY[d.id]) : onpick(d.id))}>
         <Icon name={DOCTRINE_ICON[d.id] ?? 'flag'} size="2.6em" />
         <strong>{tn(d.name)}</strong>
         <span>{tn(d.text)}</span>
         {#if locked}
-          <span class="key"><Icon name="lock" /> {t('Erfolg „{name}“ oder', { name: t(key?.name ?? '') })} <Gold n={shopItem(`doctrine-${d.id}`)?.price ?? 0} /></span>
+          <span class="key"><Icon name="lock" /> {t('Erfolg „{name}“: {what}', { name: t(key?.name ?? ''), what: t(key?.description ?? '') })}</span>
         {/if}
       </button>
     {/each}

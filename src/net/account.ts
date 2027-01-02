@@ -26,6 +26,8 @@ export interface Profile {
   avatar?: string | null;
   /** The self-made flags, unchecked. Missing while the database has no quests yet (see `hasQuests`). */
   flags?: unknown;
+  /** What was in the welcome chest; null: still shut. Missing while the database pays rewards at once (see `collects`). */
+  gift?: string | null;
 }
 export interface Settings {
   difficulty?: Difficulty;
@@ -51,9 +53,10 @@ export interface GameRecord {
 export type Fact = 'historic' | 'planet' | 'turns' | 'mirv' | 'landing';
 /** A recorded game as the achievements count it. */
 export type GameRow = Omit<GameRecord, 'rank'>;
-/** What a game (or a claim) brought: its coins, the coins of new achievements, the new balance. */
+/** What a game (or a claim) brought: its coins, the new balance, and what it completed. */
 export interface Reward {
   coins: number;
+  /** Paid for achievements and quests: only by a database from before they were collected. */
   bonus: number;
   total: number;
   achievements: string[];
@@ -67,6 +70,8 @@ export interface QuestState {
   progress: number;
   /** When new ones come. */
   ends: string;
+  /** Its gold has been collected. */
+  claimed?: boolean;
 }
 /** The running quests and the reward of the week: `games` of `needed` played, then `gold` or one of the `items`. */
 export interface Quests {
@@ -76,17 +81,29 @@ export interface Quests {
   gold: number;
   items: string[];
   choice: string | null;
+  /** Done on an earlier day or in an earlier week, not collected yet. */
+  waiting?: (Pick<QuestState, 'id' | 'period' | 'goal' | 'reward'> & { starts: string })[];
 }
-export interface Invite {
+/** An achievement the player has earned; without `claimed_at` its gold waits (`reward`). */
+export interface Earned {
+  id: string;
+  earned_at: string;
+  claimed_at: string | null;
+  reward: number;
+}
+/** Somebody who wants something from the player. */
+export interface Person {
   from: string;
   name: string;
   avatar_url: string | null;
   avatar?: string | null;
+}
+export interface Invite extends Person {
   room: string;
 }
 /** What waits for the player: friend requests to answer and invitations into rooms. */
 export interface Social {
-  requests: number;
+  requests: Person[];
   invites: Invite[];
 }
 export interface Standing {
@@ -128,6 +145,8 @@ export const currentProfile = () => profile;
 export const upgraded = () => profile?.coins !== undefined;
 /** True if it also knows quests, colours, doctrines and flag slots. */
 export const hasQuests = () => profile?.flags !== undefined;
+/** True if rewards wait there to be collected, and there is a welcome chest. */
+export const collects = () => profile?.gift !== undefined;
 
 let sessionKnown = () => {};
 /** Resolves once it is known whether somebody is signed in. */
@@ -222,7 +241,7 @@ export async function announceRoom(room: string | null): Promise<void> {
 // --- friend requests, invitations, "online" --------------------------------------
 
 const INVITE_MS = 10 * 60_000;
-let social: Social = { requests: 0, invites: [] };
+let social: Social = { requests: [], invites: [] };
 let watcher: (s: Social) => void = () => {};
 export function watchSocial(onChange: (s: Social) => void): void {
   watcher = onChange;
@@ -240,16 +259,22 @@ function startSocial(): void {
   if ((profile?.id ?? null) === socialOf) return;
   socialOf = profile?.id ?? null;
   clearInterval(timer);
-  publish({ requests: 0, invites: [] });
+  publish({ requests: [], invites: [] });
   if (!profile) return;
   // A room left behind by a closed tab must not look current just because this one is open.
   void announceRoom(myRoom);
   lastBeat = Date.now();
-  timer = window.setInterval(pollSocial, 20_000);
+  lastLook = 0;
+  timer = window.setInterval(pollSocial, 10_000);
   void pollSocial();
 }
 
-/** Every 20 s while the page is visible: requests and invitations; every minute a sign of life. */
+/**
+ * Every 10 s: requests and invitations; every minute a sign of life. A tab in the background looks every half minute:
+ * an invitation should be heard by somebody who waits in another window.
+ * ponytail: polling; Supabase Realtime once so many play that this costs something.
+ */
+let lastLook = 0;
 export async function pollSocial(): Promise<void> {
   if (!client || !profile) return;
   const hidden = document.hidden;
@@ -258,23 +283,29 @@ export async function pollSocial(): Promise<void> {
     lastBeat = Date.now();
     void client.from('profiles').update({ seen_at: new Date().toISOString(), ...(myRoom && { room: myRoom }) }).eq('id', profile.id).then();
   }
-  if (hidden) return;
+  if (hidden && Date.now() - lastLook < 30_000) return;
+  lastLook = Date.now();
   const me = profile.id;
-  const asked = await client.from('friends').select('requester', { count: 'exact', head: true }).eq('addressee', me).eq('accepted', false);
-  let invites: Invite[] = [];
-  if (upgraded()) {
-    const since = new Date(Date.now() - INVITE_MS).toISOString();
-    const { data } = await client.from('invites').select('sender,room').eq('recipient', me).gt('created_at', since);
-    const rows = ((data ?? []) as { sender: string; room: string }[]).filter((r) => isRoom(r.room));
-    if (rows.length) {
-      const { data: people } = await client.from('profiles').select('id,display_name,avatar_url,avatar').in('id', rows.map((r) => r.sender));
-      invites = rows.flatMap((r) => {
-        const p = (people ?? []).find((x) => x.id === r.sender);
-        return p ? [{ from: r.sender, room: r.room, name: String(p.display_name), avatar_url: p.avatar_url as string | null, avatar: p.avatar as string | null }] : [];
-      });
-    }
+  const since = new Date(Date.now() - INVITE_MS).toISOString();
+  const [asked, invited] = await Promise.all([
+    client.from('friends').select('requester').eq('addressee', me).eq('accepted', false).limit(20),
+    upgraded() ? client.from('invites').select('sender,room').eq('recipient', me).gt('created_at', since) : { data: [], error: null },
+  ]);
+  // No answer is no news: what is known stays, and is not announced a second time.
+  if (asked.error || invited.error) return;
+  const requests = (asked.data as { requester: string }[]).map((r) => r.requester);
+  const rooms = (invited.data as { sender: string; room: string }[]).filter((r) => isRoom(r.room));
+  const people = new Map<string, Person>();
+  if (requests.length + rooms.length) {
+    const { data, error } = await client.from('profiles').select(`id,display_name,avatar_url${upgraded() ? ',avatar' : ''}`).in('id', [...requests, ...rooms.map((r) => r.sender)]);
+    if (error) return;
+    for (const p of data as unknown as Friend['profile'][]) people.set(p.id, { from: p.id, name: String(p.display_name), avatar_url: p.avatar_url, avatar: p.avatar });
   }
-  if (profile?.id === me) publish({ requests: asked.count ?? 0, invites });
+  if (profile?.id !== me) return;
+  publish({
+    requests: requests.flatMap((id) => people.get(id) ?? []),
+    invites: rooms.flatMap((r) => (people.has(r.sender) ? [{ ...people.get(r.sender)!, room: r.room }] : [])),
+  });
 }
 
 /** A room id as main.ts accepts it; what another player wrote is not to be trusted. */
@@ -354,11 +385,34 @@ async function reward(fn: string, args?: Record<string, unknown>): Promise<Rewar
 }
 
 /** The player's achievements, newest first. */
-export async function earnedAchievements(): Promise<{ id: string; earned_at: string }[]> {
+export async function earnedAchievements(): Promise<Earned[]> {
   if (!client || !upgraded()) return [];
-  const { data, error } = await client.from('achievements').select('id,earned_at').eq('player', profile!.id).order('earned_at', { ascending: false });
+  const { data, error } = await client.from('achievements').select(collects() ? 'id,earned_at,claimed_at,reward' : 'id,earned_at').eq('player', profile!.id).order('earned_at', { ascending: false });
   if (error) throw error;
-  return data;
+  return (data as unknown as Earned[]).map((e) => (collects() ? e : { ...e, claimed_at: e.earned_at, reward: 0 }));
+}
+
+/** Collects the gold of one achievement or quest, or of all that wait. Returns how much it was; null: it failed. */
+export async function collect(id?: string): Promise<number | null> {
+  if (!client || !profile || !collects()) return null;
+  const { data, error } = await client.rpc('collect', { p_id: id ?? null });
+  if (error || !data) {
+    console.warn('collect', error?.message);
+    return null;
+  }
+  setCoins((data as { total: number }).total);
+  return (data as { gold: number }).gold;
+}
+
+/** Opens the welcome chest: a shop item, or 'gold' for somebody who has everything. */
+export async function openGift(): Promise<{ item: string } | { error: string }> {
+  if (!client || !profile) return { error: shopError('not_signed_in') };
+  const { data, error } = await client.rpc('open_gift');
+  if (error || !data) return { error: shopError(error?.message ?? '') };
+  const { item, total } = data as { item: string; total: number };
+  profile = { ...profile, gift: item, coins: total };
+  listener(profile);
+  return { item };
 }
 
 /** The player's games, for the progress bars. ponytail: the server sends at most 1000, plenty for every goal. */
@@ -399,6 +453,7 @@ const SHOP_ERRORS: Record<string, () => string> = {
   too_poor: () => t('Dafür reicht dein Gold nicht.'),
   not_owned: () => t('Das gehört dir noch nicht.'),
   chosen: () => t('Die Belohnung dieser Woche hast du schon.'),
+  opened: () => t('Deine Truhe hast du schon geöffnet.'),
   too_few_games: () => t('Dafür fehlen dir diese Woche noch Spiele.'),
 };
 const shopError = (message: string) => SHOP_ERRORS[message]?.() ?? t('Das hat nicht geklappt. Versuch es gleich noch einmal.');

@@ -46,14 +46,6 @@
     gap: 6px;
     padding: 8px 14px;
   }
-  .badge {
-    min-width: 1.5em;
-    border-radius: 1em;
-    background: var(--attack);
-    color: #fff;
-    font-size: 0.85em;
-    text-align: center;
-  }
   /* The only thing that scrolls; its bar keeps clear of the content. */
   .panel-body {
     flex: 1;

@@ -117,6 +117,16 @@ export const ACHIEVEMENTS: Achievement[] = [
 
 export const achievement = (id: string) => ACHIEVEMENTS.find((x) => x.id === id);
 
+/** These can be reached in the middle of a game; the others take a finished or a won one. */
+const LIVE = new Set(['landing', 'mirv', 'share-50', 'share-90', 'conquered-25', 'conquered-250', 'main-conquered-100', 'hours-10']);
+/** How far the player is, with what the running game adds. */
+export const progressNow = (x: Achievement, rows: GameRow[], live: GameRow | null, friends = 0) => progress(x, totals(live && LIVE.has(x.id) ? [live, ...rows] : rows, friends));
+/** The achievements the running game has just completed: they count once it is decided. */
+export const liveDone = (rows: GameRow[], live: GameRow, earned: string[]): string[] => {
+  const now = totals([live, ...rows]);
+  return ACHIEVEMENTS.filter((x) => LIVE.has(x.id) && !earned.includes(x.id) && x.value(now) >= x.goal).map((x) => x.id);
+};
+
 /** "3/10" and the filled part of the bar; time is shown in hours. */
 export function progress(x: Achievement, t: Totals): { text: string; part: number } {
   const value = Math.min(x.goal, x.value(t));

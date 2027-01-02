@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OUT = os.path.join(ROOT, 'src', 'assets', 'sounds')
 SR = 44100
 BITRATE = 96000
-MAX_TOTAL = 450 * 1024
+MAX_TOTAL = 500 * 1024
 # Loudest 100 ms of the K-weighted signal, in dB, per class.
 LEVELS = {'ui': -23.0, 'piece': -19.0, 'battle': -17.0, 'big': -15.0, 'nuke': -11.0}
 CEILING = 0.89
@@ -409,6 +409,29 @@ def offer(_):
     return y, (0.2, 1.0), 1.25
 
 
+def reward(_):
+    # Gold bars set down one on the other, and a bright chord over them.
+    y = np.zeros(n_of(1.3))
+    for i, f in enumerate((2093.0, 2637.0, 3136.0)):
+        add(y, metal(f, 0.5, 0.12), 0.07 * i, 0.5)
+        add(y, wood(330 + 40 * i, 0.12, 0.4), 0.07 * i, 0.25)
+    for i, f in enumerate((523.3, 659.3, 784.0, 1046.5)):
+        add(y, bell(f, 1.0, 0.5), 0.2 + 0.05 * i, 0.5)
+    return y, (0.2, 0.9), 1.35
+
+
+def invite(_):
+    # Somebody asks: two knocks and a rising call, twice, unlike anything of the battle.
+    y = np.zeros(n_of(1.6))
+    for at in (0.0, 0.62):
+        for i, f in enumerate((659.3, 987.8)):
+            add(y, bell(f, 0.8, 0.35), at + 0.14 + 0.13 * i, 0.7)
+            add(y, pluck(f / 2, 0.5), at + 0.14 + 0.13 * i, 0.5)
+        for i in range(2):
+            add(y, wood(240, 0.14, 0.6), at + 0.07 * i, 0.6)
+    return y, (0.2, 0.9), 1.6
+
+
 def capital(_):
     y = np.zeros(n_of(2.0))
     # A horn falls, then the captor's trumpets answer.
@@ -509,6 +532,7 @@ EFFECTS = {
     'place': (place, 'piece', 2), 'dice': (dice, 'piece', 2),
     'hit': (hit, 'battle', 3), 'battle': (battle, 'battle', 2), 'salvo': (salvo, 'battle', 2),
     'landing': (landing, 'battle', 1), 'intercept': (intercept, 'battle', 1),
+    'reward': (reward, 'piece', 1), 'invite': (invite, 'battle', 1),
     'alarm': (alarm, 'battle', 1), 'offer': (offer, 'piece', 1), 'conquer': (conquer, 'battle', 1),
     'explosion': (explosion, 'big', 2), 'attack': (attack, 'big', 1), 'capital': (capital, 'big', 1),
     'mirv': (mirv, 'big', 1), 'victory': (victory, 'big', 1), 'defeat': (defeat, 'battle', 1),

@@ -10,6 +10,7 @@
   import { achievement } from '../achievements';
   import { QUESTS, questText } from '../quests';
   import { actions, ui, type GameEnd } from '../store.svelte';
+  import Collect from './Collect.svelte';
   import FlagView from './FlagView.svelte';
   import Icon from './Icon.svelte';
 
@@ -22,8 +23,21 @@
   // What the game earned arrives after the screen is up.
   const reward = $derived(ui.reward);
   const earned = $derived(reward && reward !== 'pending' && !('guest' in reward) ? reward : null);
+  /** What the game completed waits here to be collected; a database from before has paid it already. */
+  const prizes = $derived([
+    ...(earned?.quests ?? []).flatMap((id) => {
+      const q = ui.quests?.quests.find((x) => x.id === id);
+      return q ? [{ id, icon: QUESTS[id]?.icon ?? 'task_alt', name: questText(q), text: q.period === 'day' ? t('Aufgabe des Tages') : t('Aufgabe der Woche'), gold: q.reward, waits: q.claimed === false }] : [];
+    }),
+    ...(earned?.achievements ?? []).flatMap((id) => {
+      const a = achievement(id);
+      return a ? [{ id, icon: a.icon, name: t(a.name), text: t(a.description), gold: a.coins, waits: ui.earned.some((e) => e.id === id && !e.claimed_at) }] : [];
+    }),
+  ]);
+  const waits = $derived(prizes.filter((p) => p.waits));
+  const collected = $derived(ui.profile?.gift === undefined ? 0 : prizes.reduce((sum, p) => sum + (p.waits ? 0 : p.gold), 0));
   const coins = new Tween(0, { duration: still ? 0 : 900, easing: cubicOut });
-  $effect(() => void (coins.target = earned ? earned.coins + earned.bonus : 0));
+  $effect(() => void (coins.target = earned ? earned.coins + earned.bonus + collected : 0));
 
   let dialog: HTMLDialogElement;
   let confetti = $state<HTMLCanvasElement>();
@@ -149,21 +163,16 @@
             {#if earned}<strong>+{Math.round(coins.current).toLocaleString(locale)}</strong> {t('Gold')}{:else}<span>{t('Gold wird gezählt …')}</span>{/if}
           </p>
           {#if earned && !earned.coins}<small>{end.seconds < 60 ? t('Spiele unter einer Minute bringen kein Gold.') : t('Dieses Spiel brachte kein Gold mehr.')}</small>{/if}
-          {#if earned?.achievements.length || earned?.quests?.length}
+          {#if prizes.length}
             <ul>
-              {#each earned.quests ?? [] as id (id)}
-                {@const quest = ui.quests?.quests.find((x) => x.id === id)}
-                {#if quest}
-                  <li><Icon name={QUESTS[id]?.icon ?? 'task_alt'} size="1.6em" /><span><strong>{questText(quest)}</strong><small>{quest.period === 'day' ? t('Aufgabe des Tages') : t('Aufgabe der Woche')}</small></span><b>+{quest.reward}</b></li>
-                {/if}
-              {/each}
-              {#each earned.achievements as id (id)}
-                {@const a = achievement(id)}
-                {#if a}
-                  <li><Icon name={a.icon} size="1.6em" /><span><strong>{t(a.name)}</strong><small>{t(a.description)}</small></span><b>+{a.coins}</b></li>
-                {/if}
+              {#each prizes as p (p.id)}
+                <li class:waits={p.waits}>
+                  <Icon name={p.waits ? p.icon : 'check'} size="1.6em" /><span><strong>{p.name}</strong><small>{p.text}</small></span>
+                  {#if p.waits}<Collect id={p.id} gold={p.gold} />{:else}<b>+{p.gold}</b>{/if}
+                </li>
               {/each}
             </ul>
+            {#if waits.length > 1}<Collect gold={waits.reduce((sum, p) => sum + p.gold, 0)} label={t('Alle abholen')} />{/if}
           {/if}
         </div>
       {:else if reward}

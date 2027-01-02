@@ -159,7 +159,6 @@ export const MENU: Record<string, string> = {
   '{points} P · {wins}/{games} Siege': '{points} pts · {wins}/{games} wins',
   'Noch niemand.': 'Nobody yet.',
   'Die Rangliste ist gerade nicht erreichbar.': 'The leaderboard is unavailable right now.',
-  'Einladung von {name}': 'Invitation from {name}',
   'Spiel verlassen?': 'Leave the game?',
   'an': 'on',
   'aus': 'off',
@@ -186,4 +185,6 @@ export const MENU: Record<string, string> = {
   '**Zieh** die Reserve unten links auf deine Provinz. Wie viele Truppen mitkommen, stellst du unten ein: 1, Hälfte, Alle oder eine genaue Zahl (`{less}`/`{more}`). Beim Ziehen ändert sie auch das **Mausrad**. Alle 30 Sekunden kommt Nachschub.': '**Drag** the reserve at the bottom left onto your province. Set how many troops come along at the bottom: 1, half, all or an exact number (`{less}`/`{more}`). While you drag, the **mouse wheel** changes it too. Reinforcements arrive every 30 seconds.',
   '**Zieh** Truppen von deiner Provinz auf einen Nachbarn. Am Pfeil steht deine **Siegchance**. Der Angreifer würfelt mit bis zu 3, der Verteidiger mit bis zu 2 Würfeln; die höchsten treten gegeneinander an. Fällt ein **Drittel** deiner Leute, bricht der Angriff ab, und du kannst es gleich wieder versuchen.': '**Drag** troops from your province onto a neighbour. The arrow shows your **chance to win**. The attacker throws up to 3 dice, the defender up to 2; the highest face each other. If a **third** of your men fall, the attack breaks off, and you can try again at once.',
   'Truppen im Hinterland nützen wenig. **Zieh** sie von einer eigenen Provinz auf eine andere, auch quer über das Brett. Eine Truppe bleibt immer zurück.': 'Troops in the hinterland are of little use. **Drag** them from one province of yours to another, even across the whole board. One troop always stays behind.',
+  'lädt dich in Raum {room} ein': 'invites you to room {room}',
+  'Später': 'Later',
 };

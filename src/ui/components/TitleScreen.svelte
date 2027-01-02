@@ -1,4 +1,5 @@
 <script lang="ts">
+  import chest from '../../assets/3d/chest.webp';
   import banner from '../../assets/3d/title.webp';
   import { doctrineRegistry } from '../../core/nation';
   import { t, tn } from '../../i18n';
@@ -6,7 +7,7 @@
   import { GAMES } from '../games';
   import { DOCTRINE_ICON } from '../icons';
   import { keyName, onKeys } from '../keys';
-  import { actions, boardIdentity, openShop, ui, weeklyWaits, type GameKind } from '../store.svelte';
+  import { actions, boardIdentity, openShop, ui, waitingAchievements, waitingQuests, weeklyWaits, type GameKind } from '../store.svelte';
   import Avatar from './Avatar.svelte';
   import FlagView from './FlagView.svelte';
   import Gold from './Gold.svelte';
@@ -17,7 +18,9 @@
   const profile = $derived(ui.profile);
   let room = $state(keyName('room'));
   $effect(() => onKeys(() => (room = keyName('room'))));
-  const waiting = $derived(ui.social.requests + ui.social.invites.length);
+  const waiting = $derived(ui.social.requests.length + ui.social.invites.length);
+  const quests = $derived(waitingQuests().length + +weeklyWaits());
+  const achievements = $derived(waitingAchievements().length);
   const me = $derived(boardIdentity());
   const title = $derived(tn(ui.game === 'provinces' ? me.name : ui.nation.name));
   const guest = $derived(ui.room !== null && !ui.lobby?.isHost);
@@ -126,10 +129,17 @@
       {:else}
         <RoomPanel />
       {/if}
+      {#if profile?.gift === null}
+        <button type="button" class="chest" aria-haspopup="dialog" onclick={() => (ui.dialog = 'gift')}>
+          <img src={chest} alt="" width="84" height="68" />
+          <span class="text"><strong>{t('Deine Willkommenstruhe')}</strong> <small>{t('Etwas Zufälliges aus dem Shop, geschenkt')}</small></span>
+          <Icon name="arrow_forward" />
+        </button>
+      {/if}
       {#if ui.accounts}
         <nav aria-label={t('Fortschritt')}>
-          <button type="button" aria-haspopup="dialog" onclick={() => (ui.dialog = 'quests')}><Icon name="task_alt" size="1.4em" /> {t('Aufgaben')}{#if weeklyWaits()}<b class="badge" title={t('Die Belohnung der Woche wartet')}>1</b>{/if}</button>
-          <button type="button" aria-haspopup="dialog" onclick={() => (ui.dialog = 'achievements')}><Icon name="trophy" size="1.4em" /> {t('Erfolge')}</button>
+          <button type="button" aria-haspopup="dialog" onclick={() => (ui.dialog = 'quests')}><Icon name="task_alt" size="1.4em" /> {t('Aufgaben')}{#if quests}<b class="badge" title={t('Belohnungen warten')}>{quests}</b>{/if}</button>
+          <button type="button" aria-haspopup="dialog" onclick={() => (ui.dialog = 'achievements')}><Icon name="trophy" size="1.4em" /> {t('Erfolge')}{#if achievements}<b class="badge" title={t('Belohnungen warten')}>{achievements}</b>{/if}</button>
           <button type="button" aria-haspopup="dialog" onclick={() => openShop()}><Icon name="storefront" size="1.4em" /> {t('Shop')}</button>
         </nav>
       {/if}
@@ -425,13 +435,15 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .badge {
-    min-width: 1.5em;
-    border-radius: 1em;
-    background: var(--attack);
-    color: #fff;
-    font-size: 0.85em;
-    text-align: center;
+  .chest {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 10px 14px;
+    border-color: var(--gold);
+    background: linear-gradient(100deg, rgb(242 193 78 / 26%), transparent 70%), var(--panel-2);
+    text-align: left;
   }
   .multi {
     display: flex;

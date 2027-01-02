@@ -37,7 +37,9 @@ describe('key bindings', () => {
 
   it('survives broken storage', () => {
     const plain = checkedKeys(null);
-    for (const raw of ['x', 3, [], { move: 5 }, { move: 'F5' }, { nothing: 'g' }, { move: 'q' }, { __proto__: 'g' }]) expect(checkedKeys(raw)).toEqual(plain);
+    for (const raw of ['x', 3, [], { move: 5 }, { move: 'F5' }, { nothing: 'g' }, { move: 'q', help: 'q' }, { __proto__: 'g' }]) expect(checkedKeys(raw)).toEqual(plain);
     expect(checkedKeys({ move: 'g' })).toEqual({ ...plain, move: 'g' });
+    // J was free when this was stored; now it has a meaning of its own.
+    expect(checkedKeys({ move: 'j' })).toEqual({ ...plain, move: 'j', goals: 'v' });
   });
 });

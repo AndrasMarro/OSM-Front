@@ -7,10 +7,14 @@ import { mapRegistry, validateMapPack } from '../core/maps/registry';
 import type { BBox, MapPackDefinition } from '../core/maps/types';
 import { sanitizeNation, type Flag, type NationProfile } from '../core/nation';
 import { applyPreset, healName, NATION_PRESETS } from '../core/nation-presets';
+import { t } from '../i18n';
 import * as account from '../net/account';
-import type { GameRecord, Profile, Quests, Reward, Social } from '../net/account';
+import type { Earned, GameRecord, GameRow, Profile, Quests, Reward, Social } from '../net/account';
+import { achievement, liveDone } from './achievements';
 import { checkedFlags, loadFlags, MAX_SLOTS, storeFlags } from './flags';
+import { QUESTS, questProgress, questText } from './quests';
 import type { Owned, ShopKind } from './shop';
+import { play } from './sound';
 
 /**
  * What the Svelte UI shows, shared with the game code in main.ts. main.ts writes it (lobby, offers,
@@ -76,7 +80,17 @@ export interface MapOptions {
   nations: number;
   tribes: number;
 }
-export type DialogName = 'nation' | 'account' | 'room' | 'quests' | 'achievements' | 'shop' | 'notes' | 'history' | 'keys' | null;
+export type DialogName = 'nation' | 'account' | 'room' | 'quests' | 'achievements' | 'shop' | 'gift' | 'notes' | 'history' | 'keys' | null;
+/** A short message about a quest or an achievement that has just been completed. */
+export interface Notice {
+  key: string;
+  icon: string;
+  title: string;
+  text: string;
+  gold: number;
+  /** It counts only once the running game is decided. */
+  later: boolean;
+}
 export type AccountTab = 'profile' | 'friends' | 'board' | 'settings';
 
 const NATION_KEY = 'osm-front:nation';
@@ -290,16 +304,21 @@ export const ui = $state({
   dialog: null as DialogName,
   /** The tab of the account dialog. */
   accountTab: 'profile' as AccountTab,
-  /** The shelf of the shop that is open, and the dialog the player came from. */
+  /** The shelf of the shop that is open, the achievement to point at, and the dialog the player came from. */
   shopKind: 'avatar' as ShopKind,
-  shopFrom: null as DialogName,
+  goal: null as string | null,
+  back: null as DialogName,
   /** Shop items and achievements of the player; the flags they made themselves. */
   owned: { items: [], achievements: [] } as Owned,
+  earned: [] as Earned[],
+  /** The running game as it would be recorded now; null in the menu and in a tutorial. */
+  live: null as GameRow | null,
+  notices: [] as Notice[],
   flags: loadFlags(),
   /** Quests of the day and week; null: signed out, or a database without them. */
   quests: null as Quests | null,
   /** Friend requests and invitations that wait for the player. */
-  social: { requests: 0, invites: [] } as Social,
+  social: { requests: [], invites: [] } as Social,
   /** What the game on the end screen earned; `guest`: signed out, with the game to record after signing in. */
   reward: null as Reward | 'pending' | { guest: GameRecord } | null,
   /** The end screen, while it is up. */
@@ -307,7 +326,9 @@ export const ui = $state({
 });
 
 account.watchSocial((social) => {
+  const known = new Set([...ui.social.requests.map((r) => r.from), ...ui.social.invites.map((i) => i.from + i.room)]);
   ui.social = social;
+  if (social.requests.some((r) => !known.has(r.from)) || social.invites.some((i) => !known.has(i.from + i.room))) play('invite');
 });
 
 let reported = 0;
@@ -322,8 +343,57 @@ export async function reportGame(game: GameRecord | null): Promise<void> {
   }
   if (account.upgraded()) ui.reward = 'pending';
   const reward = await account.recordGame(game);
+  // The end screen names what the game completed, and there it can be collected.
+  await loadOwned();
   if (mine === reported) ui.reward = reward;
-  void loadOwned();
+}
+
+/** The player's recorded games, to see what the running one completes. */
+let played: GameRow[] = [];
+/** What has been announced: nothing twice in a game. */
+const told = new Set<string>();
+
+function tell(id: string, later: boolean): void {
+  if (told.has(id)) return;
+  told.add(id);
+  const a = achievement(id);
+  const q = ui.quests?.quests.find((x) => x.id === id);
+  if (!a && !q) return;
+  const notice: Notice = a
+    ? { key: id, icon: a.icon, title: t('Erfolg geschafft'), text: t(a.name), gold: a.coins, later }
+    : { key: id, icon: QUESTS[id]?.icon ?? 'task_alt', title: t('Aufgabe erfüllt'), text: questText(q!), gold: q!.reward, later };
+  ui.notices.push(notice);
+  play('reward', later ? 0.7 : 1);
+  setTimeout(() => (ui.notices = ui.notices.filter((n) => n.key !== id)), 7000);
+}
+
+/** main.ts reports the running game every second; null: there is none (any more). */
+export function trackGame(live: GameRow | null): void {
+  if (!ui.live || !live) told.clear();
+  ui.live = live;
+  if (!live || !ui.profile || !account.upgraded()) return;
+  for (const q of ui.quests?.quests ?? []) if (q.progress < q.goal && questProgress(q, live) >= q.goal) tell(q.id, true);
+  for (const id of liveDone(played, live, ui.owned.achievements)) tell(id, true);
+}
+
+/** Asks the server what past games and new friendships have completed. */
+export async function checkGoals(): Promise<void> {
+  const got = await account.claimAchievements();
+  await loadOwned();
+  for (const id of [...(got?.quests ?? []), ...(got?.achievements ?? [])]) tell(id, false);
+}
+
+/** The gold that waits: of achievements, and of quests (also of earlier days). */
+export const waitingAchievements = (): Earned[] => ui.earned.filter((e) => !e.claimed_at);
+export const waitingQuests = (): { id: string; reward: number }[] =>
+  account.collects() && ui.quests ? [...ui.quests.quests.filter((q) => q.progress >= q.goal && !q.claimed), ...(ui.quests.waiting ?? [])] : [];
+
+/** Collects the gold of one quest or achievement, or of everything that waits. Returns how much; null: it did not work. */
+export async function collect(id?: string): Promise<number | null> {
+  const gold = await account.collect(id);
+  if (gold) play('reward');
+  await loadOwned();
+  return gold;
 }
 
 /** What the signed-in player has unlocked, and their quests. Called after signing in and after everything that changes it. */
@@ -332,12 +402,15 @@ export async function loadOwned(): Promise<void> {
   if (!ui.profile || !account.upgraded()) {
     ui.owned = { items: [], achievements: [], all };
     ui.quests = null;
+    ui.earned = played = [];
     return;
   }
   try {
-    const [items, earned, quests] = await Promise.all([account.purchases(), account.earnedAchievements(), account.myQuests()]);
+    const [items, earned, quests, games] = await Promise.all([account.purchases(), account.earnedAchievements(), account.myQuests(), account.myGames()]);
     ui.owned = { items, achievements: earned.map((e) => e.id), all };
     ui.quests = quests;
+    ui.earned = earned;
+    played = games;
   } catch (err) {
     console.warn('unlocked items', err);
   }
@@ -348,8 +421,19 @@ export const weeklyWaits = (): boolean => !!ui.quests && ui.quests.choice === nu
 /** Opens the shop at one shelf; closing it leads back to where the player was. */
 export function openShop(kind: ShopKind = 'avatar'): void {
   ui.shopKind = kind;
-  ui.shopFrom = ui.dialog === 'shop' ? null : ui.dialog;
+  ui.back = ui.dialog === 'shop' ? null : ui.dialog;
   ui.dialog = 'shop';
+}
+/** Shows an achievement in the list, as the way to something that is locked; closing leads back. */
+export function openGoal(id: string): void {
+  ui.goal = id;
+  ui.back = ui.dialog;
+  ui.dialog = 'achievements';
+}
+/** Closes the open dialog, back to the one it was opened from. */
+export function closeDialog(): void {
+  ui.dialog = ui.back;
+  ui.back = ui.goal = null;
 }
 
 export function setFlags(flags: Flag[]): void {

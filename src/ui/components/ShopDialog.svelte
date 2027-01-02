@@ -3,21 +3,19 @@
   import { locale, t } from '../../i18n';
   import * as account from '../../net/account';
   import { achievement } from '../achievements';
-  import { DOCTRINE_ICON } from '../icons';
-  import { doctrineRegistry } from '../../core/nation';
-  import { avatarUrl, doctrineOpen, DOCTRINE_KEY, FREE_SLOTS, flagSlots, nextSlot, owns, SHOP_ITEMS, type ShopItem, type ShopKind } from '../shop';
-  import { loadOwned, ui } from '../store.svelte';
+  import { FREE_SLOTS, flagSlots, nextSlot, owns, SHOP_ITEMS, type ShopItem, type ShopKind } from '../shop';
+  import { closeDialog, loadOwned, openGoal, ui } from '../store.svelte';
   import Avatar from './Avatar.svelte';
   import Dialog from './Dialog.svelte';
   import Gold from './Gold.svelte';
   import Icon from './Icon.svelte';
+  import ItemArt from './ItemArt.svelte';
   import SignIn from './SignIn.svelte';
   import Tabs from './Tabs.svelte';
 
   const SHELVES: { key: ShopKind; label: string; icon: string }[] = [
     { key: 'avatar', label: t('Profilbilder'), icon: 'account_circle' },
     { key: 'colors', label: t('Farben'), icon: 'palette' },
-    { key: 'doctrine', label: t('Doktrinen'), icon: 'military_tech' },
     { key: 'slot', label: t('Flaggenplätze'), icon: 'flag' },
   ];
   const open = $derived(ui.dialog === 'shop');
@@ -39,8 +37,7 @@
   const wear = (id: string | null) => run(() => account.wearAvatar(id));
   const buy = (item: ShopItem) => run(() => account.buyItem(item.id));
   function close() {
-    ui.dialog = ui.shopFrom;
-    ui.shopFrom = null;
+    closeDialog();
     asking = error = '';
   }
 </script>
@@ -62,7 +59,7 @@
 
 <Dialog {open} title={t('Shop')} tall={!!ui.profile} onclose={close}>
   {#if !ui.profile}
-    <SignIn>{t('Im Shop gibt es Profilbilder, Farben, Doktrinen und Plätze für eigene Flaggen. Bezahlt wird mit Gold, das du nach jedem Spiel bekommst. Dafür brauchst du ein Konto.')}</SignIn>
+    <SignIn>{t('Im Shop gibt es Profilbilder, Farben und Plätze für eigene Flaggen. Bezahlt wird mit Gold, das du nach jedem Spiel bekommst. Dafür brauchst du ein Konto.')}</SignIn>
   {:else if ui.profile.coins === undefined}
     <p class="muted">{t('Der Shop ist gleich da: Die Datenbank wird gerade umgestellt.')}</p>
   {:else if open}
@@ -71,7 +68,7 @@
         <img src={picture} alt="" width="320" height="200" />
         <div>
           <strong><Gold n={coins} /></strong>
-          <small>{t('Gold gibt es für Spiele, Aufgaben und Erfolge. Doktrinen aus dem Shop sind anders, nicht stärker.')}</small>
+          <small>{t('Gold gibt es für Spiele, Aufgaben und Erfolge. Nichts hier macht deine Nation stärker.')}</small>
         </div>
         <button type="button" onclick={() => (ui.dialog = 'quests')}><Icon name="task_alt" /> {t('Aufgaben')}</button>
       </div>
@@ -88,12 +85,15 @@
             </li>
             {#each items as item (item.id)}
               <li class:worn={ui.profile.avatar === item.id}>
-                {#if avatarUrl(item.id)}<img src={avatarUrl(item.id)} alt="" width="96" height="96" loading="lazy" />{/if}
+                <ItemArt id={item.id} size={96} />
                 <strong>{t(item.name)}</strong>
                 {#if ui.profile.avatar === item.id}
                   <button type="button" disabled><Icon name="check" /> {t('Getragen')}</button>
                 {:else if owns(item.id, ui.owned)}
                   <button type="button" disabled={busy} onclick={() => wear(item.id)}>{t('Tragen')}</button>
+                {:else if item.achievement}
+                  <button type="button" onclick={() => openGoal(item.achievement!)}><Icon name="lock" /> {t(achievement(item.achievement)?.name ?? '')}</button>
+                  <small>{t('Nur mit diesem Erfolg')}</small>
                 {:else}
                   {@render price(item)}
                 {/if}
@@ -105,29 +105,10 @@
           <ul class="broad">
             {#each items as item (item.id)}
               <li>
-                <span class="strip" class:rainbow={!item.colors} aria-hidden="true">{#each item.colors ?? [] as c (c)}<i style:background={c}></i>{/each}</span>
+                <ItemArt id={item.id} size={100} />
                 <strong>{t(item.name)}</strong>
                 <small>{item.colors ? t('{n} Farben', { n: item.colors.length }) : t('Jede Farbe, auch als Hex-Wert')}</small>
                 {#if owns(item.id, ui.owned)}<span class="have"><Icon name="check" /> {t('Gehört dir')}</span>{:else}{@render price(item)}{/if}
-              </li>
-            {/each}
-          </ul>
-        {:else if ui.shopKind === 'doctrine'}
-          <p class="muted">{t('Vier Doktrinen hat jeder. Diese drei schaltest du mit einem Erfolg oder mit Gold frei. Sie spielen sich anders, sind aber nicht stärker.')}</p>
-          <ul class="broad">
-            {#each items as item (item.id)}
-              {@const id = item.id.replace('doctrine-', '')}
-              <li>
-                <Icon name={DOCTRINE_ICON[id]} size="3.4em" />
-                <strong>{t(item.name)}</strong>
-                <small>{t(doctrineRegistry.get(id)?.text ?? '')}</small>
-                {#if doctrineOpen(id, ui.owned)}
-                  <span class="have"><Icon name="check" /> {t('Freigeschaltet')}</span>
-                {:else}
-                  {@const a = achievement(DOCTRINE_KEY[id])}
-                  {#if a}<small class="way"><Icon name="trophy" /> {t('Gratis mit „{name}“: {what}', { name: t(a.name), what: t(a.description) })}</small>{/if}
-                  {@render price(item)}
-                {/if}
               </li>
             {/each}
           </ul>
@@ -136,7 +117,7 @@
           <ul class="broad">
             {#each items as item (item.id)}
               <li class:later={!owns(item.id, ui.owned) && slot?.id !== item.id}>
-                <Icon name="flag" size="3.4em" />
+                <ItemArt id={item.id} />
                 <strong>{t(item.name)}</strong>
                 {#if owns(item.id, ui.owned)}<span class="have"><Icon name="check" /> {t('Gehört dir')}</span>{:else if slot?.id === item.id}{@render price(item)}{:else}<small><Gold n={item.price} /></small><small>{t('Nach dem Platz davor')}</small>{/if}
               </li>
@@ -220,22 +201,6 @@
   }
   li.later {
     opacity: 0.6;
-  }
-  li img {
-    border-radius: 50%;
-  }
-  .strip {
-    display: flex;
-    width: 100%;
-    height: 56px;
-    overflow: hidden;
-    border-radius: var(--radius);
-  }
-  .strip i {
-    flex: 1;
-  }
-  .rainbow {
-    background: linear-gradient(90deg, #e0452f, #f2b600, #1fa860, #11a7b8, #2478ff, #8d4be0, #e0559d);
   }
   .have {
     display: inline-flex;

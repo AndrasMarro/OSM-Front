@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import sql from '../../supabase/schema.sql?raw';
 import { friendStatus, parseFriendHash, type Friend, type GameRow } from '../net/account';
-import { ACHIEVEMENTS, gameFacts, progress, totals } from './achievements';
+import { ACHIEVEMENTS, gameFacts, liveDone, progress, totals } from './achievements';
 import { checkedFlags } from './flags';
-import { QUESTS } from './quests';
-import { DOCTRINE_KEY, doctrineOpen, flagSlots, nextSlot, SHOP_ITEMS } from './shop';
+import { QUESTS, questProgress } from './quests';
+import { DOCTRINE_KEY, doctrineOpen, flagSlots, nextSlot, owns, SHOP_ITEMS } from './shop';
 
 const game = (over: Partial<GameRow> = {}): GameRow => ({ map: 'Europe', difficulty: 'normal', won: false, multiplayer: false, seconds: 300, peak_share: 10, mode: 'main', conquered: 0, facts: [], ...over });
 
@@ -16,6 +16,18 @@ describe('achievements and shop', () => {
   it('have the shop ids, kinds and prices of the database', () => {
     const list = sql.slice(sql.indexOf('insert into public.shop_items'), sql.indexOf('on conflict (id) do update set kind'));
     expect([...list.matchAll(/\('([\w-]+)', '(\w+)', (\d+)\)/g)].map((m) => `${m[1]} ${m[2]} ${m[3]}`)).toEqual(SHOP_ITEMS.map((i) => `${i.id} ${i.kind} ${i.price}`));
+  });
+  it('have the same things come with an achievement as the database', () => {
+    const list = sql.slice(sql.indexOf('select k.achievement'), sql.indexOf(') k (id, achievement)'));
+    const locked = SHOP_ITEMS.filter((i) => i.achievement);
+    expect([...list.matchAll(/\('([\w-]+)', '([\w-]+)'\)/g)].map((m) => `${m[1]} ${m[2]}`).sort()).toEqual(locked.map((i) => `${i.id} ${i.achievement}`).sort());
+    for (const i of locked) {
+      expect(ACHIEVEMENTS.map((a) => a.id)).toContain(i.achievement);
+      expect([owns(i.id, { items: [], achievements: [] }), owns(i.id, { items: [], achievements: [i.achievement!] }), owns(i.id, { items: [i.id], achievements: [] })]).toEqual([false, true, true]);
+    }
+  });
+  it('tell quests and achievements apart by their ids', () => {
+    for (const a of ACHIEVEMENTS) expect(Object.keys(QUESTS)).not.toContain(a.id); // collect() takes either
   });
   it('have the quests of the database', () => {
     const list = sql.slice(sql.indexOf('insert into public.quests'), sql.indexOf('on conflict (id) do update set period'));
@@ -43,6 +55,15 @@ describe('achievements and shop', () => {
     expect(t).toMatchObject({ games: 3, wins: 2, hardWins: 1, fastWins: 2, conquered: 3, maps: 2, historic: 1, mirvs: 1, onlineGames: 1, seconds: 900 });
     expect(progress(ACHIEVEMENTS.find((a) => a.id === 'wins-10')!, t)).toEqual({ text: '2/10', part: 0.2 });
     expect(totals([]).peak).toBe(0);
+  });
+  it('sees what a running game completes, and nothing that takes a finished one', () => {
+    const live = game({ seconds: 130, peak_share: 52, conquered: 5, facts: ['landing'] });
+    expect(liveDone([], live, [])).toEqual(['landing', 'share-50']);
+    expect(liveDone([game({ conquered: 20 })], live, ['landing'])).toEqual(['conquered-25', 'share-50']);
+    const q = (id: string, goal: number, progress = 0) => questProgress({ id, goal, progress }, live);
+    expect([q('d-conquer', 5), q('w-conquer', 40, 10), q('d-minutes', 20, 3), q('d-landing', 1), q('d-share', 25), q('d-games', 2), q('d-win', 1)]).toEqual([5, 15, 5, 1, 25, 0, 0]);
+    expect(questProgress({ id: 'd-landing', goal: 1, progress: 0 }, { ...live, seconds: 59 })).toBe(0);
+    expect(questProgress({ id: 'd-landing', goal: 1, progress: 1 }, null)).toBe(1);
   });
   it('names the facts of a game', () => {
     expect(gameFacts({ year: -500 }, false, ['mirv'])).toEqual(['historic', 'mirv']);

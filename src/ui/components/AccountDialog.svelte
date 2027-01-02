@@ -15,7 +15,7 @@
   import Tabs from './Tabs.svelte';
 
   const open = $derived(ui.dialog === 'account');
-  const waiting = $derived(ui.social.requests + ui.social.invites.length);
+  const waiting = $derived(ui.social.requests.length + ui.social.invites.length);
 
   // A `#friend=CODE` link: ask that player, or first explain why to sign in (the hash survives the sign-in).
   let linked = $state<string | null>(null);

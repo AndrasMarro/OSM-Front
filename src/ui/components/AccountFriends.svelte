@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { locale, t } from '../../i18n';
   import * as account from '../../net/account';
   import { actions, ui } from '../store.svelte';
@@ -11,22 +12,36 @@
   // svelte-ignore state_referenced_locally
   let note = $state(answer);
   let code = $state('');
-  let version = $state(0);
   /** The friend whose removal or whose room waits for a second click. */
   let removing = $state('');
   let joining = $state('');
-  // Reloaded after a change here and when a new request arrives.
-  const data = $derived.by(() => {
-    void version;
-    void ui.social.requests;
-    return account.friends();
+  let list = $state<account.Friend[] | null>(null);
+  let failed = $state(false);
+  let asked = 0;
+  /** The list as it is now; an answer that a later question has overtaken is dropped. */
+  async function load() {
+    const mine = ++asked;
+    try {
+      const next = await account.friends();
+      if (mine !== asked) return;
+      list = next;
+      failed = false;
+    } catch {
+      failed = list === null;
+    }
+  }
+  // The others change it too: they accept, come online, open a room. ponytail: asked every 4 s while it is on screen.
+  onMount(() => {
+    void load();
+    const timer = setInterval(() => document.hidden || void load(), 4000);
+    return () => clearInterval(timer);
   });
   const sorted = (list: account.Friend[]) => [...list].sort((a, b) => +account.isOnline(b) - +account.isOnline(a) || a.profile.display_name.localeCompare(b.profile.display_name, locale));
 
   const act = async (work: () => Promise<unknown>) => {
     await work();
     removing = '';
-    version++;
+    await load();
     void account.pollSocial();
   };
   async function add(e: SubmitEvent) {
@@ -74,7 +89,7 @@
 </section>
 <p class="muted" role="status">{note}</p>
 
-{#await data then list}
+{#if list}
   {@const incoming = list.filter((f) => f.incoming)}
   {#if incoming.length}
     <section>
@@ -121,9 +136,9 @@
       {/each}
     </ul>
   </section>
-{:catch}
+{:else if failed}
   <p class="muted">{t('Die Freundesliste ist gerade nicht erreichbar.')}</p>
-{/await}
+{/if}
 
 <style>
   .own {

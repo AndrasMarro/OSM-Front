@@ -3,7 +3,7 @@
  * Effects -> own gain (and low-pass when far away) -> pan -> bus -> limiter -> master volume.
  */
 export type Sound = 'click' | 'order' | 'refuse' | 'build' | 'attack' | 'explosion' | 'hit' | 'nuke' | 'intercept' | 'landing' | 'salvo' | 'alarm' | 'offer' | 'victory' | 'defeat' | 'battle' | 'capital' | 'conquer'
-  | 'sell' | 'upgrade' | 'mirv' | 'dice' | 'place';
+  | 'sell' | 'upgrade' | 'mirv' | 'dice' | 'place' | 'reward' | 'invite';
 
 const STORAGE_KEY = 'osm-front:volume';
 const DEFAULT_VOLUME = 0.6;
@@ -34,6 +34,8 @@ const MIX: Record<Sound, { gain: number; voices: number }> = {
   intercept: { gain: 0.9, voices: 3 },
   alarm: { gain: 1, voices: 1 },
   offer: { gain: 1, voices: 1 },
+  reward: { gain: 0.9, voices: 2 },
+  invite: { gain: 1, voices: 1 },
   conquer: { gain: 0.7, voices: 1 },
   explosion: { gain: 1, voices: 3 },
   attack: { gain: 0.6, voices: 1 },

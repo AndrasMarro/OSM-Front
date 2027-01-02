@@ -245,7 +245,6 @@ export const GAME: Record<string, string> = {
   'nochmal anklicken: {n} setzen': 'click again: place {n}',
   '{name}: nochmal anklicken setzt {n}': '{name}: click again to place {n}',
   '{name}: zum Angreifen braucht es 2 Truppen': '{name}: attacking takes 2 troops',
-  'Wähle eine eigene Provinz': 'Select one of your provinces',
   'Du bist dran – Runde {n}.': 'Your turn – round {n}.',
   'Du bist dran': 'Your turn',
   '{name} ist am Zug': '{name}’s turn',

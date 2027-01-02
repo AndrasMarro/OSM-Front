@@ -24,6 +24,8 @@ alter table public.profiles add column if not exists coins integer not null defa
 alter table public.profiles add column if not exists avatar text;
 -- The self-made flags, one per slot (src/ui/flags.ts).
 alter table public.profiles add column if not exists flags jsonb check (pg_column_size(flags) < 8192);
+-- What was in the welcome chest (open_gift); null: it is still shut.
+alter table public.profiles add column if not exists gift text;
 
 -- Custom maps made or imported by a player. Large terrain masks are kept out by the size check.
 create table if not exists public.maps (
@@ -74,9 +76,15 @@ create table if not exists public.achievements (
   earned_at timestamptz not null default now(),
   primary key (player, id)
 );
+-- The gold waits until the player collects it. What was earned before this column came had been paid at once: it gets
+-- the day of the change, and only from then on does a new row start uncollected.
+alter table public.achievements add column if not exists reward integer not null default 0;
+alter table public.achievements add column if not exists claimed_at timestamptz default now();
+alter table public.achievements alter column claimed_at drop default;
 
--- The shop (src/ui/shop.ts). Prices live here, so a client cannot choose its own. What a colour set, a doctrine or a
--- flag slot unlocks is up to the client; only pictures are checked here, because others see them.
+-- The shop (src/ui/shop.ts). Prices live here, so a client cannot choose its own. What a colour set or a flag slot
+-- unlocks is up to the client; only pictures are checked here, because others see them. Doctrines were sold here once:
+-- who bought one keeps it, now they come with achievements only.
 create table if not exists public.shop_items (
   id text primary key,
   kind text not null default 'avatar',
@@ -86,12 +94,17 @@ insert into public.shop_items (id, kind, price) values
   ('infantry', 'avatar', 0), ('cannon', 'avatar', 0), ('compass', 'avatar', 0), ('anchor', 'avatar', 50), ('dice', 'avatar', 50),
   ('tower', 'avatar', 100), ('cavalry', 'avatar', 100), ('tank', 'avatar', 150), ('ship', 'avatar', 150), ('viking', 'avatar', 250),
   ('roman', 'avatar', 250), ('skull', 'avatar', 300), ('pyramid', 'avatar', 300), ('rocket', 'avatar', 400), ('globe', 'avatar', 500),
+  ('bismarck', 'avatar', 200), ('lincoln', 'avatar', 250), ('victoria', 'avatar', 300), ('genghis', 'avatar', 350), ('stalin', 'avatar', 350),
+  ('churchill', 'avatar', 400), ('caesar', 'avatar', 450), ('cleopatra', 'avatar', 500), ('napoleon', 'avatar', 600),
   ('crown', 'avatar', 800), ('trophy', 'avatar', 1200), ('mushroom', 'avatar', 2000),
   ('colors-earth', 'colors', 150), ('colors-pastel', 'colors', 200), ('colors-metal', 'colors', 250), ('colors-neon', 'colors', 300),
   ('colors-free', 'colors', 600),
-  ('doctrine-airpower', 'doctrine', 500), ('doctrine-missile', 'doctrine', 500), ('doctrine-trade', 'doctrine', 500),
   ('flag-slot-4', 'slot', 100), ('flag-slot-5', 'slot', 150), ('flag-slot-6', 'slot', 200), ('flag-slot-7', 'slot', 300), ('flag-slot-8', 'slot', 400)
 on conflict (id) do update set kind = excluded.kind, price = excluded.price;
+-- Not for sale: these come with an achievement.
+alter table public.shop_items add column if not exists achievement text;
+update public.shop_items i set achievement = (
+  select k.achievement from (values ('trophy', 'board-10'), ('mushroom', 'conquered-250'), ('crown', 'wins-50')) k (id, achievement) where k.id = i.id);
 
 create table if not exists public.purchases (
   player uuid not null references public.profiles on delete cascade,
@@ -115,13 +128,16 @@ insert into public.quests (id, period, goal, reward) values
   ('w-minutes', 'week', 120, 150), ('w-hard', 'week', 1, 200), ('w-both', 'week', 2, 200), ('w-historic', 'week', 2, 200)
 on conflict (id) do update set period = excluded.period, goal = excluded.goal, reward = excluded.reward;
 
--- Each quest pays once per day or week (`starts`).
+-- A quest that is done, once per day or week (`starts`). Its gold waits to be collected, also after the day is over;
+-- `claimed_at` came later, as with the achievements.
 create table if not exists public.quest_rewards (
   player uuid not null references public.profiles on delete cascade,
   quest text not null references public.quests,
   starts date not null,
   primary key (player, quest, starts)
 );
+alter table public.quest_rewards add column if not exists claimed_at timestamptz default now();
+alter table public.quest_rewards alter column claimed_at drop default;
 -- What a player picked as the reward of the week: 'gold' or a shop item.
 create table if not exists public.weekly_rewards (
   player uuid not null references public.profiles on delete cascade,
@@ -227,7 +243,7 @@ revoke all on public.quests, public.quest_rewards, public.weekly_rewards from an
 revoke update on public.friends from anon, authenticated;
 grant select on public.profiles, public.games, public.leaderboard, public.achievements, public.shop_items to anon, authenticated;
 grant select on public.purchases to authenticated;
--- Not coins and avatar (nor friend_code): a player could give himself anything.
+-- Not coins, avatar and gift (nor friend_code): a player could give himself anything.
 grant update (display_name, nation, settings, flags, room, seen_at, updated_at) on public.profiles to authenticated;
 grant select, insert, update, delete on public.maps, public.invites to authenticated;
 -- Accepting is the only change of a friendship; who asked whom stays as it was.
@@ -239,12 +255,11 @@ grant usage, select on all sequences in schema public to authenticated;
 -- Games run on the players' machines: the server cannot verify a result. It checks the ranges, pays for one game in
 -- 45 seconds and at most 1000 coins of games a day, and each achievement once. That limits the damage, no more.
 
--- Gives a player every achievement the tables show he has reached and pays the rewards. Not callable by clients.
+-- Gives a player every achievement the tables show he has reached; returns the new ones. Not callable by clients.
 create or replace function public.award(p_player uuid) returns json
 language plpgsql set search_path = '' as $$
 declare
-  v_bonus integer;
-  v_ids text[];
+  v_ids json;
 begin
   with s as (
     select
@@ -304,12 +319,11 @@ begin
       ('friend', 25, exists (select 1 from public.friends f where f.accepted and p_player in (f.requester, f.addressee)))
     ) as v(id, reward, reached)
   ), fresh as (
-    insert into public.achievements (player, id) select p_player, l.id from list l where l.reached
+    insert into public.achievements (player, id, reward) select p_player, l.id, l.reward from list l where l.reached
     on conflict do nothing returning id
   )
-  select coalesce(sum(l.reward), 0), coalesce(array_agg(l.id), '{}') into v_bonus, v_ids from fresh join list l using (id);
-  update public.profiles set coins = coins + v_bonus where id = p_player;
-  return json_build_object('bonus', v_bonus, 'achievements', v_ids);
+  select coalesce(json_agg(id), '[]') into v_ids from fresh;
+  return v_ids;
 end $$;
 
 -- The quests of this day and week and how far a player has got. Days and weeks (from Monday) turn at midnight UTC.
@@ -357,21 +371,65 @@ language sql stable set search_path = '' as $$
   order by p.period, p.place
 $$;
 
--- Pays for every quest that is done and not paid yet. Not callable by clients.
+-- Notes every quest that is done now and was not before; returns them. Not callable by clients.
 create or replace function public.award_quests(p_player uuid) returns json
 language plpgsql set search_path = '' as $$
 declare
-  v_bonus integer;
-  v_ids text[];
+  v_ids json;
 begin
   with fresh as (
     insert into public.quest_rewards (player, quest, starts)
     select p_player, q.id, q.starts from public.quest_progress(p_player) q where q.progress >= q.goal
     on conflict do nothing returning quest
   )
-  select coalesce(sum(q.reward), 0), coalesce(array_agg(q.id), '{}') into v_bonus, v_ids from fresh f join public.quests q on q.id = f.quest;
-  update public.profiles set coins = coins + v_bonus where id = p_player;
-  return json_build_object('bonus', v_bonus, 'quests', v_ids);
+  select coalesce(json_agg(quest), '[]') into v_ids from fresh;
+  return v_ids;
+end $$;
+
+-- Collects the gold of one achievement or quest, or of all that wait (null). Collecting twice brings nothing.
+create or replace function public.collect(p_id text default null) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  v_gold integer;
+begin
+  perform 1 from public.profiles p where p.id = me for update;
+  if not found then raise exception 'not_signed_in'; end if;
+  with a as (
+    update public.achievements x set claimed_at = now()
+    where x.player = me and x.claimed_at is null and (p_id is null or x.id = p_id) returning x.reward
+  ), q as (
+    update public.quest_rewards x set claimed_at = now() from public.quests d
+    where d.id = x.quest and x.player = me and x.claimed_at is null and (p_id is null or x.quest = p_id) returning d.reward
+  )
+  select coalesce(sum(w.reward), 0) into v_gold from (select reward from a union all select reward from q) w;
+  update public.profiles set coins = coins + v_gold where id = me;
+  return json_build_object('gold', v_gold, 'total', (select p.coins from public.profiles p where p.id = me));
+end $$;
+
+-- The welcome chest, once per account: something from the shop the player does not have. The dearer, the rarer.
+create or replace function public.open_gift() returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  v_gift text;
+begin
+  select p.gift into v_gift from public.profiles p where p.id = me for update;
+  if not found then raise exception 'not_signed_in'; end if;
+  if v_gift is not null then raise exception 'opened'; end if;
+  -- A weighted draw: each item waits a random time, on average as long as the root of its price; the first one wins.
+  select i.id into v_gift from public.shop_items i
+  where i.price > 0 and i.achievement is null and i.kind <> 'doctrine'
+    and not exists (select 1 from public.purchases b where b.player = me and b.item = i.id)
+  order by -ln(1 - random()) * sqrt(i.price) limit 1;
+  if v_gift is null then
+    v_gift := 'gold';
+    update public.profiles set coins = coins + 500 where id = me;
+  else
+    insert into public.purchases (player, item) values (me, v_gift);
+  end if;
+  update public.profiles set gift = v_gift where id = me;
+  return json_build_object('item', v_gift, 'total', (select p.coins from public.profiles p where p.id = me));
 end $$;
 
 -- The two shop items a player can pick this week (besides the gold): not owned yet, of a middling price, other ones
@@ -379,7 +437,7 @@ end $$;
 create or replace function public.weekly_items(p_player uuid) returns setof text
 language sql stable set search_path = '' as $$
   select i.id from public.shop_items i
-  where i.kind in ('avatar', 'colors') and i.price between 100 and 400
+  where i.kind in ('avatar', 'colors') and i.price between 100 and 400 and i.achievement is null
     and not exists (select 1 from public.purchases b where b.player = p_player and b.item = i.id)
   order by md5(i.id || p_player::text || date_trunc('week', now() at time zone 'utc')::date::text) limit 2
 $$;
@@ -393,8 +451,13 @@ declare
 begin
   if not exists (select 1 from public.profiles p where p.id = me) then raise exception 'not_signed_in'; end if;
   return json_build_object(
-    'quests', (select json_agg(json_build_object('id', q.id, 'period', q.period, 'goal', q.goal, 'reward', q.reward, 'progress', q.progress, 'ends', q.ends))
+    'quests', (select json_agg(json_build_object('id', q.id, 'period', q.period, 'goal', q.goal, 'reward', q.reward, 'progress', q.progress, 'ends', q.ends,
+        'claimed', exists (select 1 from public.quest_rewards r where r.player = me and r.quest = q.id and r.starts = q.starts and r.claimed_at is not null)))
       from public.quest_progress(me) q),
+    -- Done on an earlier day or in an earlier week, and not collected yet.
+    'waiting', (select coalesce(json_agg(json_build_object('id', d.id, 'period', d.period, 'goal', d.goal, 'reward', d.reward, 'starts', r.starts) order by r.starts desc, d.id), '[]'::json)
+      from public.quest_rewards r join public.quests d on d.id = r.quest
+      where r.player = me and r.claimed_at is null and r.starts <> date_trunc(d.period, now() at time zone 'utc')::date),
     'games', (select count(*) from public.games g where g.player = me and g.seconds >= 60 and g.played_at >= v_week::timestamp at time zone 'utc'),
     'needed', 5, 'gold', 200,
     'items', (select coalesce(json_agg(i), '[]'::json) from public.weekly_items(me) i),
@@ -432,8 +495,8 @@ declare
   v_award json := public.award(p_player);
   v_quests json := public.award_quests(p_player);
 begin
-  return json_build_object('coins', p_coins, 'bonus', (v_award ->> 'bonus')::integer + (v_quests ->> 'bonus')::integer,
-    'achievements', v_award -> 'achievements', 'quests', v_quests -> 'quests',
+  -- `bonus` was the gold of both when it was still paid at once; a page from before adds it up.
+  return json_build_object('coins', p_coins, 'bonus', 0, 'achievements', v_award, 'quests', v_quests,
     'total', (select p.coins from public.profiles p where p.id = p_player));
 end $$;
 
@@ -502,7 +565,7 @@ declare
 begin
   select p.coins into v_coins from public.profiles p where p.id = me for update;
   if not found then raise exception 'not_signed_in'; end if;
-  select i.price into v_price from public.shop_items i where i.id = p_item;
+  select i.price into v_price from public.shop_items i where i.id = p_item and i.achievement is null and i.kind <> 'doctrine';
   if not found then raise exception 'unknown_item'; end if;
   if v_price = 0 or exists (select 1 from public.purchases b where b.player = me and b.item = p_item) then raise exception 'owned'; end if;
   if v_coins < v_price then raise exception 'too_poor'; end if;
@@ -511,7 +574,7 @@ begin
   return v_coins - v_price;
 end $$;
 
--- Wears a free or bought picture; null goes back to the Google picture.
+-- Wears a picture that is free, bought or earned; null goes back to the Google picture.
 create or replace function public.wear_avatar(p_item text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -520,7 +583,8 @@ begin
   if me is null then raise exception 'not_signed_in'; end if;
   if p_item is not null and not exists (
     select 1 from public.shop_items i where i.id = p_item and i.kind = 'avatar'
-      and (i.price = 0 or exists (select 1 from public.purchases b where b.player = me and b.item = i.id))
+      and (i.price = 0 or exists (select 1 from public.purchases b where b.player = me and b.item = i.id)
+        or exists (select 1 from public.achievements a where a.player = me and a.id = i.achievement))
   ) then
     raise exception 'not_owned';
   end if;
@@ -529,9 +593,11 @@ end $$;
 
 revoke execute on function public.award(uuid), public.finish_game(text, text, boolean, boolean, integer, real, integer, text, integer, text[]),
   public.claim_achievements(), public.buy_item(text), public.wear_avatar(text), public.quest_progress(uuid), public.award_quests(uuid),
-  public.weekly_items(uuid), public.award_all(uuid, integer), public.my_quests(), public.choose_weekly(text) from public, anon, authenticated;
+  public.weekly_items(uuid), public.award_all(uuid, integer), public.my_quests(), public.choose_weekly(text),
+  public.collect(text), public.open_gift() from public, anon, authenticated;
 grant execute on function public.finish_game(text, text, boolean, boolean, integer, real, integer, text, integer, text[]),
-  public.claim_achievements(), public.buy_item(text), public.wear_avatar(text), public.my_quests(), public.choose_weekly(text) to authenticated;
+  public.claim_achievements(), public.buy_item(text), public.wear_avatar(text), public.my_quests(), public.choose_weekly(text),
+  public.collect(text), public.open_gift() to authenticated;
 
 -- A profile for every new account, named after the Google account.
 create or replace function public.new_profile() returns trigger

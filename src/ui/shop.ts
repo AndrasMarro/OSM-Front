@@ -1,8 +1,8 @@
 /**
- * The shop: profile pictures, colour sets, doctrines and flag slots. Ids, kinds and prices are also in
+ * The shop: profile pictures, colour sets and flag slots. Ids, kinds and prices are also in
  * supabase/schema.sql, which sells them (a test keeps them alike). Nothing here makes a nation stronger.
  */
-export type ShopKind = 'avatar' | 'colors' | 'doctrine' | 'slot';
+export type ShopKind = 'avatar' | 'colors' | 'slot';
 export interface ShopItem {
   id: string;
   kind: ShopKind;
@@ -10,6 +10,8 @@ export interface ShopItem {
   price: number;
   /** A colour set's colours. */
   colors?: string[];
+  /** Not for sale: it comes with this achievement. */
+  achievement?: string;
 }
 
 const item = (kind: ShopKind, id: string, name: string, price: number, colors?: string[]): ShopItem => ({ id, kind, name, price, ...(colors && { colors }) });
@@ -30,17 +32,23 @@ export const SHOP_ITEMS: ShopItem[] = [
   item('avatar', 'pyramid', 'Pyramide', 300),
   item('avatar', 'rocket', 'Rakete', 400),
   item('avatar', 'globe', 'Globus', 500),
-  item('avatar', 'crown', 'Krone', 800),
-  item('avatar', 'trophy', 'Pokal', 1200),
-  item('avatar', 'mushroom', 'Atompilz', 2000),
+  item('avatar', 'bismarck', 'Bismarck', 200),
+  item('avatar', 'lincoln', 'Lincoln', 250),
+  item('avatar', 'victoria', 'Königin Victoria', 300),
+  item('avatar', 'genghis', 'Dschingis Khan', 350),
+  item('avatar', 'stalin', 'Stalin', 350),
+  item('avatar', 'churchill', 'Churchill', 400),
+  item('avatar', 'caesar', 'Julius Caesar', 450),
+  item('avatar', 'cleopatra', 'Kleopatra', 500),
+  item('avatar', 'napoleon', 'Napoleon', 600),
+  { ...item('avatar', 'crown', 'Krone', 800), achievement: 'wins-50' },
+  { ...item('avatar', 'trophy', 'Pokal', 1200), achievement: 'board-10' },
+  { ...item('avatar', 'mushroom', 'Atompilz', 2000), achievement: 'conquered-250' },
   item('colors', 'colors-earth', 'Naturtöne', 150, ['#6b4423', '#8c6239', '#b5651d', '#c2a878', '#7a8450', '#556b2f', '#4a5d4e', '#3b2f2f']),
   item('colors', 'colors-pastel', 'Pastell', 200, ['#f7b5c4', '#ffd6a5', '#fdf3b0', '#c5e8b7', '#b5e2e8', '#b9c9f5', '#d9c2f0', '#e8e2d6']),
   item('colors', 'colors-metal', 'Metalle', 250, ['#d4af37', '#f5d77a', '#b87333', '#8c5a2b', '#c0c0c8', '#e5e7ec', '#71797e', '#3e444a']),
   item('colors', 'colors-neon', 'Neon', 300, ['#ff2d55', '#ff7a00', '#f6ff00', '#39ff14', '#00ffd5', '#00b3ff', '#b026ff', '#ff2bd6']),
   item('colors', 'colors-free', 'Freie Farbwahl', 600),
-  item('doctrine', 'doctrine-airpower', 'Luftmacht', 500),
-  item('doctrine', 'doctrine-missile', 'Raketenprogramm', 500),
-  item('doctrine', 'doctrine-trade', 'Handelsmacht', 500),
   item('slot', 'flag-slot-4', 'Flaggenplatz 4', 100),
   item('slot', 'flag-slot-5', 'Flaggenplatz 5', 150),
   item('slot', 'flag-slot-6', 'Flaggenplatz 6', 200),
@@ -48,11 +56,25 @@ export const SHOP_ITEMS: ShopItem[] = [
   item('slot', 'flag-slot-8', 'Flaggenplatz 8', 400),
 ];
 export const shopItem = (id: string): ShopItem | undefined => SHOP_ITEMS.find((i) => i.id === id);
+/** What can be bought - and may lie in the welcome chest. */
+export const FOR_SALE = SHOP_ITEMS.filter((i) => i.price > 0 && !i.achievement);
+
+/** How rare something is in the chest, where the dearer comes up less often. Always with its name: a colour alone says nothing. */
+export const RARITIES = [
+  { name: 'Gewöhnlich', upTo: 100, color: '#9fb0b3' },
+  { name: 'Selten', upTo: 250, color: '#5fb0ff' },
+  { name: 'Episch', upTo: 400, color: '#c79bff' },
+  { name: 'Legendär', upTo: Infinity, color: '#f2c14e' },
+] as const;
+export const rarity = (item: ShopItem) => RARITIES.find((r) => item.price <= r.upTo)!;
 
 /** Territory and border colours everybody has. */
 export const FREE_COLORS = ['#c8102e', '#e07a1f', '#f2b600', '#1fa860', '#0f6b3a', '#11a7b8', '#5fb0ff', '#2478ff', '#12264d', '#8d4be0', '#e0559d', '#8b0000', '#ffffff', '#c9d1db', '#6b7785', '#101820'];
 
-/** These doctrines are earned by an achievement or bought; the others are free. They are not stronger, only different. */
+/**
+ * These doctrines come with an achievement; the others are free. They are not stronger, only different. Who bought one
+ * when the shop still had them (`doctrine-<id>`) keeps it.
+ */
 export const DOCTRINE_KEY: Record<string, string> = { airpower: 'fast-win', missile: 'mirv', trade: 'maps-10' };
 /** What the player has unlocked: bought items and earned achievements. */
 export interface Owned {
@@ -61,7 +83,10 @@ export interface Owned {
   /** Nothing is locked: this build or its database has no shop that could open it. */
   all?: boolean;
 }
-export const owns = (id: string, own: Owned): boolean => !!own.all || own.items.includes(id) || shopItem(id)?.price === 0;
+export function owns(id: string, own: Owned): boolean {
+  const i = shopItem(id);
+  return !!own.all || own.items.includes(id) || (i?.achievement ? own.achievements.includes(i.achievement) : i?.price === 0);
+}
 export const doctrineOpen = (id: string, own: Owned): boolean => !(id in DOCTRINE_KEY) || !!own.all || own.items.includes(`doctrine-${id}`) || own.achievements.includes(DOCTRINE_KEY[id]);
 
 /** Self-made flags: three slots for everybody, more from the shop. */

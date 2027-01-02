@@ -10,7 +10,7 @@ const KEY = 'osm-front:keys';
 const UNITS = { TransportShip: 't', Warship: 'k', Bomber: '8', Missile: '9', Nuke: '0', MIRV: 'x' };
 // prettier-ignore
 const DEFAULTS: Record<string, string> = {
-  up: 'w', left: 'a', down: 's', right: 'd', less: 'q', more: 'e', pause: ' ', faster: '+', slower: '-', mute: 'm', help: 'h', room: 'r', move: 'v', next: 'enter',
+  up: 'w', left: 'a', down: 's', right: 'd', less: 'q', more: 'e', pause: ' ', faster: '+', slower: '-', mute: 'm', help: 'h', room: 'r', goals: 'j', move: 'v', next: 'enter',
   ...Object.fromEntries(buildingRegistry.list().slice(0, 7).map((b, i) => [b.id, `${i + 1}`])),
   ...UNITS,
 };
@@ -20,13 +20,13 @@ const ALSO: Record<string, string> = { arrowup: 'up', arrowleft: 'left', arrowdo
 // prettier-ignore
 const NAMES: Record<string, string> = {
   up: t('Karte nach oben'), left: t('Karte nach links'), down: t('Karte nach unten'), right: t('Karte nach rechts'), less: t('Weniger Truppen'), more: t('Mehr Truppen'),
-  pause: t('Pause'), faster: t('Schneller'), slower: t('Langsamer'), mute: t('Ton an/aus'), help: t('Hilfe'), room: t('Mehrspieler (Startseite)'), move: t('Truppen verschieben'), next: t('Nächster Schritt im Zug'),
+  pause: t('Pause'), faster: t('Schneller'), slower: t('Langsamer'), mute: t('Ton an/aus'), help: t('Hilfe'), room: t('Mehrspieler (Startseite)'), goals: t('Aufgaben und Erfolge'), move: t('Truppen verschieben'), next: t('Nächster Schritt im Zug'),
 };
 export const actionName = (action: string): string => NAMES[action] ?? tn((buildingRegistry.get(action) ?? unitRegistry.get(action))!.name);
 
 /** As the settings list them. */
 export const KEY_GROUPS: { title: string; actions: string[] }[] = [
-  { title: t('Beide Spiele'), actions: Object.keys(NAMES).slice(0, 12) },
+  { title: t('Beide Spiele'), actions: Object.keys(NAMES).slice(0, 13) },
   { title: t('Provinzen'), actions: ['move', 'next'] },
   { title: t('Feldzug'), actions: Object.keys(DEFAULTS).filter((a) => !(a in NAMES)) },
 ];
@@ -38,6 +38,9 @@ const usable = (key: unknown): key is string => typeof key === 'string' && (key 
 export function checkedKeys(raw: unknown): Record<string, string> {
   const own = typeof raw === 'object' && raw !== null ? Object.entries(raw).filter(([action, key]) => Object.hasOwn(DEFAULTS, action) && usable(key)) : [];
   const keys: Record<string, string> = { ...DEFAULTS, ...Object.fromEntries(own) };
+  // An action added since then whose key the player had already given away takes the one that became free.
+  const chosen = new Set(own.map(([action]) => action));
+  for (const [action, key] of own) for (const a of Object.keys(keys)) if (!chosen.has(a) && keys[a] === key) keys[a] = DEFAULTS[action];
   return new Set(Object.values(keys)).size === Object.keys(keys).length ? keys : { ...DEFAULTS };
 }
 

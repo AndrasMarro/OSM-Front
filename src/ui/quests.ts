@@ -1,4 +1,4 @@
-import type { QuestState } from '../net/account';
+import type { GameRow, QuestState } from '../net/account';
 import { t } from '../i18n';
 
 /** The sentences of the quests. Goals, rewards and the counting are in supabase/schema.sql (a test compares the ids). */
@@ -23,6 +23,22 @@ export const QUESTS: Record<string, { text: string; icon: string }> = {
   'w-historic': { text: 'Gewinne auf {n} historischen Karten', icon: 'account_balance' },
 };
 export const questText = (q: Pick<QuestState, 'id' | 'goal'>): string => t(QUESTS[q.id]?.text ?? q.id, { n: q.goal });
+
+/**
+ * How far a quest is, with what the running game adds. The server counts a game once it is decided, and only from a
+ * minute on; what depends on finishing or winning it does not move before.
+ */
+export function questProgress(q: Pick<QuestState, 'id' | 'goal' | 'progress'>, live: GameRow | null): number {
+  if (!live || live.seconds < 60) return q.progress;
+  const kind = q.id.slice(2);
+  const now =
+    kind === 'conquer' ? q.progress + live.conquered
+    : kind === 'minutes' ? q.progress + Math.floor(live.seconds / 60)
+    : kind === 'landing' ? q.progress + +live.facts.includes('landing')
+    : kind === 'share' ? Math.max(q.progress, Math.floor(live.peak_share))
+    : q.progress;
+  return Math.min(q.goal, now);
+}
 
 /** "noch 5 Std.", "noch 3 Tage": until new quests come. */
 export function timeLeft(ends: string, now = Date.now()): string {

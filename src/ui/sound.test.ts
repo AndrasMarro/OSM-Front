@@ -5,7 +5,7 @@ import { findOnset, pickVariation, play, played, soundFiles, tooSoon, worn, type
 const ALL: Record<Sound, true> = {
   click: true, order: true, refuse: true, build: true, attack: true, explosion: true, hit: true, nuke: true,
   intercept: true, landing: true, salvo: true, alarm: true, offer: true, victory: true, defeat: true, battle: true,
-  capital: true, conquer: true, sell: true, upgrade: true, mirv: true, dice: true, place: true,
+  capital: true, conquer: true, sell: true, upgrade: true, reward: true, invite: true, mirv: true, dice: true, place: true,
 };
 
 describe('sound', () => {

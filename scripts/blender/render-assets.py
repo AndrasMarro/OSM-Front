@@ -3,7 +3,7 @@
     blender --background --factory-startup --python scripts/blender/render-assets.py -- [--scale 1] [--threads 8] [--save 1] [name ...]
 
 `--save 1` also writes each scene to scripts/blender/scenes/<name>.blend (not in git), to look at it in Blender.
-Names: infantry cavalry cannon dice campaign title gold board victory defeat, and avatar-<id> for the profile pictures of the shop
+Names: infantry cavalry cannon dice campaign title gold chest board victory defeat, and avatar-<id> for the profile pictures of the shop
 (src/assets/avatars/, square with a coloured ground). Without a name all of them are rendered.
 The pieces are neutral white plastic: the game multiplies them with a nation's colour.
 `dice` is one sheet: a row per colour (attacker, defender), six faces and then eight tumbling frames.
@@ -513,6 +513,37 @@ def gold():
     shoot('gold', (640, 400), (0, 0, 0.42), 4.1, 60)
 
 
+def chest():
+    """The welcome chest: dark wood with gold bands, a lid that stands ajar and light that comes out of the gap."""
+    reset(world=0.8)
+    g = group(yaw=-24)
+    wood, dark, brass = mat('#7a4526', 0.55), mat('#55301b', 0.6), mat(*GOLD)
+    for k in range(4):
+        box((3.0, 1.9, 0.33), (0, 0, 0.27 + 0.34 * k), wood if k % 2 else dark, 0.035, parent=g)
+    for x in (-1.32, 1.32):
+        box((0.26, 2.02, 1.44), (x, 0, 0.78), brass, 0.05, parent=g)
+    box((3.1, 2.0, 0.16), (0, 0, 0.1), brass, 0.05, parent=g)
+    box((3.1, 2.0, 0.12), (0, 0, 1.46), brass, 0.04, parent=g)
+    glow = mat('#ffd86b', 0.9)
+    p = next(n for n in glow.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    p.inputs['Emission Color'].default_value, p.inputs['Emission Strength'].default_value = rgb('#ffc64a'), 5
+    ball((1.42, 0.86, 0.42), (0, 0, 1.5), glow, parent=g)
+    for x, y, z, turn in ((-0.72, -0.42, 1.56, 12), (0.72, -0.42, 1.56, -14), (-0.62, 0.3, 1.72, -20), (0.66, 0.3, 1.72, 16), (0, -0.16, 1.9, 4)):
+        ingot(g, (x, y, z), turn)
+    lid = group((0, 0.95, 1.55))
+    lid.parent = g
+    lid.rotation_euler = (math.radians(-38), 0, 0)
+    arch = lambda r: [(-0.95 + r * math.cos(t), 0.62 * r * math.sin(t)) for t in [k * math.pi / 24 for k in range(25)]]
+    for r, half, material in ((0.94, 1.5, wood), (1.02, 0, brass)):
+        for at, width in (((0, 2 * half),) if half else ((-1.32, 0.26), (1.32, 0.26), (0, 0.3))):
+            o = slab(arch(r), -width / 2, width / 2, material, 0.04, lid)
+            o.rotation_euler, o.location = (math.pi / 2, 0, math.pi / 2), (at, 0, 0)
+    box((0.62, 0.2, 0.66), (0, -1.0, 1.22), brass, 0.06, parent=g)
+    tube(0.11, 0.11, 0.12, (0, -1.1, 1.28), dark, 0, (math.pi / 2, 0, 0), parent=g)
+    box((0.09, 0.12, 0.24), (0, -1.1, 1.13), dark, 0, parent=g)
+    shoot('chest', (840, 680), (0, 0.1, 1.15), 4.5, 66)
+
+
 REGIONS = ('#d9a24b', '#8fa668', '#c9785a', '#7f9fb0', '#b58aa5')
 
 
@@ -980,6 +1011,200 @@ def mushroom(g):
             ball((v, v, v * flat), (r * math.cos(a), r * math.sin(a), z + rng.uniform(-0.05, 0.05)), m, parent=g)
 
 
+# --- rulers: painted figures on a golden base, told apart by what everybody knows them by ----------------
+
+def bust(g, coat, skin='#e9b891', hair=None, smile=0.0):
+    """Base, shoulders, head and face. The head is centred at (0, 0, 2.15), the face looks at -y."""
+    tube(0.92, 0.84, 0.24, (0, 0, 0.12), mat(*GOLD), 0.05, sides=96, parent=g)
+    body = lathe([(0.5, 0.22), (0.62, 0.42), (1.0, 0.95), (1.05, 1.12), (0.92, 1.3), (0.5, 1.48), (0.26, 1.52)], coat, g)
+    body.scale = (1, 0.64, 1)
+    m, dark = mat(skin, 0.5), mat('#2b211d', 0.4)
+    tube(0.27, 0.25, 0.45, (0, 0, 1.6), m, 0, parent=g)
+    ball((0.54, 0.55, 0.64), (0, -0.02, 2.15), m, parent=g)
+    ball((0.1, 0.16, 0.14), (0, -0.57, 2.08), m, parent=g)
+    for side in (-1, 1):
+        ball((0.09, 0.13, 0.17), (side * 0.53, 0.02, 2.13), m, parent=g)
+        ball((0.06, 0.04, 0.075), (side * 0.2, -0.53, 2.24), dark, parent=g)
+        rod((side * 0.1, -0.56, 2.38), (side * 0.31, -0.5, 2.39 - smile), 0.032, mat(hair or '#2b211d', 0.8), parent=g)
+    rod((-0.12, -0.545, 1.86), (0.12, -0.545, 1.86), 0.025, mat('#a8604e', 0.6), parent=g)
+
+
+def cap_of_hair(g, color, parts):
+    """Hair as one soft body."""
+    return solid([ball(size, at, mat(color, 0.85)) for size, at in parts], mat(color, 0.85), g)
+
+
+def lapels(g, color, tie=None, shirt='#f4efe4'):
+    """An open collar: shirt, lapels, and a tie or a bow."""
+    plate([(-0.24, 0.1), (0, -0.55), (0.24, 0.1)], 0.1, (0, -0.56, 1.38), mat(shirt, 0.7), 0.01, g)
+    for side in (-1, 1):
+        o = plate([(-0.1, 0.1), (-0.02, -0.72), (0.14, 0.02)][::1], 0.08, (side * 0.27, -0.6, 1.36), mat(color, 0.6), 0.02, g, lean=side * -0.38)
+        o.scale = (side * 1.0, 1, 1)
+    if tie:
+        plate([(-0.07, 0.05), (-0.1, -0.44), (0, -0.54), (0.1, -0.44), (0.07, 0.05)], 0.06, (0, -0.66, 1.34), mat(tie, 0.5), 0.02, g)
+
+
+def napoleon(g):
+    navy, white = mat('#26365f', 0.6), mat('#f4efe4', 0.7)
+    bust(g, navy, hair='#4a3222')
+    plate([(-0.3, 0.14), (-0.36, -0.75), (0.36, -0.75), (0.3, 0.14)], 0.16, (0, -0.63, 1.28), white, 0.05, g)
+    for k in range(3):
+        ball((0.04, 0.03, 0.04), (0, -0.72, 1.2 - 0.17 * k), mat(*GOLD), parent=g)
+    for side in (-1, 1):
+        ball((0.27, 0.27, 0.1), (side * 0.86, 0, 1.33), mat(*GOLD), parent=g)
+        for k in range(9):
+            a = k * math.pi / 8 - math.pi / 2
+            rod((side * (0.86 + 0.22 * math.cos(a)), 0.24 * math.sin(a), 1.3), (side * (0.88 + 0.25 * math.cos(a)), 0.27 * math.sin(a), 1.12), 0.035, mat(*GOLD), parent=g)
+    cap_of_hair(g, '#4a3222', [((0.56, 0.5, 0.42), (0, 0.1, 2.42)), ((0.14, 0.16, 0.3), (-0.5, -0.05, 2.2)), ((0.14, 0.16, 0.3), (0.5, -0.05, 2.2)), ((0.2, 0.1, 0.1), (0.05, -0.48, 2.52))])
+    # The hat, worn sideways: a wide crescent with a cockade.
+    hat = [(-1.12, 2.5), (-0.5, 2.58), (0, 2.6), (0.5, 2.58), (1.12, 2.5), (0.86, 2.86), (0.45, 3.12), (0, 3.2), (-0.45, 3.12), (-0.86, 2.86)]
+    plate(hat, 0.52, (0, -0.06, 0), mat('#1d2027', 0.75), 0.12, g)
+    bow([(x, -0.36, z + 0.05) for x, z in hat[:5]], 0.03, mat(*GOLD), g)
+    for r, color, y in ((0.17, '#c8382a', -0.36), (0.12, '#f4efe4', -0.39), (0.06, '#2f5fb0', -0.42)):
+        tube(r, r, 0.05, (0.34, y, 2.86), mat(color, 0.6), 0, (math.pi / 2, 0, 0), parent=g)
+
+
+def caesar(g):
+    bust(g, mat('#f4efe4', 0.8), hair='#6b5a48')
+    red = mat('#a8282c', 0.7)
+    for k in range(5):
+        bow([(-0.95 + 0.2 * k + 0.1 * t, -0.3 - 0.36 * math.sin(math.pi * t / 8), 1.36 - 0.02 * k - 0.13 * t) for t in range(9)], 0.09, red, g, 0.06)
+    ball((0.16, 0.1, 0.16), (-0.62, -0.5, 1.3), mat(*GOLD), parent=g)
+    cap_of_hair(g, '#6b5a48', [((0.56, 0.54, 0.4), (0, 0.08, 2.42)), ((0.4, 0.14, 0.12), (0, -0.42, 2.56)), ((0.12, 0.2, 0.26), (-0.5, 0, 2.3)), ((0.12, 0.2, 0.26), (0.5, 0, 2.3))])
+    gold = mat(*GOLD)
+    for side in (-1, 1):
+        for k in range(9):
+            t = 0.12 + k * 0.27
+            at = (side * 0.6 * math.sin(t), -0.6 * math.cos(t), 2.5 + 0.03 * k)
+            for up in (0.55, -0.25):
+                leaf((at[0] * 1.03, at[1] * 1.03, at[2] + up * 0.16), (at[0], at[1], 0.2), (-side * math.cos(t) * 0.8, -math.sin(t) * 0.8, up), 0.36, gold, g)
+
+
+def cleopatra(g):
+    skin, hair, gold, blue = '#c98d5e', mat('#191518', 0.5), mat(*GOLD), mat('#1f8fa0', 0.4)
+    bust(g, mat('#f4efe4', 0.7), skin)
+    for k, (r, m) in enumerate(((0.98, gold), (0.84, blue), (0.7, gold), (0.56, mat('#c8382a', 0.5)), (0.44, gold))):
+        o = ring(r, 0.085, (0, 0, 1.2 + 0.075 * k), m, g)
+        o.scale = (1, 0.72, 1)
+    cap_of_hair(g, '#191518', [((0.66, 0.62, 0.5), (0, 0.1, 2.44)), ((0.24, 0.36, 0.62), (-0.56, 0.06, 1.98)), ((0.24, 0.36, 0.62), (0.56, 0.06, 1.98)), ((0.56, 0.3, 0.6), (0, 0.42, 1.95)), ((0.5, 0.14, 0.14), (0, -0.46, 2.56))])
+    o = ring(0.66, 0.06, (0, 0.06, 2.62), gold, g, (0.06, 0, 0))
+    o.scale = (1, 0.98, 1)
+    bow([(0, -0.62, 2.6), (0, -0.74, 2.7), (0, -0.72, 2.84), (0, -0.64, 2.93), (0, -0.7, 3.03), (0, -0.8, 3.04)], 0.06, gold, g, 0.05)
+    ball((0.11, 0.05, 0.14), (0, -0.7, 2.86), blue, parent=g)
+    for side in (-1, 1):
+        rod((side * 0.1, -0.565, 2.235), (side * 0.36, -0.475, 2.25), 0.024, hair, parent=g)
+        ball((0.07, 0.07, 0.14), (side * 0.5, -0.32, 1.84), gold, parent=g)
+    ball((0.11, 0.04, 0.045), (0, -0.55, 1.86), mat('#a8282c', 0.4), parent=g)
+
+
+def genghis(g):
+    fur, black = mat('#8a6242', 0.95), '#1f1a18'
+    bust(g, mat('#2f5a7a', 0.6), '#d9a273', black)
+    rng = random.Random(3)
+    for n, r, z, size, flat in ((22, 0.62, 2.62, 0.17, 1.1), (20, 0.7, 1.46, 0.17, 0.8)):
+        for k in range(n):
+            a = k * math.tau / n
+            v = size * rng.uniform(0.9, 1.15)
+            ball((v, v, v * flat), (r * math.cos(a), (r * 0.94 if z > 2 else r * 0.7) * math.sin(a), z), fur, parent=g)
+    lathe([(0.58, 2.62), (0.56, 2.85), (0.36, 3.08), (0.12, 3.24), (0.001, 3.28)], mat('#a8282c', 0.6), g)
+    ball((0.11, 0.11, 0.13), (0, 0, 3.34), mat(*GOLD), parent=g)
+    for side in (-1, 1):
+        bow([(side * 0.05, -0.6, 1.97), (side * 0.2, -0.58, 1.95), (side * 0.27, -0.54, 1.8), (side * 0.28, -0.52, 1.64)], 0.045, mat(black, 0.8), g, 0.02)
+    lathe([(0.15, 1.72), (0.13, 1.55), (0.05, 1.3), (0.001, 1.22)], mat(black, 0.9), g).location = (0, -0.47, 0)
+    plate([(-0.14, 0.1), (-0.75, -0.75), (-0.5, -0.82), (0.16, 0.0)], 0.07, (0.14, -0.68, 1.22), mat(*GOLD), 0.02, g)
+
+
+def victoria(g):
+    black = mat('#22202a', 0.6)
+    bust(g, black, '#f0c6a8', '#8d8580')
+    cap_of_hair(g, '#9b938d', [((0.57, 0.55, 0.42), (0, 0.08, 2.42)), ((0.17, 0.26, 0.34), (-0.46, -0.1, 2.26)), ((0.17, 0.26, 0.34), (0.46, -0.1, 2.26))])
+    veil = mat('#f4f1ea', 0.9)
+    solid([ball((0.6, 0.42, 0.5), (0, 0.32, 2.5), veil), ball((0.74, 0.3, 0.9), (0, 0.46, 1.9), veil), ball((0.9, 0.3, 0.5), (0, 0.42, 1.4), veil)], veil, g)
+    gold = mat(*GOLD)
+    lathe([(0.3, 2.84), (0.34, 2.84), (0.37, 2.98), (0.33, 2.98), (0.3, 2.84)], gold, g)
+    for k in range(8):
+        a = k * math.tau / 8
+        rod((0.35 * math.cos(a), 0.35 * math.sin(a), 2.95), (0.4 * math.cos(a), 0.4 * math.sin(a), 3.16), 0.055, gold, 0.02, g)
+        ball((0.05, 0.05, 0.05), (0.4 * math.cos(a), 0.4 * math.sin(a), 3.19), mat('#f4efe4', 0.2), parent=g)
+    for k in range(13):
+        a = math.pi * (k / 12)
+        ball((0.06, 0.06, 0.06), (0.34 * math.cos(a), -0.36 - 0.28 * math.sin(a), 1.5 - 0.17 * math.sin(a)), mat('#fbf7ee', 0.2), parent=g)
+    plate([(-0.95, 0.15), (0.5, -0.72), (0.72, -0.56), (-0.72, 0.32)], 0.05, (0, -0.64, 1.1), mat('#2f6fb5', 0.5), 0.01, g)
+    star((0.34, -0.72, 0.78), 0.2, 0.06, gold, g)
+
+
+def bismarck(g):
+    white = '#e9e4da'
+    bust(g, mat('#2c3f63', 0.6), '#eab494', white)
+    for side in (-1, 1):
+        plate([(-0.16, 0), (0.16, 0), (0.16, 0.2), (-0.16, 0.2)], 0.1, (side * 0.17, -0.3, 1.42), mat('#c8382a', 0.6), 0.03, g)
+        box((0.44, 0.3, 0.07), (side * 0.78, 0, 1.34), mat(*GOLD), 0.03, (0, side * 0.3, 0), g)
+        for k in range(4):
+            ball((0.05, 0.04, 0.05), (side * 0.22, -0.64, 1.2 - 0.17 * k), mat(*GOLD), parent=g)
+    solid([ball((0.2, 0.12, 0.1), (side * 0.15, -0.55, 1.95), mat(white, 0.9)) for side in (-1, 1)] + [ball((0.1, 0.09, 0.13), (side * 0.34, -0.48, 1.88), mat(white, 0.9)) for side in (-1, 1)], mat(white, 0.9), g, 0.03)
+    black, gold = mat('#17181c', 0.25), mat(*GOLD)
+    dome(0.62, black, g, 2.38)
+    ball((0.5, 0.34, 0.04), (0, -0.5, 2.43), black, (0.25, 0, 0), g)
+    ring(0.63, 0.03, (0, 0, 2.42), gold, g)
+    tube(0.17, 0.13, 0.08, (0, 0, 3.08), gold, 0.02, parent=g)
+    rod((0, 0, 3.08), (0, 0, 3.52), 0.08, gold, 0.012, g)
+    plate([(-0.3, 0.12), (-0.12, 0.06), (0, 0.22), (0.12, 0.06), (0.3, 0.12), (0.12, -0.14), (-0.12, -0.14)][::-1], 0.06, (0, -0.64, 2.7), gold, 0.02, g, lean=0)
+
+
+def lincoln(g):
+    black = '#1d1b1d'
+    bust(g, mat('#26262c', 0.7), '#e0ad85', black)
+    lapels(g, '#33333b')
+    for side in (-1, 1):
+        plate([(0, 0), (side * 0.3, 0.13), (side * 0.3, -0.13)][::side], 0.1, (0, -0.68, 1.42), mat(black, 0.5), 0.02, g)
+    beard = [ball((0.14, 0.16, 0.2), (0.48 * math.sin(t), -0.44 * math.cos(t) - 0.03, 1.7 + 0.42 * (1 - math.cos(t)) ** 1.3), mat(black, 0.95)) for t in [(k - 7) * 0.21 for k in range(15)]]
+    solid(beard + [ball((0.2, 0.15, 0.2), (0, -0.42, 1.58), mat(black, 0.95))], mat(black, 0.95), g, 0.035)
+    cap_of_hair(g, black, [((0.56, 0.52, 0.34), (0, 0.12, 2.42)), ((0.11, 0.22, 0.32), (-0.52, 0.04, 2.2)), ((0.11, 0.22, 0.32), (0.52, 0.04, 2.2))])
+    hat = mat('#1a1a1f', 0.35)
+    tube(0.86, 0.86, 0.07, (0, 0, 2.6), hat, 0.03, sides=96, parent=g)
+    lathe([(0.56, 2.6), (0.54, 3.0), (0.57, 3.55), (0.6, 3.66), (0.57, 3.69), (0.001, 3.69)], hat, g)
+    lathe([(0.57, 2.62), (0.57, 2.84), (0.55, 2.84)], mat('#4a4a55', 0.6), g)
+
+
+def churchill(g):
+    black = '#1f2026'
+    bust(g, mat('#2b2e38', 0.7), '#f0bd9d', '#a59a90')
+    lapels(g, '#3a3e4b')
+    for side in (-1, 1):
+        ball((0.2, 0.16, 0.22), (side * 0.3, -0.34, 1.9), mat('#f0bd9d', 0.5), parent=g)
+        plate([(0, 0), (side * 0.3, 0.14), (side * 0.3, -0.14)][::side], 0.1, (0, -0.68, 1.42), mat('#2f5fb0', 0.5), 0.02, g)
+        for k in range(3):
+            ball((0.03, 0.03, 0.03), (side * (0.1 + 0.07 * k), -0.75, 1.42 + 0.03 * (k - 1)), mat('#f4efe4', 0.6), parent=g)
+    ball((0.07, 0.07, 0.07), (0, -0.72, 1.42), mat('#2f5fb0', 0.5), parent=g)
+    hat = mat(black, 0.6)
+    brim = lathe([(0.5, 2.52), (0.86, 2.56), (0.96, 2.66), (0.92, 2.68), (0.84, 2.62), (0.5, 2.6)], hat, g)
+    brim.scale = (1, 0.95, 1)
+    lathe([(0.6, 2.56), (0.6, 2.9), (0.5, 3.1), (0.3, 3.18), (0.001, 3.14)], hat, g)
+    lathe([(0.615, 2.62), (0.615, 2.78), (0.6, 2.78)], mat('#4b4f5e', 0.6), g)
+    rod((0.1, -0.52, 1.86), (0.5, -1.1, 1.9), 0.075, mat('#6b4028', 0.8), 0.07, g)
+    rod((0.49, -1.09, 1.9), (0.54, -1.16, 1.905), 0.074, mat('#ff8a3c', 0.9), parent=g)
+    rod((0.53, -1.15, 1.904), (0.57, -1.21, 1.91), 0.07, mat('#cfc9c2', 0.95), 0.05, g)
+
+
+def stalin(g):
+    coat, black = '#8d8a72', '#221c1a'
+    bust(g, mat(coat, 0.7), '#dca57e', black)
+    for side in (-1, 1):
+        plate([(0, 0.1), (side * 0.34, 0.16), (side * 0.3, -0.14), (side * 0.06, -0.2)][::side], 0.1, (0, -0.44, 1.46), mat(coat, 0.6), 0.02, g)
+        box((0.42, 0.3, 0.07), (side * 0.78, 0, 1.34), mat(*GOLD), 0.03, (0, side * 0.3, 0), g)
+    for k in range(4):
+        ball((0.045, 0.04, 0.045), (0, -0.66, 1.22 - 0.16 * k), mat(*GOLD), parent=g)
+    star((0.42, -0.62, 1.12), 0.17, 0.06, mat(*GOLD), g)
+    solid([ball((0.17, 0.12, 0.1), (side * 0.13, -0.57, 1.95), mat(black, 0.9)) for side in (-1, 1)] + [ball((0.1, 0.08, 0.07), (side * 0.3, -0.52, 1.93), mat(black, 0.9)) for side in (-1, 1)], mat(black, 0.9), g, 0.03)
+    cap_of_hair(g, black, [((0.55, 0.52, 0.3), (0, 0.12, 2.42)), ((0.1, 0.2, 0.3), (-0.52, 0.06, 2.24)), ((0.1, 0.2, 0.3), (0.52, 0.06, 2.24))])
+    cap = mat('#8f8c74', 0.7)
+    lathe([(0.58, 2.5), (0.6, 2.74)], mat('#b5322c', 0.6), g)
+    top = lathe([(0.6, 2.72), (0.86, 2.92), (0.88, 3.0), (0.78, 3.08), (0.4, 3.12), (0.001, 3.12)], cap, g)
+    top.rotation_euler = (0.06, 0, 0)
+    ball((0.5, 0.36, 0.045), (0, -0.56, 2.5), mat('#1a1a1c', 0.2), (0.35, 0, 0), g)
+    star((0, -0.66, 2.66), 0.14, 0.06, mat('#d83a2e', 0.4), g)
+
+
 # id: model, colours of the ground and its disc, point the camera looks at, width, pitch, turn of the model
 AVATARS = {
     'infantry': (lambda g: infantry(mat('#3f7fc4', 0.4), g), '#2a6a74', (0, 0, 1.2), 3.3, 68, -24),
@@ -1000,6 +1225,15 @@ AVATARS = {
     'crown': (crown, '#6e3b80', (0, 0, 0.16), 2.15, 66, 0),
     'trophy': (trophy, '#2a6a74', (0, 0, 1.92), 5.2, 80, 0),
     'mushroom': (mushroom, '#8a2f22', (0, 0, 1.6), 4.7, 82, 0),
+    'napoleon': (napoleon, '#8a3f3a', (0, 0, 1.78), 3.9, 84, -14),
+    'caesar': (caesar, '#3f6f5a', (0, 0, 1.62), 3.5, 84, 14),
+    'cleopatra': (cleopatra, '#8a6a2f', (0, 0, 1.68), 3.6, 84, -14),
+    'genghis': (genghis, '#5d6a3c', (0, 0, 1.78), 3.8, 84, 14),
+    'victoria': (victoria, '#6e3b80', (0, 0, 1.68), 3.6, 84, -14),
+    'bismarck': (bismarck, '#5a6570', (0, 0, 1.84), 3.9, 84, 14),
+    'lincoln': (lincoln, '#2f5f8f', (0, 0, 1.92), 4.1, 84, -14),
+    'churchill': (churchill, '#7a5a3a', (0, 0, 1.68), 3.7, 84, 14),
+    'stalin': (stalin, '#7c2f33', (0, 0, 1.64), 3.6, 84, -14),
 }
 
 
@@ -1014,7 +1248,7 @@ def avatar(name):
     shoot(name, (256, 256), target, width, pitch, ground=ground)
 
 
-JOBS = {**{name: (lambda name=name: piece(name)) for name in PIECES}, 'dice': dice, 'campaign': campaign, 'title': title, 'gold': gold, 'board': board, 'victory': victory, 'defeat': defeat,
+JOBS = {**{name: (lambda name=name: piece(name)) for name in PIECES}, 'dice': dice, 'campaign': campaign, 'title': title, 'gold': gold, 'chest': chest, 'board': board, 'victory': victory, 'defeat': defeat,
         **{f'avatar-{name}': (lambda name=name: avatar(name)) for name in AVATARS}}
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(AVATAR_OUT, exist_ok=True)
