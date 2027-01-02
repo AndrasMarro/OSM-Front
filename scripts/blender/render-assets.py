@@ -1206,12 +1206,22 @@ def stalin(g):
 
 
 def hitler(g):
-    """A plain coat and tie, no emblem of any kind."""
+    """Coat and tie, a peaked cap with a bare band and a plain Iron Cross: no eagle, no skull, no swastika, no armband."""
     coat, black = '#7b6a4c', '#231d1a'
     bust(g, mat(coat, 0.7), '#e6b795', black)
     lapels(g, '#8d7b5b', '#26221f')
     plate([(-0.085, -0.07), (0.085, -0.07), (0.085, 0.07), (-0.085, 0.07)], 0.07, (0, -0.58, 1.955), mat(black, 0.9), 0.02, g)
-    cap_of_hair(g, black, [((0.57, 0.54, 0.38), (0, 0.1, 2.46)), ((0.12, 0.2, 0.28), (-0.5, 0.02, 2.28)), ((0.12, 0.2, 0.28), (0.5, 0.02, 2.28)), ((0.26, 0.12, 0.12), (-0.02, -0.46, 2.62)), ((0.2, 0.1, 0.14), (-0.27, -0.45, 2.52))])
+    cap_of_hair(g, black, [((0.57, 0.54, 0.38), (0, 0.1, 2.46)), ((0.12, 0.2, 0.28), (-0.5, 0.02, 2.28)), ((0.12, 0.2, 0.28), (0.5, 0.02, 2.28))])
+    lathe([(0.58, 2.5), (0.6, 2.74)], mat('#4a3b2a', 0.7), g)
+    top = lathe([(0.6, 2.72), (0.84, 2.9), (0.86, 2.97), (0.76, 3.05), (0.4, 3.09), (0.001, 3.09)], mat('#85734f', 0.7), g)
+    top.rotation_euler = (-0.08, 0, 0)
+    ball((0.5, 0.36, 0.045), (0, -0.56, 2.5), mat('#1a1a1c', 0.2), (0.35, 0, 0), g)
+    # The cross of 1813: four arms that widen outwards, black with a silver rim.
+    def cross(size, arm, waist):
+        corners = [(-arm, size), (arm, size), (waist, waist), (size, arm), (size, -arm), (waist, -waist), (arm, -size), (-arm, -size), (-waist, -waist), (-size, -arm), (-size, arm), (-waist, waist)]
+        return corners[::-1]
+    plate(cross(0.19, 0.125, 0.045), 0.05, (0.47, -0.58, 0.9), mat('#d9dde0', 0.25), 0.008, g)
+    plate(cross(0.155, 0.095, 0.03), 0.05, (0.47, -0.592, 0.9), mat('#17181a', 0.4), 0.006, g)
 
 
 # id: model, colours of the ground and its disc, point the camera looks at, width, pitch, turn of the model
@@ -1242,7 +1252,7 @@ AVATARS = {
     'bismarck': (bismarck, '#5a6570', (0, 0, 1.84), 3.9, 84, 14),
     'lincoln': (lincoln, '#2f5f8f', (0, 0, 1.92), 4.1, 84, -14),
     'churchill': (churchill, '#7a5a3a', (0, 0, 1.68), 3.7, 84, 14),
-    'hitler': (hitler, '#565b60', (0, 0, 1.55), 3.5, 84, 14),
+    'hitler': (hitler, '#565b60', (0, 0, 1.68), 3.7, 84, 14),
     'stalin': (stalin, '#7c2f33', (0, 0, 1.64), 3.6, 84, -14),
 }
 
