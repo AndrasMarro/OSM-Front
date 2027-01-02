@@ -16,6 +16,9 @@ const ELITE_SHARE = 0.05;
 
 /** Start area of a peaceful tribe: 30 to 199 cells, mostly small. */
 const tribeArea = (rng: () => number) => 30 + Math.floor(rng() * rng() * 170);
+/** In empty country a peaceful tribe spreads wider: up to this many times its area, the full size with `WIDE_ROOM` cells to the next start. */
+const WIDE = 3;
+const WIDE_ROOM = 45;
 /** Random free cells a tribe's start is picked from: the one farthest from every other start wins. */
 const CANDIDATES = 8;
 
@@ -207,9 +210,9 @@ export function createGame(pack: MapPackDefinition, proj: GridProjection, terrai
       if (!game.isFreeLand(cell) || (elite && attempt < 200 && !rough(cell))) continue;
       spots.push({ cell, room: room(cell) });
     }
-    for (const { cell } of spots.sort((a, b) => b.room - a.room || a.cell - b.cell)) {
+    for (const { cell, room: free } of spots.sort((a, b) => b.room - a.room || a.cell - b.cell)) {
       const title = elite ? (ELITE_TITLE[terrain[cell]] ?? 'Horde') : '';
-      const f = game.addFaction({ name: elite ? `${name}-${title}` : `Stamm ${name}`, type: 'AI_TRIBE', elite, area }, cell, 0);
+      const f = game.addFaction({ name: elite ? `${name}-${title}` : `Stamm ${name}`, type: 'AI_TRIBE', elite, area: area && Math.round(area * (1 + (WIDE - 1) * Math.min(1, free / (WIDE_ROOM * WIDE_ROOM)))) }, cell, 0);
       if (!f) continue;
       starts.push([f.sumX / f.cells, f.sumY / f.cells]);
       break;

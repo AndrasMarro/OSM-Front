@@ -124,7 +124,7 @@ const PLANS = {
 };
 // prettier-ignore
 const WORLD = {
-  provinces: 46, min: 0, most: 64, cut: { Antarktis: [['Westantarktis', -115, -78], ['Grahamland', -66, -72], ['Königin-Maud-Land', 20, -75], ['Wilkesland', 105, -74], ['Viktorialand', 155, -76]] },
+  provinces: 46, min: 0, most: 64, cut: { Antarktis: [['Grahamland', -64, -71], ['Königin-Maud-Land', 20, -72], ['Wilkesland', 105, -69], ['Viktorialand', 160, -72]] },
   join: [
     ['Alaska', 'Alaska'], ['Nordwest-Territorien', 'Nordwest-Territorien', 'Yukon'], ['Nunavut', 'Nunavut'], ['Grönland', 'Grönland'], ['Westkanada', 'British Columbia', 'Alberta', 'Saskatchewan', 'Manitoba'], ['Ostkanada', 'Kanada', 'St. Pierre und Miquelon'],
     ['USA-West', 'Washington', 'Oregon', 'Kalifornien', 'Nevada', 'Idaho', 'Utah', 'Arizona', 'Montana', 'Wyoming', 'Colorado', 'New Mexico', 'Hawaii'], ['USA-Ost', 'USA', 'Bermuda'], ['Mittelamerika', 'Mexiko', 'Guadeloupe', 'Martinique', 'Panama', 'Costa Rica', 'Mittelamerika'],
@@ -152,7 +152,9 @@ const WORLD = {
     ['Island', 'Britische Inseln'], ['Skandinavien', 'Britische Inseln'], ['Skandinavien', 'Mitteleuropa'], ['Neuseeland', 'Ostaustralien'], ['Westaustralien', 'Wilkesland'],
     ['Grönland', 'Island'], ['Indonesien', 'Neuguinea'], ['Indonesien', 'Westaustralien'], ['Madagaskar', 'Ostafrika']],
 };
-PLANS.World = PLANS.WorldEqualArea = WORLD;
+PLANS.World = WORLD;
+// The world map ends at 74 degrees south, this one shows Antarctica whole.
+PLANS.WorldEqualArea = { ...WORLD, cut: { Antarktis: [['Westantarktis', -115, -78], ['Grahamland', -66, -72], ['Königin-Maud-Land', 20, -75], ['Wilkesland', 105, -74], ['Viktorialand', 155, -76]] } };
 const DEFAULT = { provinces: 42, min: 0.28, join: [], cut: {} };
 /** A part is cut up from this many mean provinces on. */
 const CUT = 2.2;

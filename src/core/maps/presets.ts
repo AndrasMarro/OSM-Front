@@ -213,9 +213,14 @@ const ANTARCTIC_CLAIMS: SpawnPoint[] = (
   ] as [string, number, number][]
 ).map((e) => ({ ...spawn('nation')(e), flag: 'aq' }));
 
+/** The claims whose coast lies on the world map, moved there. */
+const COAST: Record<string, [number, number]> = { 'Königin-Maud-Land': [10, -72.5], 'Australisches Antarktis-Territorium': [95, -70], 'Ross-Gebiet': [162, -72.5], 'Britisches Antarktis-Territorium': [-64, -71] };
+
 /** [name, lng, lat, start strength (1 if omitted)]. The strongest nation of a map comes first. */
 const nations = (...list: [string, number, number, number?][]): SpawnPoint[] =>
   list.map(([name, lng, lat, strength]) => ({ ...spawn('nation')([name, lng, lat]), ...(strength && { strength }) }));
+/** The wide north, empty but for a few cities too small for a world map: without nations of its own nothing happens there. */
+const NORTH = nations(['Grönland', -49, 66.8], ['Ostgrönland', -24, 71.5], ['Nordgrönland', -60, 79.5], ['Nunavut', -96, 65], ['Alaska', -149.9, 61.22], ['Jakutien', 129.73, 62.03]);
 /** The heart of an empire flies the empire's flag. */
 const led = (flag: string, [first, ...rest]: SpawnPoint[]): SpawnPoint[] => [{ ...first, flag }, ...rest];
 const elites = (...list: [string, number, number][]): SpawnPoint[] => list.map(spawn('eliteTribe'));
@@ -241,7 +246,8 @@ const EUROPE_FOREIGN = new Set(['Iran', 'Irak', 'Israel', 'Syrien', 'Ägypten', 
 
 const EUROPE_INLAND: Record<string, [number, number]> = { Schweden: [15.2, 59.27], Portugal: [-8.6, 39.0], Dänemark: [12.4, 55.7] };
 
-const WORLD: BBox = [-180, -85, 180, 85];
+// Mercator blows Antarctica up to a quarter of the map: of it only the coasts are played. It has a map of its own.
+const WORLD: BBox = [-180, -74, 180, 85];
 // A continent holds whole countries: each piece of their land is on the map or left off, never cut (except at the date line).
 // East to the Urals and Novaya Zemlya, north to Franz Josef Land, west to the Azores, south to the Canary Islands (27 N).
 // Russia is cut along the borders of its units at the Urals: `russia-europe` here, `russia-asia` on the Asia map.
@@ -255,7 +261,7 @@ const SOUTH_AMERICA: BBox = [-92, -57, -33, 13.5];
 const BALKANS: BBox = [13, 34.5, 30.5, 48.5];
 
 export const PRESETS: MapPackDefinition[] = [
-  preset('World', 'Welt', WORLD, [0, 6], 1024, [...catalogue(WORLD, 1), ...ANTARCTIC_CLAIMS], 70),
+  preset('World', 'Welt', WORLD, [0, 6], 1024, [...catalogue(WORLD, 1), ...NORTH, ...ANTARCTIC_CLAIMS.filter((s) => COAST[s.name]).map((s) => ({ ...s, lngLat: COAST[s.name] }))], 70),
   preset(
     'Europe',
     'Europa',
@@ -497,7 +503,7 @@ PRESETS.splice(
     ATLAS_BBOX,
     [1.5, 7],
     1200,
-    [...catalogue(WORLD, 1), ...ANTARCTIC_CLAIMS.filter((s) => ATLAS_CLAIMS.has(s.name))].map((s) => ({ ...s, lngLat: toAtlas(...(ATLAS_INLAND[s.name] ?? s.lngLat)) })),
+    [...catalogue(WORLD, 1), ...NORTH, ...ANTARCTIC_CLAIMS.filter((s) => ATLAS_CLAIMS.has(s.name))].map((s) => ({ ...s, lngLat: toAtlas(...(ATLAS_INLAND[s.name] ?? s.lngLat)) })),
     70,
     { theme: 'atlas', terrain: { type: 'mask', url: atlasMaskUrl } },
   ),

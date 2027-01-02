@@ -24,7 +24,8 @@ const { width, height, base64 } = await page.evaluate(async () => {
   const { ATLAS_BBOX, fromAtlas, toAtlas } = await load('/src/core/maps/equal-earth.ts');
   const { Terrain } = await load('/src/core/terrain.ts');
 
-  const world = mapRegistry.get('World');
+  // The World map itself ends at 74 degrees south.
+  const world = { ...mapRegistry.get('World'), bbox: [-180, -85, 180, 85] };
   const source = new GridProjection(world.bbox, 1600);
   const terrain = await loadTerrain(world, source);
   const proj = new GridProjection(ATLAS_BBOX, mapRegistry.get('WorldEqualArea').grid.width);

@@ -214,7 +214,7 @@ describe('tribes of a map', () => {
     expect(share).toBeLessThanOrEqual(0.08);
     const areas = tribes.filter(peaceful).map((f) => f.cells);
     expect(Math.min(...areas)).toBeGreaterThanOrEqual(4);
-    expect(Math.max(...areas)).toBeLessThanOrEqual(199);
+    expect(Math.max(...areas)).toBeLessThanOrEqual(3 * 199); // up to three times as wide in empty country
     expect(new Set(areas).size).toBeGreaterThan(40);
   });
 });

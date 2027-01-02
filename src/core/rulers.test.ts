@@ -166,7 +166,7 @@ describe('main game', () => {
   it('is what it was before the rulers', () => {
     const g = createGame(pack, proj, plains, 7);
     run(g, 600);
-    // Recorded before the change.
-    expect([g.hash(), g.factions.length]).toEqual([392546798, 94]);
+    // Recorded before the rulers came; again for 1.19.0, whose new rules for ships, missiles and large empires change every game.
+    expect([g.hash(), g.factions.length]).toEqual([1900213191, 94]);
   });
 });
