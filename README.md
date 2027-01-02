@@ -88,7 +88,7 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 - **Gegner nach Maß:** wie viele KI-Nationen und Stämme mitspielen, stellst du je Karte ein.
 - **Spielmodi:** jeder gegen jeden, Teams, Hauptstadt und Zeitlimit, mit einstellbarem Siegziel.
 - **Provinzen:** ein zweites Spiel auf denselben Karten, als Brettspiel mit 3D-Figuren – Truppen auf Provinzen nach
-  Kantonen, Bundesländern und Staaten setzen, mit Würfeln angreifen, Großregionen für Verstärkung halten. In Echtzeit oder klassisch Zug um Zug, als
+  Kantonen, Bundesländern und Staaten ziehen, mit Würfeln angreifen, Großregionen für Verstärkung halten. In Echtzeit oder klassisch Zug um Zug, als
   Herrscher gegen Kleopatra, Saladin, Maria Theresia und 17 weitere. Allein oder im Raum.
 - **Hausregeln:** Startgold, Einkommen, Bevölkerungswachstum; einzelne Gebäude und Waffen ausschalten.
 - **Drei Raketen:** billige Rakete, Wasserstoffbombe und MIRV mit 24 bis 160 Sprengköpfen über einer ganzen Nation –
@@ -96,8 +96,8 @@ Neu? Das **Tutorial** führt in einer Minute durch alles.
 - **Flaggen-Designer:** Grundmuster, Auflage und Emblem in Ebenen – oder eine der über 350 Vorlagen.
 - **Konto (optional):** Anmeldung mit Google; Nation, Einstellungen und eigene Karten auf jedem Gerät, Statistik,
   Rangliste und Freunde, die du direkt in deinen Raum einlädst.
-- **Gold, Aufgaben und Shop:** Gold nach jedem Spiel, für Aufgaben des Tages und der Woche und für 29 Erfolge. Dafür gibt es
-  Profilbilder, Farben, Doktrinen und Plätze für eigene Flaggen.
+- **Gold, Aufgaben und Shop:** Gold nach jedem Spiel, für Aufgaben des Tages und der Woche und für 29 Erfolge, die auch
+  Doktrinen freischalten. Dafür gibt es Profilbilder, Farben und Plätze für eigene Flaggen; zum Einstand eine Willkommenstruhe.
 - **Zwei Sprachen:** Deutsch und Englisch, umschaltbar in den Einstellungen.
 - **Farbsehen:** eigene Farben für Protanopie, Deuteranopie und Tritanopie.
 

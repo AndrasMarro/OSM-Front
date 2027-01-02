@@ -1,13 +1,14 @@
 # Konzept: Was es im Shop noch geben könnte
 
-Stand: 1. Januar 2027, nach Version 1.16.0. Das ist ein Vorschlag, gebaut ist davon noch nichts.
+Stand: 2. Januar 2027, nach Version 1.18.0. Das ist ein Vorschlag, gebaut ist davon noch nichts.
 
 ## Grundsätze
 
-1. **Nichts macht stärker.** Gekauft wird Aussehen, Klang oder Auswahl. Doktrinen spielen sich anders, liegen aber
-   nah beieinander (in 526 KI-Spielen gewann jede 10 bis 16 %), und jede lässt sich auch durch einen Erfolg freischalten.
+1. **Nichts macht stärker.** Gekauft wird Aussehen, Klang oder Auswahl. Doktrinen gibt es nur über Erfolge; sie spielen
+   sich anders, liegen aber nah beieinander (in 526 KI-Spielen gewann jede 10 bis 16 %).
 2. **Kein echtes Geld.** Gold gibt es nur fürs Spielen, für Aufgaben und für Erfolge.
-3. **Keine Zufallskisten.** Man sieht vorher, was man bekommt und was es kostet.
+3. **Keine Zufallskisten zu kaufen.** Man sieht vorher, was man bekommt und was es kostet. Die Willkommenstruhe ist ein
+   Geschenk: einmal je Konto, kostenlos und nicht käuflich.
 4. **Lesbarkeit geht vor.** Was andere auf der Karte sehen, darf Fronten, Farben und Gebäude nicht verwechselbar machen.
    Jeder Artikel muss auch mit „Farbsehen“ funktionieren.
 5. **Nichts läuft ab.** Was man besitzt, behält man. Saisonware kommt jedes Jahr wieder.
@@ -16,9 +17,8 @@ Stand: 1. Januar 2027, nach Version 1.16.0. Das ist ein Vorschlag, gebaut ist da
 
 | Regal | Artikel | Preis |
 |---|---|---|
-| Profilbilder | 18, davon 3 gratis | 0 bis 2000 |
+| Profilbilder | 28, davon 3 gratis und 3 nur über Erfolge | 0 bis 600 |
 | Farben | 4 Farbsets und die freie Farbwahl | 150 bis 600 |
-| Doktrinen | Luftmacht, Raketenprogramm, Handelsmacht | je 500 |
 | Flaggenplätze | Platz 4 bis 8 (3 sind gratis) | 100 bis 400 |
 
 Ein Spieler mit zwei bis drei Partien am Tag und erledigten Aufgaben verdient grob 150 bis 300 Gold am Tag. Ein kleiner
@@ -67,7 +67,7 @@ Aufwand: **S** unter einem Tag, **M** ein bis drei Tage, **L** mehr.
 
 ## Gold im Gleichgewicht
 
-- Der Bestand kostet heute zusammen rund 10 800 Gold. Die erste Gruppe oben käme auf etwa 4000 dazu.
+- Der Bestand kostet heute zusammen rund 9000 Gold. Die erste Gruppe oben käme auf etwa 4000 dazu.
 - Gold aus Spielen ist auf 1000 am Tag begrenzt. Aufgaben und Erfolge kommen dazu, zahlen aber jeweils nur einmal.
 - Steigt das mittlere Guthaben dauerhaft über etwa 2000, fehlt Ware. Dann lieber neue Artikel bauen als Preise erhöhen.
 - **Angebot der Woche** (M): drei wechselnde Artikel mit 25 % Nachlass. Der Server wählt sie aus der Kalenderwoche, wie

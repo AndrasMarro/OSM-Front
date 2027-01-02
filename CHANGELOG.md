@@ -2,6 +2,34 @@
 
 Alle Versionen von OSM-Front. Ein Tag `vX.Y.Z` veröffentlicht den passenden Abschnitt als GitHub-Release.
 
+## [1.18.0] – 2027-01-02 · Truppen ziehen, Belohnungen abholen, Willkommenstruhe
+
+- **Truppen ziehen (Provinzen):** Zieh Truppen mit der Maus oder dem Finger aus der Reserve auf deine Provinz, von dort weiter
+  oder auf einen Gegner. Mit dem Mausrad änderst du beim Ziehen die Zahl, `Esc` bricht ab.
+- **In Echtzeit überallhin:** Zwischen eigenen Provinzen verschiebst du jetzt ohne Verbindung quer über das Brett. Im
+  klassischen Modus braucht es weiterhin einen Weg durch eigenes Land.
+- **Gerechtere Würfel:** Wer mit doppelter Übermacht angreift, gewinnt bei Gleichstand. Ein Angriff bricht ab, sobald ein
+  Drittel der Truppen verloren ist, und du kannst gleich noch einmal angreifen.
+- **Provinzen ohne Kleinkram:** Winzige Inseln, Tümpel und abgelegene Arktis-Inseln sind von den Brettern verschwunden. Neue
+  Seewege sorgen für ausgeglichenere Partien, in Echtzeit und klassisch.
+- **Sanfter Figurenwechsel:** Wird aus Infanterie ein Reiter oder eine Kanone, blendet die Figur weich über.
+- **Belohnungen abholen:** Gold für Aufgaben und Erfolge holst du dir jetzt selbst ab, einzeln oder alles auf einmal. Was
+  geschafft ist, trägt einen goldenen Haken. Nichts verfällt.
+- **Aufgaben im Spiel:** Mit `J` oder dem Knopf oben siehst du mitten in der Partie, was noch fehlt. Eine Meldung mit Ton sagt
+  dir, wenn du etwas erfüllt hast. Es zählt, sobald die Partie entschieden ist.
+- **Willkommenstruhe:** Wer sich anmeldet, öffnet einmal eine Truhe mit etwas Zufälligem aus dem Shop.
+- **Zehn neue Profilbilder:** Herrscher der Geschichte als bemalte Figuren, von Kleopatra bis Churchill.
+- **Doktrinen nur über Erfolge:** Luftmacht, Raketenprogramm und Handelsmacht gibt es nicht mehr zu kaufen, ebenso die Bilder
+  Krone, Pokal und Atompilz. Was du schon hast, behältst du.
+- **Freunde und Einladungen:** Die Freundesliste aktualisiert sich von selbst. Anfragen und Einladungen erscheinen groß und
+  mit Ton, auch mitten im Spiel.
+- **Ruhigere Klänge im Feldzug:** Angriff und Eroberung klingen leiser und seltener, und was sich wiederholt, wird leiser.
+- **Flüsse im Feldzug:** Breite Flüsse sind durchgehend, schmale verschwinden ganz. Einzelne Wasserflecken gibt es nicht mehr.
+- **Behoben:**
+  - Im Mehrspieler landeten Spieler desselben Raums in verschiedenen Netzen und fanden sich nicht.
+  - Griffen sich zwei Spieler in Provinzen gleichzeitig an, ging das manchmal schief.
+  - Bilder ließen sich aus der Seite ziehen und kopieren.
+
 ## [1.17.0] – 2027-01-02 · Provinzen nach echten Grenzen
 
 - **Provinzen nach echten Grenzen:** Auf 32 Karten folgen die Provinzen jetzt Kantonen, Bundesländern, Bundesstaaten und

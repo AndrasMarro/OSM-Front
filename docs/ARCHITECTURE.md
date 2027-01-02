@@ -396,22 +396,24 @@ läuft alles wie bisher aus dem `localStorage`.
   das Tutorial zählt nicht. Geschrieben wird nur über `finish_game`. Die Sicht `leaderboard` vergibt je Sieg Punkte: Leicht 1, Normal 2, Schwer 3, Unmöglich 5.
 - *Freunde* (`friends`): Anfrage per Freundes-Code, annehmen/ablehnen/entfernen; wer in den letzten 3 Minuten in einem
   Raum gesehen wurde, hat in der Freundesliste „Beitreten“. `#friend=CODE` ist der Einladungslink für neue Freunde.
-- *Einladungen* (`invites`): eine Zeile je Paar, nur zwischen Freunden, gültig 10 Minuten; `pollSocial` fragt alle 20 s, `InviteToast.svelte`
-  zeigt sie auch im Spiel.
+- *Einladungen* (`invites`): eine Zeile je Paar, nur zwischen Freunden, gültig 10 Minuten; `pollSocial` fragt alle 10 s (im Hintergrund alle 30 s), `InviteToast.svelte`
+  zeigt sie und neue Freundschaftsanfragen mit Ton, auch im Spiel. Die offene Freundesliste lädt alle 4 s nach.
 - *Gold* (`profiles.coins`, heißt nur in der Datenbank noch so): `finish_game` zahlt 10 + 1 je Minute (höchstens 20), für einen Sieg 25/50/100/200 nach Schwierigkeit, im
   Mehrspieler 50 dazu; Partien unter 60 s und mehr als eine in 45 s bringen nichts, am Tag höchstens 1000.
 - *Erfolge* (`achievements`, Texte in `ui/achievements.ts`, Bedingungen in `award`): 29 Stück in den Gruppen Feldzug, Provinzen und beide, aus den gespeicherten Spielen
-  berechnet, je einmal bezahlt. `facts` eines Spiels (`historic`, `planet`, `turns`, `mirv`, `landing`) meldet der Client.
+  berechnet. `award` trägt sie nur ein, das Gold holt `collect` (je Eintrag einmal, `claimed_at`). `facts` eines Spiels (`historic`, `planet`, `turns`, `mirv`, `landing`) meldet der Client.
 - *Aufgaben* (`quests`, `quest_rewards`, `my_quests`; `ui/quests.ts`): drei am Tag und drei in der Woche (UTC), für alle dieselben und aus dem Datum
-  gelost. `finish_game` zahlt sie je Zeitraum einmal aus.
+  gelost. Auch sie holt `collect` ab; was aus früheren Tagen wartet, nennt `my_quests` unter `waiting`. Im Spiel zeigt `trackGame` (`store.svelte.ts`), was
+  die laufende Partie schon erfüllt (`liveDone`, `questProgress`), gezählt wird erst beim Spielende.
+- *Willkommenstruhe* (`profiles.gift`, `open_gift`, `GiftDialog.svelte`): ein Los je Konto, gezogen in der Datenbank (Gewicht 1/√Preis); die Rolle zeigt nur das Ergebnis.
 - *Belohnung der Woche* (`weekly_rewards`, `choose_weekly`): ab fünf Spielen einmal pro Woche 200 Gold oder einer der angebotenen Artikel.
-- *Shop* (`shop_items`, `purchases`; `ui/shop.ts`): 18 Profilbilder aus `scripts/blender/render-assets.py` (`avatar-…`), Farbsets, drei Doktrinen
-  (`DOCTRINE_KEY`: auch über einen Erfolg) und Flaggenplätze. Preise gelten nur aus der Datenbank, `buy_item` und `wear_avatar` prüfen Guthaben und
+- *Shop* (`shop_items`, `purchases`; `ui/shop.ts`): 28 Profilbilder aus `scripts/blender/render-assets.py` (`avatar-…`), Farbsets und Flaggenplätze.
+  Drei Bilder (`achievement`) und drei Doktrinen (`DOCTRINE_KEY`) gibt es nur über einen Erfolg; früher gekaufte gelten weiter. Preise gelten nur aus der Datenbank, `buy_item` und `wear_avatar` prüfen Guthaben und
   Besitz. Ein neuer Artikel: Zeile in `shop.ts` und in `shop_items`. Ideen stehen in `docs/konzept-shop.md`.
 - *Gesperrtes* prüft nur der Client (`doctrineOpen`, `owns`): Eine Partie im Raum kennt keine Konten. Wer eine gesperrte Doktrin schon trägt, behält sie.
 - *Eigene Flaggen* (`ui/flags.ts`, `osm-front:flags`, `profiles.flags`): drei Plätze frei, fünf weitere im Shop.
 - *Alte Datenbank:* Kennt das Profil keine Spalte `coins` (`upgraded()`), läuft das Konto wie vor 1.15; Erfolge und Shop sagen das in einem Satz.
-  Kennt es keine Spalte `flags` (vor 1.16), fehlen Aufgaben und Regale, und alle Doktrinen sind frei.
+  Kennt es keine Spalte `flags` (vor 1.16), fehlen Aufgaben und Regale, und alle Doktrinen sind frei. Ohne Spalte `gift` (vor 1.18, `collects()`) gibt es kein Abholen und keine Truhe.
 - *Grenze:* Partien laufen im Browser, der Server kann Ergebnisse nicht prüfen. Er begrenzt nur, was sich damit verdienen lässt.
 - *Wach halten* (`.github/workflows/keep-supabase-awake.yml`): alle sechs Stunden zwei Abfragen; der Lauf wird rot, wenn das Projekt pausiert.
 - Zugriffsregeln (Row Level Security): Profile, Spiele und Erfolge sind lesbar (Rangliste); sein Profil ändert nur der Besitzer, Münzen und Bild nur die Funktionen;
@@ -1020,6 +1022,25 @@ Entwurf und Plan: `docs/superpowers/specs/2026-12-30-staemme-eroberung-brettspie
       gefallen), Kuba, Kartenränder der Welt, Ranglisten-Klick auf 5 Felder; je Spiel zwei Tabs mit gleichem Spielstand über Bau,
       MIRV, Verkauf, Ende und Neustart, 0 Konsolenfehler. Nicht geprüft: Klang mit dem Ohr, echte Handys, Raster-Ebene ohne WebGL2
       (dort ohne Frontlinien).
+
+### Version 1.18 – Ziehen, Abholen, Willkommenstruhe (abgeschlossen)
+
+- [x] **Ziehen** (`main.ts`, Regeln in `ui/board.ts` `draggable`, `dropOrder`, `stepAmount`): aus Reserve oder Provinz; auf eigenen Provinzen mit
+      mindestens zwei Truppen bewegt Ziehen also Truppen statt der Karte (Karte: daneben ziehen, Mitteltaste, WASD). Echtzeit verschiebt zwischen allen
+      eigenen Provinzen, klassisch nur über zusammenhängendes Land.
+- [x] **Würfel** (`provinces.ts`): Gleichstand geht ab doppelter Stärke an den Angreifer; nach einem Drittel Verlust bricht der Angriff ab. Mehrere
+      Schlachten zugleich sind erlaubt und im Gleichlauf geprüft.
+- [x] **Bretter** ohne Inselchen, Tümpel und arktische Sackgassen (`core/setup.ts`, `scripts/build-boards.mjs`), mehr Seewege. Mittlere Dauer in KI-Spielen:
+      Europa 9 Minuten, USA 16, Welt 7, Schweiz 19, Deutschland 9, Italien 7.
+- [x] **Flüsse** (`rasterize.ts`, `osm/terrain.ts`): bleiben nur als zusammenhängendes Wasser, einzelne Flecken werden Land.
+- [x] **Klänge:** größere Abstände, und was sich in 30 s wiederholt, wird bis auf ein Drittel leiser (`worn`). Neu: `reward`, `invite`.
+- [x] **Mehrspieler** (`transport.ts`): Der Relay-Server wird bei einem Fehler noch einmal versucht. Gelingt es nicht, heißt der Raum `p2p-…`, damit alle
+      Spieler dasselbe Netz benutzen. Anlass: 1.1.1.1 beantwortete Anfragen nach der workers.dev-Adresse in 33 bis 67 % der Fälle mit SERVFAIL.
+- [x] **Abholen, Aufgaben im Spiel, Willkommenstruhe, Freunde live** wie unter „Konten“ beschrieben.
+- [x] Geprüft: 703 Vitest-Tests; die Datenbank auf einem lokalen PostgreSQL 14, zweimal vom Stand 1.17 aus; im Browser Truhe, Abholen, Meldung im Spiel,
+      Schlussbildschirm, Anfrage und Einladung gegen eine nachgestellte API, 1400 und 375 px; Ziehen in Echtzeit, bei Pause und in allen drei Schritten eines
+      klassischen Zugs; je Spiel zwei Tabs über den echten Relay-Server mit gleichem Spielstand; Firefox; 0 Konsolenfehler. Nicht geprüft: echte Handys, ein
+      echtes angemeldetes Konto, die Klänge mit dem Ohr.
 
 ### Version 1.17 – Provinzen nach echten Grenzen (abgeschlossen)
 

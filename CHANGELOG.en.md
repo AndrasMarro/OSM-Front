@@ -2,6 +2,34 @@
 
 All versions of OSM-Front. A tag `vX.Y.Z` publishes the matching section as a GitHub release.
 
+## [1.18.0] – 2027-01-02 · Drag troops, collect rewards, welcome chest
+
+- **Drag troops (Provinces):** Drag troops with the mouse or a finger from the reserve onto your province, on from there, or
+  onto an opponent. The mouse wheel changes the number while you drag, `Esc` cancels.
+- **Anywhere in real time:** Between provinces of yours you now move troops right across the board, without a connection. In
+  classic mode it still takes a way through your own land.
+- **Fairer dice:** Whoever attacks with twice the strength wins a tie. An attack breaks off once a third of the troops is
+  lost, and you can attack again at once.
+- **Provinces without clutter:** Tiny islands, ponds and remote Arctic islands are gone from the boards. New sea routes make
+  for more balanced games, in real time and classic.
+- **Gentle change of pieces:** When infantry becomes a horseman or a cannon, the piece fades softly.
+- **Collect rewards:** You now collect the gold for quests and achievements yourself, one by one or all at once. What is done
+  has a golden tick. Nothing expires.
+- **Quests in the game:** With `J` or the button at the top you see in the middle of a game what is still missing. A message
+  with a sound tells you when you have completed something. It counts once the game is decided.
+- **Welcome chest:** Whoever signs in opens a chest once, with something random from the shop.
+- **Ten new profile pictures:** Rulers of history as painted figures, from Cleopatra to Churchill.
+- **Doctrines only through achievements:** Air Power, Missile Programme and Trade Power can no longer be bought, nor can the
+  pictures crown, trophy and mushroom cloud. What you already have you keep.
+- **Friends and invitations:** The list of friends updates by itself. Requests and invitations appear large and with a sound,
+  also in the middle of a game.
+- **Calmer sounds in Campaign:** Attack and conquest sound softer and less often, and what repeats gets quieter.
+- **Rivers in Campaign:** Wide rivers run through, narrow ones disappear. There are no single specks of water any more.
+- **Fixed:**
+  - In multiplayer, players of the same room ended up in different networks and did not find each other.
+  - When two players attacked each other at the same time in Provinces, it sometimes went wrong.
+  - Pictures could be dragged out of the page and copied.
+
 ## [1.17.0] – 2027-01-02 · Provinces along real borders
 
 - **Provinces along real borders:** On 32 maps the provinces now follow cantons, federal states, states and countries.
