@@ -254,6 +254,11 @@ const map = new MapLibreMap({
   renderWorldCopies: false,
   transformConstrain: onWorld,
 });
+// Chrome manages colours and Firefox on Windows does not: on a wide-gamut screen the same map looked washed out in Chrome.
+if (matchMedia('(color-gamut: p3)').matches) {
+  const gl = map.getCanvas().getContext('webgl2');
+  if (gl && 'drawingBufferColorSpace' in gl) gl.drawingBufferColorSpace = 'display-p3';
+}
 map.on('resize', () => {
   // In the menu the selected map stays framed beside the panel - unless the player frames or draws a map of their own.
   if (ui.menu && !ui.picking && ui.editor === null) return frameSelected();
@@ -983,7 +988,7 @@ function holdPicture(): void {
     shown = 0;
   }
   map.redraw(); // WebGL's picture can only be read right after a frame
-  const ink = still.getContext('2d')!;
+  const ink = still.getContext('2d', { colorSpace: map.getCanvas().getContext('webgl2')?.drawingBufferColorSpace })!;
   ink.globalAlpha = 1 - shown;
   ink.drawImage(live, 0, 0);
 }
