@@ -1,5 +1,6 @@
 import type { Rules } from '../game';
 import type { TerrainName } from '../terrain';
+import type { Division } from './division';
 
 export type BBox = [minLng: number, minLat: number, maxLng: number, maxLat: number];
 
@@ -72,6 +73,8 @@ export interface MapPackDefinition {
    * Without it the spawn list and `randomTribes` count as they are.
    */
   opponents?: { nations: number; tribes: number };
+  /** Province game: the board cut along real borders. The host adds it at the start of a game; without it the terrain is cut up. */
+  division?: Division;
   /** House rules for this game (start gold, income, growth, switched-off buildings and units). */
   rules?: Rules;
 }

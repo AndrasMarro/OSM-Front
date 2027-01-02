@@ -1,4 +1,5 @@
 import placesUrl from '../assets/places.json?url';
+import type { Division } from '../core/maps/division';
 import type { PlaceBook } from '../core/maps/names';
 
 let book: Promise<PlaceBook | null> | null = null;
@@ -10,3 +11,7 @@ export const loadPlaces = (): Promise<PlaceBook | null> =>
       book = null; // the next game tries again
       return null;
     }));
+
+const boards = import.meta.glob<Division>('../assets/boards/*.json', { import: 'default' });
+/** The board of a map cut along real borders. Undefined where there is none (or it fails to load): the game then cuts the terrain up. */
+export const loadDivision = async (mapId: string): Promise<Division | undefined> => boards[`../assets/boards/${mapId}.json`]?.().catch(() => undefined);

@@ -37,7 +37,7 @@ function tribeName(rng: () => number): string {
  * a guest's game must exist at once: names are for people only, so they may come a moment later.
  */
 export function nameProvinces(game: Game, pack: MapPackDefinition, proj: GridProjection, places: PlaceBook): void {
-  if (!game.provinces) return;
+  if (!game.provinces || game.provinces.named) return;
   const { theme = 'earth' } = pack;
   const rng = mulberry32(game.landCells); // of its own: names must not shift the game's dice
   const [book, cellAt] =
@@ -105,7 +105,7 @@ export function createGame(pack: MapPackDefinition, proj: GridProjection, terrai
     for (const t of terrain) if (isLand(t)) land++;
     cities.splice(Math.min(160, Math.max(40, Math.floor(land / 2500))));
   }
-  const game = new Game(proj.width, proj.height, terrain, { seed, terrainWeights: weights, difficulty, cities, rules: pack.rules });
+  const game = new Game(proj.width, proj.height, terrain, { seed, terrainWeights: weights, difficulty, cities, rules: pack.rules, division: pack.division });
   const { rng } = game;
   if (game.provinces) {
     seatRulers(game);

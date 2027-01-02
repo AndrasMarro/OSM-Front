@@ -26,7 +26,7 @@ import { localTransport, relayTransport, trysteroTransport, type Transport } fro
 import { aroundBox, borderLines, dimLand, ownLand } from './osm/countries';
 import { lang, locale, t, tn, translatePage } from './i18n';
 import { loadEnglishPlaces } from './i18n/places';
-import { loadPlaces } from './osm/places';
+import { loadDivision, loadPlaces } from './osm/places';
 import { loadTerrain } from './osm/terrain';
 import { factionFlag, flagElement, flagImage } from './render/flag';
 import { CITY_COLOR, showStarts } from './render/starts';
@@ -829,8 +829,8 @@ let previewKey = '';
 let previewTimer = 0;
 const PREVIEW = 'province-preview';
 /**
- * The province game's setup shows the real provinces of the selected map; null takes them away. They are cut from the
- * terrain alone (no seed, no option), so this is the board the game will be played on.
+ * The province game's setup shows the real provinces of the selected map; null takes them away. They follow from the
+ * map and its division alone (no seed, no option), so this is the board the game will be played on.
  */
 function showPreview(chosen: MapPackDefinition | null): void {
   const pack = chosen && withoutPlayers(chosen);
@@ -845,11 +845,11 @@ function showPreview(chosen: MapPackDefinition | null): void {
     try {
       // Between the heavy steps the browser gets to paint and to handle input.
       const breathe = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
-      const terrain = await terrainFor(pack);
+      const [terrain, division] = await Promise.all([terrainFor(pack), loadDivision(pack.id)]);
       await breathe();
       if (key !== previewKey) return; // another map, or no setup any more
       const proj = new GridProjection(pack.bbox, pack.grid.width);
-      const board = createGame({ ...pack, opponents: { nations: 0, tribes: 0 }, rules: ruleFields({ ...defaultRules(), mode: 'provinces', rulers: [] }) }, proj, terrain, 0);
+      const board = createGame({ ...pack, division, opponents: { nations: 0, tribes: 0 }, rules: ruleFields({ ...defaultRules(), mode: 'provinces', rulers: [] }) }, proj, terrain, 0);
       void loadPlaces(); // the board's names, ready by the time the game starts
       if (lang === 'en') void loadEnglishPlaces();
       await breathe();
@@ -878,11 +878,13 @@ async function startMap(chosen: MapPackDefinition, level: Difficulty = currentDi
   // Filtered here, before the pack goes to the peers.
   const pack = withoutPlayers(chosen);
   const mine = ++generation;
+  const board = pack.rules?.mode === 'provinces' ? loadDivision(pack.id) : undefined;
   ui.busy = true;
   ui.status = t('Lade Terrain für {name} …', { name: tn(pack.name) });
   ui.progress = null; // indeterminate until the first tile is in
   try {
     const terrain = await terrainFor(pack, (done, total) => mine === generation && (ui.progress = done / total));
+    pack.division = await board;
     if (mine !== generation) return;
     const seed = (Math.random() * 2 ** 32) >>> 0;
     // Everybody plays on the host's grid: no peer derives terrain of its own that could differ.

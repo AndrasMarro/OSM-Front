@@ -3,6 +3,7 @@ import { refreshEconomy, type Building } from './buildings';
 import { Diplomacy, TRAITOR_DEFENSE_PCT } from './diplomacy';
 import { loot, peaceful, rulesOf, TRIBE_HOARD, type Faction, type FactionSpec } from './faction';
 import { Islands } from './islands';
+import type { Division } from './maps/division';
 import { type Bonus, bonusOf, NO_BONUS } from './nation';
 import { mulberry32 } from './rng';
 import { giveWay, normalizeSeats, TEMPERS, type RulerSeat } from './rulers';
@@ -221,6 +222,8 @@ export interface GameOptions {
   terrainWeights?: ArrayLike<number | undefined>;
   /** Real cities on the map, as cells. */
   cities?: RealCity[];
+  /** Provinces mode: a board cut ahead of time. */
+  division?: Division;
 }
 
 /**
@@ -325,7 +328,7 @@ export class Game {
     this.capacityKnee = Math.max(MIN_CAPACITY_KNEE, Math.floor(capSum / 25));
     this.factions.push(this.blankFaction(0, { name: '', type: 'AI_TRIBE' }, 0));
     this.factions[0].alive = false;
-    this.provinces = this.rules.mode === 'provinces' ? buildProvinces(this) : null;
+    this.provinces = this.rules.mode === 'provinces' ? buildProvinces(this, options.division) : null;
   }
 
   /** Teammates (teams mode) never fight each other. */

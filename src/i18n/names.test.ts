@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import placesEn from '../assets/places-en.json';
+import type { Division } from '../core/maps/division';
 import { buildingRegistry, CITY_TIERS } from '../core/buildings';
 import { REAL_CITIES } from '../core/maps/cities';
 import { planetBook } from '../core/maps/names';
@@ -19,7 +20,7 @@ const GERMAN = /[äöüÄÖÜß]|[Rr]eich|[Rr]epublik|Kaiser|König|Fürsten|Cla
 /** The same in both languages, although they look German. */
 // prettier-ignore
 const SAME = new Set([
-  'Thailand', 'Baden-Württemberg', 'Maryland', 'Queensland', 'Western Australia', 'England', 'Auckland', 'Gotland', 'Burgenland', 'Saarland', 'Somaliland', 'Landstraße', 'Rudolfsheim-Fünfhaus', 'Währing', 'Döbling', 'St. Pölten', 'Gänserndorf', 'Waidhofen an der Thaya', 'Staten Island', 'Westminster', 'Tempelhof-Schöneberg', 'Neukölln', 'Treptow-Köpenick', 'Brandenburg an der Havel', 'Eisenhüttenstadt', 'Lübben', 'Ostiense', 'Ostia', 'Ostankino', 'Üsküdar', 'Kadıköy', 'Eyüp', 'Bakırköy', 'Ümraniye', 'Küçükçekmece', 'Arnavutköy', 'Büyükçekmece', 'Çekmeköy', 'Çerkezköy', 'Gölcük', 'Şarköy', 'Reichskommissariat Ukraine', 'Reichskommissariat Ostland', 'Ostmark', 'Sudetenland', 'Ovamboland', 'Camagüey', 'Aqtöbe', 'Türkmenabat', 'Württemberg', 'Holland', 'Kaiser', 'Mare Cognitum', 'Stöfler', 'Schrödinger', 'Rowland', 'Ürümqi', 'Ostrava', 'Malmö',
+  'Thailand', 'Baden-Württemberg', 'Maryland', 'Queensland', 'Western Australia', 'England', 'Auckland', 'Gotland', 'Burgenland', 'Saarland', 'Somaliland', 'Landstraße', 'Rudolfsheim-Fünfhaus', 'Währing', 'Döbling', 'St. Pölten', 'Gänserndorf', 'Waidhofen an der Thaya', 'Staten Island', 'Westminster', 'Tempelhof-Schöneberg', 'Neukölln', 'Treptow-Köpenick', 'Brandenburg an der Havel', 'Eisenhüttenstadt', 'Lübben', 'Ostiense', 'Ostia', 'Ostankino', 'Üsküdar', 'Kadıköy', 'Eyüp', 'Bakırköy', 'Ümraniye', 'Küçükçekmece', 'Arnavutköy', 'Büyükçekmece', 'Çekmeköy', 'Çerkezköy', 'Gölcük', 'Şarköy', 'Reichskommissariat Ukraine', 'Reichskommissariat Ostland', 'Ostmark', 'Sudetenland', 'Ovamboland', 'Camagüey', 'Aqtöbe', 'Türkmenabat', 'Württemberg', 'Holland', 'Kaiser', 'Mare Cognitum', 'Stöfler', 'Schrödinger', 'Rowland', 'Ürümqi', 'Ostrava', 'Malmö', 'New Ireland', 'Port Hedland', 'Mühlviertel', 'Shetland', 'Öskemen', 'Türkistan', 'Osnabrück', 'Würzburg', 'Western Bahr el Ghazal', 'Western Equatoria', 'Kittilä', 'Nordland', 'Nord-Trøndelag', 'Jämtland', 'Västerbotten', 'Västernorrland', 'Oppland', 'Gävleborg', 'Örebro', 'Hordaland', 'Västra Götaland', 'Linköping', 'Jönköping', 'Mashonaland West', 'Mashonaland Central', 'Mashonaland East', 'Matabeleland North', 'Manicaland', 'North West', 'Matabeleland South', 'Berner Oberland',
 ]);
 
 const registries = [
@@ -36,7 +37,15 @@ const registries = [
   ...Object.values(THEMES).flatMap((t) => [t.label, ...t.names]),
 ];
 
+/** Provinces and regions of the boards cut along real borders. */
+const boards = Object.values(import.meta.glob<Division>('../assets/boards/*.json', { import: 'default', eager: true })).flatMap((d) => [...d.regions, ...d.provinces.map(([name]) => name)]);
+
 describe('English names', () => {
+  it('has an entry for every German-looking name on the boards', () => {
+    const missing = [...new Set(boards)].filter((n) => !(n in placesEn) && englishName(n) === n && !SAME.has(n) && !(n in NAMES_EN) && GERMAN.test(n));
+    expect(missing).toEqual([]);
+  });
+
   it('has an entry for every German-looking name of the registries', () => {
     const missing = [...new Set(registries)].filter((n) => !(n in NAMES_EN) && !SAME.has(n) && GERMAN.test(n));
     expect(missing).toEqual([]);

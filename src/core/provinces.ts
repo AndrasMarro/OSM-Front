@@ -1,12 +1,14 @@
 import type { OrderResult } from './buildings';
 import type { Faction } from './faction';
 import { TICKS_PER_SECOND, type Game } from './game';
+import { decodeDivision, type Division } from './maps/division';
 import { mulberry32 } from './rng';
 import { isLand, Terrain } from './terrain';
 
 /**
  * 'provinces' mode: the land is cut into provinces that hold whole troop counts and change hands in dice battles.
- * Everything here is derived from the terrain alone, so every peer builds the same map.
+ * The cut comes with the map (`Division`, real borders) or else from the terrain alone; the rest follows from it, so
+ * every peer builds the same map.
  */
 
 /** Seconds between two reinforcements in real time: what the rules may ask for. */
@@ -29,7 +31,7 @@ const SEA_LINK = 10;
 
 export interface Province {
   id: number;
-  /** A real city inside it, else "Provinz n". */
+  /** As the division says, else a real city inside it, else "Provinz n". */
   name: string;
   cells: number[];
   /** A land cell of the province near its centre: where its number and flashes go. */
@@ -57,6 +59,8 @@ export interface ProvinceMap {
   cellProvince: Int32Array;
   provinces: Province[];
   regions: Region[];
+  /** The names came with the division: nobody has to look for any. */
+  named?: boolean;
 }
 
 /** Classic mode: whose turn it is and how far it has got. `endsAt` is a tick, 0 without a time limit. */
@@ -76,24 +80,25 @@ export type Throw = [attacker: number[], defender: number[]];
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const sq = (v: number) => v * v;
 
-/** The part of a province map that follows from terrain and grid alone: built once, never written to. */
+/** The part of a province map that follows from terrain, grid and division alone: built once, never written to. */
 interface Board extends ProvinceMap {
   width: number;
+  division?: Division;
 }
 /** By terrain array, which never changes after loading: the setup's preview and the game itself share the work. */
 const boards = new WeakMap<Uint8Array, Board>();
 
-export function buildProvinces(g: Game): ProvinceMap {
+export function buildProvinces(g: Game, division?: Division): ProvinceMap {
   let board = boards.get(g.terrain);
-  if (board?.width !== g.width) boards.set(g.terrain, (board = buildBoard(g)));
+  if (board?.width !== g.width || board.division !== division) boards.set(g.terrain, (board = { ...buildBoard(g, division), division }));
   // Every game gets its own province and region objects; the arrays in and around them are only ever read.
   const provinces = board.provinces.map((p) => ({ ...p }));
   const regions = board.regions.map((r) => ({ ...r }));
-  nameThings(g, board.cellProvince, provinces, regions);
+  if (!board.named) nameThings(g, board.cellProvince, provinces, regions);
   // Neutral garrisons.
   const [least, most] = GARRISONS[g.rules.garrison];
   for (const p of provinces) p.troops = least + Math.floor(g.rng() * (most - least + 1));
-  return { cellProvince: board.cellProvince, provinces, regions };
+  return { cellProvince: board.cellProvince, provinces, regions, named: board.named };
 }
 
 /**
@@ -110,7 +115,7 @@ function around(c: number, w: number, n: number, out: Int32Array): number {
   return k;
 }
 
-function buildBoard(g: Game): Board {
+function buildBoard(g: Game, division?: Division): Board {
   const { width: w, height: h, terrain } = g;
   const n = w * h;
   const land = (c: number) => isLand(terrain[c]);
@@ -138,8 +143,70 @@ function buildBoard(g: Game): Board {
     compSize.push(tail);
   }
 
-  // Seeds on a jittered grid (so provinces are irregular, not squares), each at the land cell nearest its point; then
-  // one flood from all of them. Few, large provinces: a board of a few dozen, not hundreds.
+  // Which province every cell belongs to, as ids that may have gaps.
+  const given = division ? decodeDivision(division, w, h) : null;
+  const cp = given?.map((p, c) => (land(c) ? p : -1)) ?? scatter(g, comp, compSize);
+  const newId: number[] = [];
+  const provinces: Province[] = [];
+  const seen = new Set<number>();
+  for (let c = 0; c < n; c++) if (cp[c] >= 0) seen.add(cp[c]);
+  for (const old of [...seen].sort((a, b) => a - b)) {
+    const id = (newId[old] = provinces.length);
+    const [name, region] = given ? division!.provinces[old] : [`Provinz ${id + 1}`, 0];
+    provinces.push({ id, name, cells: [], label: 0, region, neighbors: [], sea: [], owner: 0, troops: 0 });
+  }
+  for (let c = 0; c < n; c++) if (cp[c] >= 0) provinces[(cp[c] = newId[cp[c]])].cells.push(c);
+
+  // Borders: land first, then sea links between different land masses.
+  const land2 = landBorders(g, cp, provinces.length);
+  const sea = Array.from({ length: provinces.length }, () => new Set<number>());
+  // A province with islets off its coast belongs to the land mass most of it lies on.
+  const mass = provinces.map((p) => {
+    const parts = new Map<number, number>();
+    for (const c of p.cells) parts.set(comp[c], (parts.get(comp[c]) ?? 0) + 1);
+    return [...parts].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+  });
+  seaLinks(g, cp, mass, sea);
+  for (const [a, b] of (given && division!.sea)?.map((link) => link.map((p) => newId[p])) ?? []) if (a !== undefined && b !== undefined && a !== b && !land2[a].has(b)) (sea[a].add(b), sea[b].add(a));
+  joinPieces(g, cp, land2, sea);
+  const cx: number[] = [];
+  const cy: number[] = [];
+  for (const p of provinces) {
+    p.neighbors = [...new Set([...land2[p.id], ...sea[p.id]])].sort((a, b) => a - b);
+    p.sea = [...sea[p.id]].sort((a, b) => a - b);
+    let sx = 0;
+    let sy = 0;
+    // Its place on the board is on its main island, not in the sea between them.
+    const main = p.cells.filter((c) => comp[c] === mass[p.id]);
+    for (const c of main) {
+      sx += c % w;
+      sy += Math.floor(c / w);
+    }
+    cx.push(sx / main.length);
+    cy.push(sy / main.length);
+    let best = Infinity;
+    for (const c of main) {
+      const d = sq((c % w) - cx[p.id]) + sq(Math.floor(c / w) - cy[p.id]);
+      if (d < best) ((best = d), (p.label = c));
+    }
+  }
+
+  const names = given ? division!.regions : [];
+  const region = given ? provinces.map((p) => p.region) : groupProvinces(provinces, cx, cy);
+  return { width: w, cellProvince: cp, provinces, regions: buildRegions(provinces, region, names), named: !!given };
+}
+
+/**
+ * Cuts the land into provinces where no borders are given. Seeds on a jittered grid (so provinces are irregular, not
+ * squares), each at the land cell nearest its point; then one flood from all of them. Few, large provinces: a board of a
+ * few dozen, not hundreds. `comp` is the land mass of every cell.
+ */
+function scatter(g: Game, comp: Int32Array, compSize: number[]): Int32Array {
+  const { width: w, height: h, terrain } = g;
+  const n = w * h;
+  const land = (c: number) => isLand(terrain[c]);
+  const queue = new Int32Array(n);
+  const nb = new Int32Array(4);
   const target = clamp(Math.round(g.landCells / 3000), 16, 64);
   const step = Math.sqrt(g.landCells / target);
   const minSize = Math.max(12, Math.floor((g.landCells / target) * MIN_SHARE));
@@ -147,7 +214,7 @@ function buildBoard(g: Game): Board {
   const jitter = mulberry32(w * 7919 + h * 104729 + g.landCells);
   const cp = new Int32Array(n).fill(-1);
   let count = 0;
-  tail = 0;
+  let tail = 0;
   for (let gy = step / 2; gy < h; gy += step) {
     for (let gx = step / 2; gx < w; gx += step) {
       const jx = clamp(Math.floor(gx + (jitter() - 0.5) * step * 0.8), 0, w - 1);
@@ -198,48 +265,9 @@ function buildBoard(g: Game): Board {
     gone[small] = true;
     into[small] = big;
   }
-  // Compact ids.
-  const newId = new Array<number>(count).fill(-1);
-  let total = 0;
-  for (let i = 0; i < count; i++) if (!gone[i]) newId[i] = total++;
   const root = (i: number): number => (gone[i] ? root(into[i]) : i);
-  const provinces: Province[] = Array.from({ length: total }, (_, id) => ({ id, name: `Provinz ${id + 1}`, cells: [], label: 0, region: 0, neighbors: [], sea: [], owner: 0, troops: 0 }));
-  for (let c = 0; c < n; c++) {
-    if (cp[c] < 0) continue;
-    cp[c] = newId[root(cp[c])];
-    if (cp[c] >= 0) provinces[cp[c]].cells.push(c);
-  }
-
-  // Borders: land first, then sea links between different land masses.
-  const land2 = landBorders(g, cp, total);
-  const sea = Array.from({ length: total }, () => new Set<number>());
-  // A province with islets off its coast belongs to the largest land mass it has a part of.
-  const mass = provinces.map((p) => p.cells.reduce((m, c) => (compSize[comp[c]] > compSize[m] ? comp[c] : m), comp[p.cells[0]]));
-  seaLinks(g, cp, mass, sea);
-  joinPieces(g, cp, land2, sea);
-  const cx: number[] = [];
-  const cy: number[] = [];
-  for (const p of provinces) {
-    p.neighbors = [...new Set([...land2[p.id], ...sea[p.id]])].sort((a, b) => a - b);
-    p.sea = [...sea[p.id]].sort((a, b) => a - b);
-    let sx = 0;
-    let sy = 0;
-    // Its place on the board is on its main island, not in the sea between them.
-    const main = p.cells.filter((c) => comp[c] === mass[p.id]);
-    for (const c of main) {
-      sx += c % w;
-      sy += Math.floor(c / w);
-    }
-    cx.push(sx / main.length);
-    cy.push(sy / main.length);
-    let best = Infinity;
-    for (const c of main) {
-      const d = sq((c % w) - cx[p.id]) + sq(Math.floor(c / w) - cy[p.id]);
-      if (d < best) ((best = d), (p.label = c));
-    }
-  }
-
-  return { width: w, cellProvince: cp, provinces, regions: buildRegions(provinces, cx, cy) };
+  for (let c = 0; c < n; c++) if (cp[c] >= 0) cp[c] = root(cp[c]);
+  return cp;
 }
 
 /**
@@ -428,8 +456,8 @@ function joinPieces(g: Game, cp: Int32Array, land: Set<number>[], sea: Set<numbe
   }
 }
 
-/** Groups the provinces: farthest-point seeds on the centroids, every province to the nearest seed along the border graph. */
-function buildRegions(provinces: Province[], cx: number[], cy: number[]): Region[] {
+/** Groups the provinces: farthest-point seeds on the centroids, every province to the nearest seed along the border graph. Returns the region of each. */
+function groupProvinces(provinces: Province[], cx: number[], cy: number[]): number[] {
   const total = provinces.length;
   if (total === 0) return [];
   const count = Math.min(total, Math.max(2, Math.round(total / 6)));
@@ -457,12 +485,18 @@ function buildRegions(provinces: Province[], cx: number[], cy: number[]): Region
     }
     region[i] = best;
   }
-  const regions: Region[] = seeds.map((_, id) => ({ id, name: `Region ${id + 1}`, provinces: [], bonus: 1 }));
-  for (const p of provinces) {
-    p.region = region[p.id];
-    regions[p.region].provinces.push(p.id);
+  return region;
+}
+
+/** `region`: of every province, as numbers that may have gaps; `names` by that number. */
+function buildRegions(provinces: Province[], region: number[], names: string[]): Region[] {
+  const regions: Region[] = [...new Set(region)].sort((a, b) => a - b).map((old, id) => ({ id, name: names[old] ?? `Region ${id + 1}`, provinces: provinces.filter((p) => region[p.id] === old).map((p) => p.id), bonus: 1 }));
+  for (const r of regions) for (const p of r.provinces) provinces[p].region = r.id;
+  // The more provinces it takes and the more of them lie at the border and need guarding, the more it earns.
+  for (const r of regions) {
+    const rim = r.provinces.filter((p) => provinces[p].neighbors.some((m) => provinces[m].region !== r.id)).length;
+    r.bonus = Math.max(1, Math.floor((r.provinces.length + rim + 1) / 3));
   }
-  for (const r of regions) r.bonus = Math.max(1, Math.floor(r.provinces.length / 2));
   return regions;
 }
 

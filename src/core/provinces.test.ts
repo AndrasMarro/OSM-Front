@@ -113,7 +113,8 @@ describe('province map', () => {
     expect(regions.length).toBeGreaterThanOrEqual(2);
     expect(regions.reduce((n, r) => n + r.provinces.length, 0)).toBe(provinces.length);
     for (const r of regions) {
-      expect(r.bonus).toBe(Math.max(1, Math.floor(r.provinces.length / 2)));
+      const rim = r.provinces.filter((id) => provinces[id].neighbors.some((m) => provinces[m].region !== r.id)).length;
+      expect(r.bonus).toBe(Math.max(1, Math.floor((r.provinces.length + rim + 1) / 3)));
       for (const id of r.provinces) expect(provinces[id].region).toBe(r.id);
     }
   });
